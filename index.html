@@ -375,27 +375,21 @@
           <button type="button" onclick="toggleSidebar(false)" class="p-1.5 rounded-lg text-slate-500 hover:bg-blue-50">✕</button>
         </div>
 
-        <!-- 5 Mục Menu Chính -->
+        <!-- 2 Phần chính: Bài giảng & Bài ôn -->
         <nav class="space-y-1.5">
+          <div class="px-2 pt-0.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Phần 1 · Bài giảng</div>
           <button type="button" onclick="switchMainTab('chat')" id="nav-chat" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold flex items-center gap-2.5 transition bg-blue-600 text-white shadow-sm shadow-blue-600/20">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 44.8 44.8 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
             </svg>
-            <span data-i18n="navChat">1. Hỏi đáp giáo viên AI</span>
+            <span data-i18n="navChat">1. Bài giảng &amp; Hỏi đáp AI</span>
           </button>
 
           <button type="button" onclick="switchMainTab('theory')" id="nav-theory" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
             <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
             </svg>
-            <span data-i18n="navTheory">2. Ôn tập lý thuyết</span>
-          </button>
-
-          <button type="button" onclick="switchMainTab('practice')" id="nav-practice" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
-            <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-            </svg>
-            <span data-i18n="navPractice">3. Tự luyện theo cấu trúc Công văn 7991</span>
+            <span data-i18n="navTheory">2. Lý thuyết bài giảng</span>
           </button>
 
           <button type="button" onclick="switchMainTab('glossary')" id="nav-glossary" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
@@ -407,16 +401,25 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="m22 22-5-10-5 10" />
               <path stroke-linecap="round" stroke-linejoin="round" d="M14 18h6" />
             </svg>
-            <span data-i18n="navGlossary">4. Từ điển thuật ngữ</span>
+            <span data-i18n="navGlossary">3. Từ điển thuật ngữ</span>
+          </button>
+
+          <div class="px-2 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Phần 2 · Bài ôn tập</div>
+          <button type="button" onclick="switchMainTab('practice')" id="nav-practice" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
+            <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
+            </svg>
+            <span data-i18n="navPractice">4. Bài ôn &amp; Tự luyện (7991)</span>
           </button>
 
           <button type="button" onclick="switchMainTab('stats')" id="nav-stats" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
             <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
             </svg>
-            <span data-i18n="navStats">5. Thống kê học tập</span>
+            <span data-i18n="navStats">5. Thống kê &amp; In phiếu</span>
           </button>
 
+          <div class="px-2 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Hệ thống</div>
           <button type="button" onclick="switchMainTab('admin')" id="nav-admin" class="nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition">
             <svg class="w-4 h-4 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
@@ -520,6 +523,24 @@
       <div class="-mt-3 flex justify-end w-full pr-0.5">
         <span data-i18n="demoDataNote" class="text-[11px] italic text-slate-400">Dữ liệu minh họa</span>
       </div>
+
+      <!-- THANH CHUYỂN 2 PHẦN CHÍNH: BÀI GIẢNG & BÀI ÔN TẬP -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Hai phần học tập chính">
+        <button type="button" id="section-btn-lecture" onclick="switchAppSection('lecture')" class="text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📚</span><span>PHẦN 1: BÀI GIẢNG</span></div>
+            <div class="text-[11px] opacity-85 mt-0.5 truncate">Thầy/Cô AI giảng bài, lý thuyết SGK &amp; từ điển thuật ngữ</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-black/10 text-[11px] font-bold shrink-0">Học bài</span>
+        </button>
+        <button type="button" id="section-btn-review" onclick="switchAppSection('review')" class="text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📝</span><span>PHẦN 2: BÀI ÔN ĐỂ ÔN TẬP</span></div>
+            <div class="text-[11px] opacity-80 mt-0.5 truncate">Đề tự luyện Công văn 7991, làm bài &amp; theo dõi tiến độ</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">Ôn tập</span>
+        </button>
+      </section>
 
       <!-- ========================================== -->
       <!-- VIEW 1: HỎI ĐÁP GIÁO VIÊN AI (TRUNG TÂM)   -->
@@ -1885,6 +1906,28 @@
       renderMathInContainer(container);
     }
 
+    function switchAppSection(section) {
+      if (section === 'review') {
+        switchMainTab('practice');
+      } else {
+        switchMainTab('chat');
+      }
+    }
+
+    function updateSectionButtonsUI(tab) {
+      const lecBtn = document.getElementById('section-btn-lecture');
+      const revBtn = document.getElementById('section-btn-review');
+      if (!lecBtn || !revBtn) return;
+      const isReview = tab === 'practice' || tab === 'stats';
+      if (isReview) {
+        lecBtn.className = 'text-left rounded-2xl border-2 border-blue-200 bg-white hover:bg-blue-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+        revBtn.className = 'text-left rounded-2xl border-2 border-emerald-600 bg-emerald-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3';
+      } else {
+        lecBtn.className = 'text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3';
+        revBtn.className = 'text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+      }
+    }
+
     function switchMainTab(tab) {
       if (tab === 'admin') {
         const curProfile = getAuthProfile();
@@ -1894,6 +1937,7 @@
         }
       }
       if (window.MathSounds && document.readyState === 'complete') window.MathSounds.playClick();
+      updateSectionButtonsUI(tab);
       ['chat', 'theory', 'practice', 'glossary', 'stats', 'admin'].forEach(t => {
         document.getElementById(`view-${t}`).classList.add('hidden');
         const navBtn = document.getElementById(`nav-${t}`);
