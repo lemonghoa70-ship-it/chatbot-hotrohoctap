@@ -1119,6 +1119,7 @@ export async function handleRequest(req, res) {
       if (adminParam === null) {
         return sendJson(res, 200, {
           status: hasKeys && anyKeyReady ? 'ok' : 'degraded',
+          keys_count: keys.length,
         });
       }
 
