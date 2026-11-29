@@ -26,6 +26,7 @@ import {
   adminListStudents,
   adminUpdateStudent,
   adminDeleteStudent,
+  getPublicDashboardStats,
 } from './authStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1104,6 +1105,12 @@ export async function handleRequest(req, res) {
   try {
     const keys = getApiKeys();
     const activeModel = getActiveModel();
+
+    // API: GET /api/stats/public (Số liệu thật từ Supabase; ẩn nếu chưa có Supabase)
+    if (req.method === 'GET' && pathname === '/api/stats/public') {
+      const stats = await getPublicDashboardStats();
+      return sendJson(res, 200, stats);
+    }
 
     // API: GET /api/health
     // Mặc định chỉ trả {"status":"ok"} hoặc {"status":"degraded"}, KHÔNG gọi Gemini.

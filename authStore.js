@@ -658,3 +658,48 @@ export async function adminDeleteStudent(userId) {
   writeLocalCloud(store);
   return { ok: true };
 }
+
+export async function getPublicDashboardStats() {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, available: false };
+  }
+  try {
+    const [profRes, actRes] = await Promise.all([
+      supaFetch('/rest/v1/profiles?role=eq.student&select=id'),
+      supaFetch('/rest/v1/activity_log?select=event_type,created_at'),
+    ]);
+    if (!profRes.ok || !actRes.ok || !Array.isArray(profRes.data) || !Array.isArray(actRes.data)) {
+      return { ok: false, available: false };
+    }
+    const studentsCount = profRes.data.length;
+    let practiceCount = 0;
+    let questionsCount = 0;
+    const weekly = [0, 0, 0, 0, 0, 0, 0]; // T2..CN
+    const now = new Date();
+    const dayOfWeek = (now.getDay() + 6) % 7; // 0 = Mon .. 6 = Sun
+    const mondayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek).getTime();
+
+    actRes.data.forEach((a) => {
+      if (a.event_type === 'quiz_attempt') practiceCount += 1;
+      if (a.event_type === 'chat_question') questionsCount += 1;
+      if (a.created_at) {
+        const ts = new Date(a.created_at).getTime();
+        if (ts >= mondayStart) {
+          const idx = Math.min(6, Math.max(0, Math.floor((ts - mondayStart) / (24 * 3600 * 1000))));
+          weekly[idx] += 1;
+        }
+      }
+    });
+
+    return {
+      ok: true,
+      available: true,
+      studentsCount,
+      practiceCount,
+      questionsCount,
+      weekly,
+    };
+  } catch {
+    return { ok: false, available: false };
+  }
+}
