@@ -998,10 +998,18 @@ export async function handleRequest(req, res) {
         fullName: body.full_name,
         className: body.class_name,
         password: body.password,
-        approved: false, // Chờ giáo viên duyệt
+        approved: true, // Học sinh đăng ký xong vào học ngay, không cần chờ duyệt
       });
       if (!result.ok) return sendJson(res, result.status || 400, { ok: false, message: result.message });
-      return sendJson(res, 200, { ok: true, pending_approval: true, message: 'Đăng ký thành công! Tài khoản đang chờ giáo viên duyệt.', profile: result.profile });
+      const loginRes = await loginStudent({
+        fullName: body.full_name,
+        className: body.class_name,
+        password: body.password,
+      });
+      if (loginRes.ok) {
+        return sendJson(res, 200, { ...loginRes, pending_approval: false, message: 'Đăng ký thành công!' });
+      }
+      return sendJson(res, 200, { ok: true, pending_approval: false, message: 'Đăng ký thành công! Em có thể đăng nhập ngay.', profile: result.profile });
     }
 
     if (req.method === 'POST' && pathname === '/api/auth/admin/login') {
