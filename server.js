@@ -223,7 +223,7 @@ async function executeGeminiSingleCall({ endpointName, model, keyToUse, keyIndex
         'Content-Type': 'application/json',
         'x-goog-api-key': keyToUse,
       },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(18000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstructionText }] },
         contents,
@@ -328,7 +328,7 @@ async function executeGeminiWithRotation({ endpointName, keys, systemInstruction
             keyBadCooldowns.set(keyIndex, Date.now() + 10 * 60 * 1000);
             break;
           }
-          if (status === 429) {
+          if (status === 429 || err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(String(err.message || ''))) {
             pairCooldowns.set(`${keyIndex}:${model}`, Date.now() + 60 * 1000);
             break;
           }
@@ -359,7 +359,7 @@ async function streamGeminiSseCall({ model, keyToUse, systemInstructionText, con
         'Content-Type': 'application/json',
         'x-goog-api-key': keyToUse,
       },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(18000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstructionText }] },
         contents,
@@ -711,12 +711,14 @@ status, ocr_summary, good_points, first_error_step, error_reason, hint_level_1, 
     contents,
     generationConfig: {
       temperature: 0.2,
-      maxOutputTokens: 1024,
+      maxOutputTokens: 8192,
+      thinkingConfig: { thinkingBudget: 512 },
       responseMimeType: 'application/json',
       responseSchema: GRADING_RESPONSE_SCHEMA,
     },
   });
-  return JSON.parse(text);
+  const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  return JSON.parse(cleaned);
 }
 
 // 6. HÀM GỌI GEMINI CHAT TIẾP THEO NGỮ CẢNH (XOAY VÒNG KEY & MÔ HÌNH DỰ PHÒNG)

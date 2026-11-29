@@ -2174,10 +2174,9 @@
           </div>
         `;
         if (lastErrorBubbleEl && lastErrorBubbleEl.parentNode === stream) {
-          stream.replaceChild(div, lastErrorBubbleEl);
-        } else {
-          stream.appendChild(div);
+          lastErrorBubbleEl.remove();
         }
+        stream.appendChild(div);
         lastErrorBubbleEl = div;
         scrollToBottom();
       }
