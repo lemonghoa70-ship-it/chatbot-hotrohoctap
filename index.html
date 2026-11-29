@@ -696,6 +696,44 @@
           <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
         </div>
 
+        <div id="admin-lecture-upload-box" class="hidden bg-blue-50/70 rounded-2xl border border-blue-200 p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-blue-950">📚 Quản trị viên · Đăng nội dung Bài giảng (Phần 1)</h3>
+              <p class="text-[11px] text-slate-600">Nhập trực tiếp bài giảng (hỗ trợ công thức $...$, Markdown) hoặc tải file `.html` / `.txt` / `.md`.</p>
+            </div>
+            <label class="px-3 py-1.5 rounded-xl bg-white border border-blue-300 hover:bg-blue-50 text-blue-800 text-xs font-semibold cursor-pointer transition">
+              📄 Tải file bài giảng (.html/.txt/.md)
+              <input type="file" id="admin-lecture-file" accept=".html,.htm,.txt,.md" class="hidden" onchange="handleAdminLectureFileUpload(event)" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input type="text" id="admin-lecture-title" placeholder="Tiêu đề bài giảng (vd: Bài 1: Căn bậc hai)" class="sm:col-span-3 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <select id="admin-lecture-grade" class="rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-semibold">
+              <option value="all">Tất cả lớp (6–9)</option>
+              <option value="6">Toán 6</option>
+              <option value="7">Toán 7</option>
+              <option value="8">Toán 8</option>
+              <option value="9">Toán 9</option>
+            </select>
+          </div>
+          <textarea id="admin-lecture-content" rows="4" placeholder="Nhập nội dung bài giảng, định nghĩa, công thức trọng tâm ($...$) hoặc ví dụ minh họa..." class="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+          <div class="flex justify-end">
+            <button type="button" onclick="publishAdminLecture()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition">✓ Đăng bài giảng lên Phần 1</button>
+          </div>
+        </div>
+
+        <div id="uploaded-lectures-section" class="hidden bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">📚 Bài giảng do Giáo viên đăng tải</h3>
+              <p class="text-xs text-slate-500">Tài liệu &amp; bài giảng chi tiết cho học sinh ôn tập</p>
+            </div>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700">Phần 1 · Bài giảng</span>
+          </div>
+          <div id="uploaded-lectures-list" class="space-y-3"></div>
+        </div>
+
         <div id="theory-dynamic-container" class="space-y-4">
           <div class="bg-white rounded-2xl border border-blue-100 p-8 text-center text-xs text-slate-500">Đang tải nội dung ôn tập...</div>
         </div>
@@ -711,6 +749,33 @@
             <p class="text-xs text-slate-500">Gồm 3 dạng chuẩn: Trắc nghiệm nhiều lựa chọn · Đúng/Sai · Tự luận trả lời ngắn</p>
           </div>
           <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+        </div>
+
+        <div id="admin-practice-inline-box" class="hidden bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-emerald-950">📝 Quản trị viên · Đăng tài liệu &amp; đề ôn tập (Phần 2)</h3>
+              <p class="text-[11px] text-slate-600">Tải file đề `.html` hoặc nhập nhanh đề/tài liệu ôn tập (hỗ trợ công thức $...$, Markdown).</p>
+            </div>
+            <label class="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold cursor-pointer transition">
+              📄 Tải file đề (.html)
+              <input type="file" id="admin-inline-html-upload" accept=".html,.htm" class="hidden" onchange="handleAdminHtmlUpload(event)" />
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input type="text" id="admin-prac-title" placeholder="Tên tài liệu / đề ôn tập (vd: Đề ôn giữa kỳ 1 Toán 9)" class="sm:col-span-3 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <select id="admin-prac-grade" class="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold">
+              <option value="all">Tất cả lớp (6–9)</option>
+              <option value="6">Toán 6</option>
+              <option value="7">Toán 7</option>
+              <option value="8">Toán 8</option>
+              <option value="9">Toán 9</option>
+            </select>
+          </div>
+          <textarea id="admin-prac-content" rows="3" placeholder="Nhập nội dung câu hỏi / tài liệu ôn tập (nếu không tải file .html)..." class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          <div class="flex justify-end">
+            <button type="button" onclick="publishAdminPracticeText()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition">✓ Đăng tài liệu ôn tập lên Phần 2</button>
+          </div>
         </div>
 
         <div id="practice-list-wrapper" class="space-y-4">
@@ -1042,6 +1107,8 @@
                   <span>Cho phép học sinh tự đăng ký</span>
                 </label>
                 <button type="button" onclick="adminExportStudentsCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">📥 Xuất dữ liệu (CSV)</button>
+                <button type="button" onclick="switchMainTab('theory')" class="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition">📚 Vào Phần 1 · Đăng Bài giảng</button>
+                <button type="button" onclick="switchMainTab('practice')" class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition">📝 Vào Phần 2 · Đăng Tài liệu ôn tập</button>
                 <button type="button" onclick="openKnowledgeModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">Cấu hình Tri thức & API Key</button>
                 <button type="button" id="admin-logout-btn" onclick="openLogoutConfirmModal()" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition">🚪 Đăng xuất</button>
               </div>
@@ -2932,6 +2999,11 @@
     function updateAdminAuthUI() {
       const loginBox = document.getElementById('admin-login-box');
       const authBox = document.getElementById('admin-authenticated-box');
+      const lecBox = document.getElementById('admin-lecture-upload-box');
+      const pracBox = document.getElementById('admin-practice-inline-box');
+      if (lecBox) lecBox.classList.toggle('hidden', !isAdminAuthenticated);
+      if (pracBox) pracBox.classList.toggle('hidden', !isAdminAuthenticated);
+      if (typeof renderLecturesUI === 'function') renderLecturesUI();
       if (!loginBox || !authBox) return;
       if (isAdminAuthenticated) {
         loginBox.classList.add('hidden');
@@ -3970,6 +4042,143 @@
       showToast('Đã xóa đề tự luyện.');
     }
 
+    let cachedLectures = [];
+
+    async function loadLecturesList() {
+      try {
+        const res = await fetch('/api/lectures');
+        const data = await res.json();
+        cachedLectures = Array.isArray(data.lectures) ? data.lectures : [];
+      } catch {
+        cachedLectures = [];
+      }
+      renderLecturesUI();
+    }
+
+    function renderLecturesUI() {
+      const section = document.getElementById('uploaded-lectures-section');
+      const listEl = document.getElementById('uploaded-lectures-list');
+      if (!section || !listEl) return;
+      const visible = cachedLectures.filter(l => !l.grade || l.grade === 'all' || String(l.grade) === String(selectedGrade));
+      if (!visible.length) {
+        section.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+      section.classList.remove('hidden');
+      listEl.innerHTML = visible.map(l => {
+        const delBtn = isAdminAuthenticated
+          ? `<button type="button" onclick="deleteLectureItem('${l.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition">Xóa</button>`
+          : '';
+        const gradeBadge = !l.grade || l.grade === 'all' ? 'Lớp 6–9' : `Toán ${escapeHtml(String(l.grade))}`;
+        const bodyHtml = l.htmlContent
+          ? `<iframe sandbox="allow-scripts allow-forms" srcdoc="${escapeHtml(l.htmlContent)}" class="w-full h-72 rounded-xl border border-blue-100 bg-white mt-2"></iframe>`
+          : `<div class="prose-ai text-xs sm:text-sm text-slate-700 leading-relaxed mt-2">${formatMathAndMarkdown(l.content || '', false)}</div>`;
+        return `
+          <div class="p-4 rounded-xl border border-blue-100 bg-blue-50/30 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">${gradeBadge}</span>
+                <h4 class="text-sm font-bold text-slate-900 mt-1">${escapeHtml(l.title)}</h4>
+              </div>
+              ${delBtn}
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      }).join('');
+      renderMathInContainer(listEl);
+    }
+
+    async function publishAdminLecture() {
+      const title = document.getElementById('admin-lecture-title')?.value.trim();
+      const grade = document.getElementById('admin-lecture-grade')?.value || 'all';
+      const content = document.getElementById('admin-lecture-content')?.value.trim();
+      if (!title || !content) {
+        showToast('Nhập đủ tiêu đề và nội dung bài giảng nhé!');
+        return;
+      }
+      const res = await fetch('/api/lectures', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, grade, content })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        document.getElementById('admin-lecture-title').value = '';
+        document.getElementById('admin-lecture-content').value = '';
+        showToast('Đã đăng bài giảng lên Phần 1!');
+        await loadLecturesList();
+      } else {
+        showToast(data.message || 'Không đăng được bài giảng.');
+      }
+    }
+
+    async function handleAdminLectureFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      const isHtml = /\.html?$/i.test(file.name);
+      let title = file.name.replace(/\.(html?|txt|md)$/i, '');
+      if (isHtml) {
+        const m = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        if (m && m[1].trim()) title = m[1].trim();
+      }
+      const grade = document.getElementById('admin-lecture-grade')?.value || 'all';
+      const payload = isHtml
+        ? { title, grade, htmlContent: text, fileName: file.name }
+        : { title, grade, content: text, fileName: file.name };
+      const res = await fetch('/api/lectures', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      event.target.value = '';
+      if (res.ok && data.ok) {
+        showToast(`Đã đăng file bài giảng "${title}"!`);
+        await loadLecturesList();
+      } else {
+        showToast(data.message || 'Không tải lên được file bài giảng.');
+      }
+    }
+
+    async function deleteLectureItem(id) {
+      if (!confirm('Xóa bài giảng này?')) return;
+      await fetch('/api/lectures/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      showToast('Đã xóa bài giảng.');
+      await loadLecturesList();
+    }
+
+    async function publishAdminPracticeText() {
+      const title = document.getElementById('admin-prac-title')?.value.trim();
+      const grade = document.getElementById('admin-prac-grade')?.value || 'all';
+      const content = document.getElementById('admin-prac-content')?.value.trim();
+      if (!title || !content) {
+        showToast('Nhập đủ tên tài liệu và nội dung ôn tập nhé!');
+        return;
+      }
+      const htmlContent = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>body{font-family:system-ui,sans-serif;padding:20px;line-height:1.7;color:#1e293b}h1{font-size:18px;color:#0f172a;margin-bottom:12px}pre{white-space:pre-wrap;font-family:inherit;background:#f8fafc;padding:16px;border-radius:12px;border:1px solid #e2e8f0}</style></head><body><h1>${escapeHtml(title)}</h1><pre>${escapeHtml(content)}</pre></body></html>`;
+      const res = await fetch('/api/practices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, grade, summary: `Tài liệu ôn tập (${grade === 'all' ? 'Lớp 6–9' : 'Toán ' + grade})`, fileName: 'tai-lieu-on-tap.html', htmlContent })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        document.getElementById('admin-prac-title').value = '';
+        document.getElementById('admin-prac-content').value = '';
+        showToast('Đã đăng tài liệu ôn tập lên Phần 2!');
+        await loadPracticesList();
+      } else {
+        showToast(data.message || 'Không đăng được tài liệu.');
+      }
+    }
+
     async function loadPracticesList() {
       let combined = [...getLocalPractices()];
       try {
@@ -4489,6 +4698,7 @@
       updateAdminAuthUI();
       renderStudentStatsUI();
       animateStatsCountUp();
+      loadLecturesList();
       loadPracticesList();
       if (isAdminAuthenticated) loadCloudAdminStudents();
       renderMathInContainer(document.body);

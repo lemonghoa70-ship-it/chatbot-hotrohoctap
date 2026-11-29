@@ -780,6 +780,7 @@ export async function callGeminiChatStream(opts, onDelta) {
 // 6B. QUẢN LÝ HỒ SƠ HỌC SINH & ĐỀ TỰ LUYỆN HTML (MỤC 3)
 let memoryStudentsStore = [];
 let memoryPracticesStore = [];
+let memoryLecturesStore = [];
 
 function getDataFilePath(filename) {
   const localDir = path.join(__dirname, 'data');
@@ -829,6 +830,16 @@ function readPracticesStore() {
 function writePracticesStore(list) {
   memoryPracticesStore = list;
   writeJsonStore('practices.json', list);
+}
+
+function readLecturesStore() {
+  memoryLecturesStore = readJsonStore('lectures.json', memoryLecturesStore);
+  return memoryLecturesStore;
+}
+
+function writeLecturesStore(list) {
+  memoryLecturesStore = list;
+  writeJsonStore('lectures.json', list);
 }
 
 // 7. XỬ LÝ HTTP SERVER
@@ -1267,6 +1278,46 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, student });
     }
 
+    // API: GET /api/lectures (Danh sách Bài giảng Phần 1)
+    if (req.method === 'GET' && pathname === '/api/lectures') {
+      return sendJson(res, 200, { ok: true, lectures: readLecturesStore() });
+    }
+
+    // API: POST /api/lectures (Quản trị viên đăng bài giảng mới)
+    if (req.method === 'POST' && pathname === '/api/lectures') {
+      const body = await readRequestBody(req);
+      const title = String(body.title || '').trim();
+      const grade = String(body.grade || 'all').trim();
+      const content = String(body.content || '').trim();
+      const htmlContent = String(body.htmlContent || '').trim();
+      const fileName = String(body.fileName || '').trim();
+      if (!title || (!content && !htmlContent)) {
+        return sendJson(res, 400, { ok: false, message: 'Thiếu tiêu đề hoặc nội dung bài giảng.' });
+      }
+      const list = readLecturesStore();
+      const item = {
+        id: 'lec_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        title,
+        grade,
+        content,
+        htmlContent,
+        fileName,
+        createdAt: new Date().toISOString(),
+      };
+      list.unshift(item);
+      writeLecturesStore(list);
+      return sendJson(res, 200, { ok: true, lecture: item });
+    }
+
+    // API: POST /api/lectures/delete (Quản trị viên xóa bài giảng)
+    if (req.method === 'POST' && pathname === '/api/lectures/delete') {
+      const body = await readRequestBody(req);
+      const id = String(body.id || '');
+      const list = readLecturesStore().filter((l) => l.id !== id);
+      writeLecturesStore(list);
+      return sendJson(res, 200, { ok: true });
+    }
+
     // API: GET /api/practices (Danh sách đề tự luyện HTML mục 3)
     if (req.method === 'GET' && pathname === '/api/practices') {
       const list = readPracticesStore();
@@ -1277,6 +1328,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'POST' && pathname === '/api/practices') {
       const body = await readRequestBody(req);
       const title = String(body.title || '').trim();
+      const grade = String(body.grade || 'all').trim();
       const summary = String(body.summary || '').trim();
       const fileName = String(body.fileName || 'bai-tap.html').trim();
       const htmlContent = String(body.htmlContent || '');
@@ -1287,6 +1339,7 @@ export async function handleRequest(req, res) {
       const item = {
         id: 'prac_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
         title,
+        grade,
         summary,
         fileName,
         htmlContent,
