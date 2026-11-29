@@ -2,23 +2,86 @@
   "grade": 8,
   "label": "Lớp 8",
   "title": "Toán 8 – Kết nối tri thức với cuộc sống",
-  "statusMessage": "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!",
-  "statusMessage_en": "Content is being prepared by teachers. Please check back later!",
-  "chapters": [],
-  "quizzes": [],
-  "_template": {
-    "chapterExample": {
+  "title_en": "Grade 8 Math – Connecting Knowledge",
+  "statusMessage": "",
+  "statusMessage_en": "",
+  "chapters": [
+    {
       "id": "chuong-1",
-      "name": "Tên chương (Giáo viên tự nhập)",
+      "name": "Chương I: Đa thức",
+      "name_en": "Chapter I: Polynomials",
       "lessons": [
         {
-          "id": "bai-1",
-          "title": "Tên bài học",
-          "badge": "Chương 1 · Đại số",
-          "summary": "Tóm tắt kiến thức trọng tâm có công thức LaTeX.",
-          "prompt": "Câu hỏi mẫu gửi Giáo viên AI"
+          "id": "da-thuc-8",
+          "title": "Phép cộng, trừ, nhân, chia đa thức nhiều biến",
+          "title_en": "Operations on Multivariable Polynomials",
+          "badge": "Chương I · Đại số",
+          "badge_en": "Chapter I · Algebra",
+          "badgeColor": "blue",
+          "summary": "Thu gọn đơn thức, đa thức bằng cách nhóm các hạng tử đồng dạng; nhân đa thức với đa thức: $(A + B)(C + D) = AC + AD + BC + BD$.",
+          "summary_en": "Simplify polynomials by combining like terms; multiply $(A + B)(C + D) = AC + AD + BC + BD$.",
+          "prompt": "ôn giúp em cách nhân đa thức với đa thức và thu gọn đa thức tránh nhầm dấu ạ!",
+          "prompt_en": "please review multiplying and simplifying polynomials without sign errors!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-2",
+      "name": "Chương II: Hằng đẳng thức đáng nhớ và ứng dụng",
+      "name_en": "Chapter II: Notable Algebraic Identities",
+      "lessons": [
+        {
+          "id": "hang-dang-thuc-8",
+          "title": "7 Hằng đẳng thức đáng nhớ & Phân tích đa thức thành nhân tử",
+          "title_en": "7 Algebraic Identities & Factoring Polynomials",
+          "badge": "Chương II · Đại số",
+          "badge_en": "Chapter II · Algebra",
+          "badgeColor": "sky",
+          "summary": "$(A \\pm B)^2 = A^2 \\pm 2AB + B^2$; $A^2 - B^2 = (A - B)(A + B)$; $A^3 \\pm B^3 = (A \\pm B)(A^2 \\mp AB + B^2)$.",
+          "summary_en": "$(A \\pm B)^2 = A^2 \\pm 2AB + B^2$; $A^2 - B^2 = (A - B)(A + B)$; $A^3 \\pm B^3 = (A \\pm B)(A^2 \\mp AB + B^2)$.",
+          "prompt": "chỉ em mẹo nhớ nhanh 7 hằng đẳng thức đáng nhớ và cách phân tích đa thức thành nhân tử ạ!",
+          "prompt_en": "please share tips to remember the 7 algebraic identities and factor polynomials!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-4",
+      "name": "Chương IV: Định lí Thalès",
+      "name_en": "Chapter IV: Thales's Theorem",
+      "lessons": [
+        {
+          "id": "thales-8",
+          "title": "Định lí Thalès trong tam giác & Đường trung bình",
+          "title_en": "Thales's Theorem & Triangle Midsegment",
+          "badge": "Chương IV · Hình học",
+          "badge_en": "Chapter IV · Geometry",
+          "badgeColor": "indigo",
+          "summary": "Nếu $B'C' \\parallel BC$ ($B' \\in AB, C' \\in AC$) thì $\\frac{AB'}{AB} = \\frac{AC'}{AC}$ và $\\frac{AB'}{B'B} = \\frac{AC'}{C'C}$. Đường trung bình song song và bằng nửa cạnh đáy.",
+          "summary_en": "If $B'C' \\parallel BC$, then $\\frac{AB'}{AB} = \\frac{AC'}{AC}$. Midsegment is parallel to and half the base.",
+          "prompt": "giảng giúp em định lí Thalès thuận và đảo kèm 1 ví dụ tính độ dài đoạn thẳng ạ!",
+          "prompt_en": "please explain Thales's theorem and its converse with 1 segment length example!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-6",
+      "name": "Chương VI: Phân thức đại số & Phương trình bậc nhất",
+      "name_en": "Chapter VI: Rational Expressions & Linear Equations",
+      "lessons": [
+        {
+          "id": "phan-thuc-8",
+          "title": "Điều kiện xác định phân thức & Giải phương trình bậc nhất",
+          "title_en": "Domain of Rational Expressions & Linear Equations",
+          "badge": "Chương VI · Đại số",
+          "badge_en": "Chapter VI · Algebra",
+          "badgeColor": "emerald",
+          "summary": "Phân thức $\\frac{A}{B}$ xác định khi $B \\neq 0$; phương trình bậc nhất $ax + b = 0$ ($a \\neq 0$) có nghiệm duy nhất $x = -\\frac{b}{a}$.",
+          "summary_en": "Rational expression $\\frac{A}{B}$ is defined when $B \\neq 0$; linear equation $ax + b = 0$ ($a \\neq 0$) has root $x = -\\frac{b}{a}$.",
+          "prompt": "hướng dẫn em cách tìm ĐKXĐ của phân thức và rút gọn phân thức từng bước ạ!",
+          "prompt_en": "how do I find the domain condition and simplify rational expressions step by step?"
         }
       ]
     }
-  }
+  ],
+  "quizzes": []
 }

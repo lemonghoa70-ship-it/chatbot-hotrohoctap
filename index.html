@@ -1869,6 +1869,123 @@
       renderPracticeQuizzesByGrade(currentCurriculum);
     }
 
+    const LOCAL_KEY_COMPLETED_LESSONS = 'trogiang_completed_lessons_v1';
+    function getCompletedLessonsSet() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(LOCAL_KEY_COMPLETED_LESSONS) || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+    function toggleLessonCompleted(lessonKey, lessonTitle) {
+      const set = getCompletedLessonsSet();
+      const willComplete = !set.has(lessonKey);
+      if (willComplete) set.add(lessonKey);
+      else set.delete(lessonKey);
+      try { localStorage.setItem(LOCAL_KEY_COMPLETED_LESSONS, JSON.stringify([...set])); } catch {}
+      if (willComplete) {
+        if (window.MathSounds) window.MathSounds.playCorrect();
+        recordStudentActivity('quiz_attempt', `Hoàn thành bài giảng: ${lessonTitle}`, true);
+        showToast(`Đã hoàn thành bài "${lessonTitle}"!`);
+      }
+      renderTheoryByGrade(currentCurriculum);
+      if (activeInteractiveLesson && `${selectedGrade}:${activeInteractiveLesson.id}` === lessonKey) {
+        updateLessonCompleteBtnUI(willComplete);
+      }
+    }
+
+    let activeInteractiveLesson = null;
+
+    function openInteractiveLesson(lessonId) {
+      const chapters = currentCurriculum?.chapters || [];
+      let found = null;
+      let foundChapter = null;
+      for (const ch of chapters) {
+        const l = (ch.lessons || []).find(x => x.id === lessonId);
+        if (l) { found = l; foundChapter = ch; break; }
+      }
+      if (!found) return;
+      activeInteractiveLesson = found;
+      const panel = document.getElementById('interactive-lesson-panel');
+      if (!panel) return;
+      const titleText = currentLang === 'vi' ? found.title : (found.title_en || found.title);
+      const chapterText = currentLang === 'vi' ? foundChapter.name : (foundChapter.name_en || foundChapter.name);
+      const summaryText = currentLang === 'vi' ? (found.summary || '') : (found.summary_en || found.summary || '');
+      document.getElementById('ilp-chapter').textContent = chapterText;
+      document.getElementById('ilp-title').textContent = titleText;
+      document.getElementById('ilp-summary').innerHTML = formatMathAndMarkdown(summaryText, false);
+      document.getElementById('ilp-ai-output').innerHTML = `<p class="text-xs text-slate-500 italic">Bấm nút <b>"🎓 Nghe ${getTeacherName()} giảng chi tiết &amp; ví dụ"</b> bên trên để nghe giảng từng bước theo SGK Kết nối tri thức.</p>`;
+      document.getElementById('ilp-question-input').value = '';
+      const lessonKey = `${selectedGrade}:${found.id}`;
+      updateLessonCompleteBtnUI(getCompletedLessonsSet().has(lessonKey));
+      panel.classList.remove('hidden');
+      renderMathInContainer(panel);
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closeInteractiveLesson() {
+      document.getElementById('interactive-lesson-panel')?.classList.add('hidden');
+      activeInteractiveLesson = null;
+    }
+
+    function updateLessonCompleteBtnUI(done) {
+      const btn = document.getElementById('ilp-complete-btn');
+      if (!btn) return;
+      btn.textContent = done ? '✓ Đã học xong bài này (Bấm để bỏ đánh dấu)' : '✓ Đánh dấu đã học xong bài này';
+      btn.className = done
+        ? 'px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xs transition'
+        : 'px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition';
+    }
+
+    async function askLessonAiExplain(customPrompt = '') {
+      if (!activeInteractiveLesson) return;
+      const outEl = document.getElementById('ilp-ai-output');
+      const btn = document.getElementById('ilp-explain-btn');
+      if (!outEl) return;
+      const topicTitle = currentLang === 'vi' ? activeInteractiveLesson.title : (activeInteractiveLesson.title_en || activeInteractiveLesson.title);
+      const prompt = customPrompt
+        ? `Trong bài giảng "${topicTitle}" (Toán ${selectedGrade} - Kết nối tri thức), học sinh hỏi: ${customPrompt}`
+        : `Hãy giảng bài tương tác ngắn gọn, dễ hiểu theo tiến trình SGK Kết nối tri thức Toán ${selectedGrade} cho bài "${topicTitle}": 1) Kiến thức cần nhớ, 2) 1 ví dụ minh họa có lời giải, 3) 1 câu hỏi nhỏ để em tự trả lời.`;
+      if (btn) btn.disabled = true;
+      outEl.innerHTML = `<div class="text-xs text-blue-700 font-medium flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span><span>${getTeacherName()} đang soạn bài giảng tương tác...</span></div>`;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: prompt,
+            history: [],
+            grade: `Toán ${selectedGrade}`,
+            lang: currentLang,
+            mode: 'tutor',
+            teacher_gender: teacherGender,
+            stream: false
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error === 'GEMINI_UNAVAILABLE') {
+          outEl.innerHTML = `<div class="text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-xl p-3">${escapeHtml(data.message_vi || 'Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!')}</div>`;
+          return;
+        }
+        outEl.innerHTML = `<div class="prose-ai text-xs sm:text-sm text-slate-800 leading-relaxed">${formatMathAndMarkdown(data.reply || '', false)}</div>`;
+        renderMathInContainer(outEl);
+        recordStudentActivity('chat_question', `Học bài giảng: ${topicTitle.slice(0, 50)}`);
+      } catch {
+        outEl.innerHTML = `<div class="text-xs text-rose-700">Không thể kết nối Thầy/Cô AI. Em thử lại nhé!</div>`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function submitLessonQuestion() {
+      const inp = document.getElementById('ilp-question-input');
+      const q = inp?.value.trim();
+      if (!q) return;
+      inp.value = '';
+      askLessonAiExplain(q);
+    }
+
     function renderTheoryByGrade(data) {
       const container = document.getElementById('theory-dynamic-container');
       if (!container) return;
@@ -1898,9 +2015,16 @@
         indigo: 'bg-indigo-50 text-indigo-700',
         emerald: 'bg-emerald-50 text-emerald-700'
       };
+      const completedSet = getCompletedLessonsSet();
+      let totalLessons = 0;
+      let doneLessons = 0;
       const cardsHtml = [];
       chapters.forEach(ch => {
         (ch.lessons || []).forEach(lesson => {
+          totalLessons += 1;
+          const lessonKey = `${selectedGrade}:${lesson.id}`;
+          const isDone = completedSet.has(lessonKey);
+          if (isDone) doneLessons += 1;
           const badgeCls = colorMap[lesson.badgeColor] || colorMap.blue;
           const badgeText = currentLang === 'vi' ? (lesson.badge || ch.name) : (lesson.badge_en || lesson.badge || ch.name);
           const titleHtml = renderBilingualBlock(escapeHtml(lesson.title_en || lesson.title), escapeHtml(lesson.title));
@@ -1909,18 +2033,74 @@
             ? `${getTeacherShort()} ơi, ${lesson.prompt || ''}`
             : `Teacher, ${lesson.prompt_en || lesson.prompt || ''}`;
           const promptArg = encodeURIComponent(promptText);
-          const askLabel = currentLang === 'vi' ? `Hỏi ${getTeacherName()} về chuyên đề này →` : `Ask ${getTeacherName()} about this topic →`;
+          const askLabel = currentLang === 'vi' ? `💬 Hỏi ${getTeacherName()}` : `💬 Ask ${getTeacherName()}`;
+          const doneBadge = isDone
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ Đã học xong</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">Chưa học</span>';
           cardsHtml.push(`
-            <div class="bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-2.5">
-              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}">${escapeHtml(badgeText)}</span>
-              <h3 class="text-base font-bold text-slate-900">${titleHtml}</h3>
-              <div class="text-xs text-slate-600 leading-relaxed">${summaryHtml}</div>
-              <button type="button" onclick="askTeacherFromTab(decodeURIComponent('${promptArg}'))" class="text-xs font-semibold text-blue-600 hover:underline">${askLabel}</button>
+            <div class="bg-white rounded-2xl border ${isDone ? 'border-emerald-200' : 'border-blue-100'} p-5 shadow-xs space-y-2.5 flex flex-col justify-between">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}">${escapeHtml(badgeText)}</span>
+                  ${doneBadge}
+                </div>
+                <h3 class="text-base font-bold text-slate-900">${titleHtml}</h3>
+                <div class="text-xs text-slate-600 leading-relaxed">${summaryHtml}</div>
+              </div>
+              <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openInteractiveLesson('${escapeHtml(lesson.id)}')" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-2xs">📖 Mở bài giảng tương tác</button>
+                <button type="button" onclick="askTeacherFromTab(decodeURIComponent('${promptArg}'))" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">${askLabel}</button>
+              </div>
             </div>
           `);
         });
       });
-      container.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cardsHtml.join('')}</div>`;
+
+      const pct = totalLessons > 0 ? Math.round((doneLessons / totalLessons) * 100) : 0;
+      const progressBarHtml = `
+        <div class="bg-white rounded-2xl border border-blue-100 p-4 shadow-xs space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-800">📈 Tiến trình học theo SGK Kết nối tri thức (Toán ${selectedGrade})</span>
+            <span class="font-extrabold text-blue-700">${doneLessons}/${totalLessons} bài (${pct}%)</span>
+          </div>
+          <div class="w-full h-2.5 bg-blue-50 rounded-full overflow-hidden">
+            <div class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+
+      const interactivePanelHtml = `
+        <div id="interactive-lesson-panel" class="hidden bg-white rounded-2xl border-2 border-blue-300 shadow-md p-5 space-y-4 animate-msg">
+          <div class="flex items-start justify-between gap-3 pb-3 border-b border-blue-100">
+            <div>
+              <div id="ilp-chapter" class="text-[11px] font-bold uppercase tracking-wider text-blue-700"></div>
+              <h3 id="ilp-title" class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5"></h3>
+            </div>
+            <button type="button" onclick="closeInteractiveLesson()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">✕ Đóng</button>
+          </div>
+          <div class="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 space-y-1">
+            <div class="text-xs font-bold text-blue-900">1. Kiến thức trọng tâm SGK</div>
+            <div id="ilp-summary" class="text-xs sm:text-sm text-slate-800 leading-relaxed"></div>
+          </div>
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-bold text-slate-900">2. Bài giảng tương tác &amp; Ví dụ cùng ${getTeacherName()}</div>
+              <button type="button" id="ilp-explain-btn" onclick="askLessonAiExplain()" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-semibold transition">🎓 Nghe ${getTeacherName()} giảng chi tiết &amp; ví dụ</button>
+            </div>
+            <div id="ilp-ai-output" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 min-h-[60px]"></div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="ilp-question-input" placeholder="3. Em chưa hiểu bước nào? Gõ câu hỏi để tương tác thêm với Thầy/Cô..." onkeydown="if(event.key==='Enter') submitLessonQuestion()" class="flex-1 rounded-xl border border-blue-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button type="button" onclick="submitLessonQuestion()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 transition">Gửi câu hỏi</button>
+          </div>
+          <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="ilp-complete-btn" onclick="if(activeInteractiveLesson) toggleLessonCompleted('${selectedGrade}:'+activeInteractiveLesson.id, activeInteractiveLesson.title)" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">✓ Đánh dấu đã học xong bài này</button>
+            <button type="button" onclick="switchMainTab('practice')" class="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold transition">📝 Sang Phần 2 · Làm bài ôn tập →</button>
+          </div>
+        </div>
+      `;
+
+      container.innerHTML = `${progressBarHtml}${interactivePanelHtml}<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${cardsHtml.join('')}</div>`;
       renderMathInContainer(container);
     }
 
@@ -1979,8 +2159,9 @@
       if (section === 'review') {
         switchMainTab('practice');
       } else {
-        switchMainTab('chat');
+        switchMainTab('theory');
       }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function updateSectionButtonsUI(tab) {

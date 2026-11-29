@@ -2,23 +2,86 @@
   "grade": 6,
   "label": "Lớp 6",
   "title": "Toán 6 – Kết nối tri thức với cuộc sống",
-  "statusMessage": "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!",
-  "statusMessage_en": "Content is being prepared by teachers. Please check back later!",
-  "chapters": [],
-  "quizzes": [],
-  "_template": {
-    "chapterExample": {
+  "title_en": "Grade 6 Math – Connecting Knowledge",
+  "statusMessage": "",
+  "statusMessage_en": "",
+  "chapters": [
+    {
       "id": "chuong-1",
-      "name": "Tên chương (Giáo viên tự nhập)",
+      "name": "Chương I: Tập hợp các số tự nhiên",
+      "name_en": "Chapter I: Sets of Natural Numbers",
       "lessons": [
         {
-          "id": "bai-1",
-          "title": "Tên bài học",
-          "badge": "Chương 1 · Số học",
-          "summary": "Tóm tắt kiến thức trọng tâm có công thức LaTeX.",
-          "prompt": "Câu hỏi mẫu gửi Giáo viên AI"
+          "id": "luy-thua-6",
+          "title": "Lũy thừa với số mũ tự nhiên & Thứ tự thực hiện phép tính",
+          "title_en": "Powers with Natural Exponents & Order of Operations",
+          "badge": "Chương I · Số học",
+          "badge_en": "Chapter I · Arithmetic",
+          "badgeColor": "blue",
+          "summary": "Lũy thừa bậc $n$ của $a$: $a^n = \\underbrace{a \\cdot a \\cdots a}_{n \\text{ thừa số}}$; nhân chia cùng cơ số $a^m \\cdot a^n = a^{m+n}$; thứ tự tính: Ngoặc $\\rightarrow$ Lũy thừa $\\rightarrow$ Nhân, chia $\\rightarrow$ Cộng, trừ.",
+          "summary_en": "$n$-th power of $a$: $a^n = a \\cdot a \\cdots a$ ($n$ times); $a^m \\cdot a^n = a^{m+n}$; order: Brackets $\\rightarrow$ Powers $\\rightarrow$ Multiply/Divide $\\rightarrow$ Add/Subtract.",
+          "prompt": "giảng giúp em bài Lũy thừa với số mũ tự nhiên và thứ tự thực hiện phép tính kèm 1 ví dụ ạ!",
+          "prompt_en": "please explain powers with natural exponents and order of operations with 1 example!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-2",
+      "name": "Chương II: Tính chia hết trong tập hợp các số tự nhiên",
+      "name_en": "Chapter II: Divisibility in Natural Numbers",
+      "lessons": [
+        {
+          "id": "ucln-bcnn-6",
+          "title": "Ước chung lớn nhất (ƯCLN) và Bội chung nhỏ nhất (BCNN)",
+          "title_en": "Greatest Common Divisor (GCD) & Least Common Multiple (LCM)",
+          "badge": "Chương II · Số học",
+          "badge_en": "Chapter II · Arithmetic",
+          "badgeColor": "sky",
+          "summary": "Phân tích ra thừa số nguyên tố; $\\text{ƯCLN}(a,b)$ lấy thừa số nguyên tố chung với số mũ nhỏ nhất; $\\text{BCNN}(a,b)$ lấy thừa số chung và riêng với số mũ lớn nhất.",
+          "summary_en": "Prime factorization; $\\gcd(a,b)$ takes common prime factors with smallest exponents; $\\text{lcm}(a,b)$ takes all prime factors with largest exponents.",
+          "prompt": "hướng dẫn em cách phân biệt khi nào tìm ƯCLN và khi nào tìm BCNN trong bài toán thực tế với ạ!",
+          "prompt_en": "how do I tell when to use GCD vs LCM in word problems?"
+        }
+      ]
+    },
+    {
+      "id": "chuong-3",
+      "name": "Chương III: Số nguyên",
+      "name_en": "Chapter III: Integers",
+      "lessons": [
+        {
+          "id": "so-nguyen-6",
+          "title": "Phép cộng, trừ, nhân, chia số nguyên & Quy tắc dấu ngoặc",
+          "title_en": "Operations with Integers & Bracket Rules",
+          "badge": "Chương III · Số học",
+          "badge_en": "Chapter III · Arithmetic",
+          "badgeColor": "indigo",
+          "summary": "Trừ số nguyên: $a - b = a + (-b)$; bỏ ngoặc có dấu \"-\" đằng trước phải đổi dấu tất cả số hạng bên trong; tích hai số cùng dấu mang dấu \"+\", khác dấu mang dấu \"-\".",
+          "summary_en": "Subtracting integers: $a - b = a + (-b)$; removing brackets preceded by \"-\" flips every sign inside.",
+          "prompt": "chỉ em mẹo tránh nhầm dấu khi cộng trừ số nguyên âm và bỏ dấu ngoặc ạ!",
+          "prompt_en": "how can I avoid sign mistakes when adding, subtracting negative integers and removing brackets?"
+        }
+      ]
+    },
+    {
+      "id": "chuong-4",
+      "name": "Chương IV: Một số hình phẳng trong thực tiễn",
+      "name_en": "Chapter IV: Plane Figures in Practice",
+      "lessons": [
+        {
+          "id": "hinh-phang-6",
+          "title": "Chu vi và diện tích các hình phẳng cơ bản",
+          "title_en": "Perimeter and Area of Basic Plane Figures",
+          "badge": "Chương IV · Hình học",
+          "badge_en": "Chapter IV · Geometry",
+          "badgeColor": "emerald",
+          "summary": "Hình bình hành: $S = a \\cdot h$; Hình thoi: $S = \\frac{1}{2} d_1 d_2$; Hình thang cân: $S = \\frac{(a+b)\\cdot h}{2}$.",
+          "summary_en": "Parallelogram: $S = a \\cdot h$; Rhombus: $S = \\frac{1}{2} d_1 d_2$; Isosceles trapezoid: $S = \\frac{(a+b)\\cdot h}{2}$.",
+          "prompt": "ôn giúp em công thức tính chu vi và diện tích hình thoi, hình bình hành, hình thang cân kèm 1 bài tập nhé!",
+          "prompt_en": "please review perimeter and area formulas for rhombus, parallelogram, and trapezoid with 1 exercise!"
         }
       ]
     }
-  }
+  ],
+  "quizzes": []
 }

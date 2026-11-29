@@ -2,23 +2,86 @@
   "grade": 7,
   "label": "Lớp 7",
   "title": "Toán 7 – Kết nối tri thức với cuộc sống",
-  "statusMessage": "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!",
-  "statusMessage_en": "Content is being prepared by teachers. Please check back later!",
-  "chapters": [],
-  "quizzes": [],
-  "_template": {
-    "chapterExample": {
+  "title_en": "Grade 7 Math – Connecting Knowledge",
+  "statusMessage": "",
+  "statusMessage_en": "",
+  "chapters": [
+    {
       "id": "chuong-1",
-      "name": "Tên chương (Giáo viên tự nhập)",
+      "name": "Chương I: Số hữu tỉ",
+      "name_en": "Chapter I: Rational Numbers",
       "lessons": [
         {
-          "id": "bai-1",
-          "title": "Tên bài học",
-          "badge": "Chương 1 · Đại số",
-          "summary": "Tóm tắt kiến thức trọng tâm có công thức LaTeX.",
-          "prompt": "Câu hỏi mẫu gửi Giáo viên AI"
+          "id": "so-huu-ti-7",
+          "title": "Các phép tính với số hữu tỉ & Lũy thừa",
+          "title_en": "Operations with Rational Numbers & Powers",
+          "badge": "Chương I · Đại số",
+          "badge_en": "Chapter I · Algebra",
+          "badgeColor": "blue",
+          "summary": "Số hữu tỉ viết dạng $\\frac{a}{b}$ ($a,b \\in \\mathbb{Z}, b \\neq 0$); quy tắc chuyển vế đổi dấu; lũy thừa của lũy thừa: $(x^m)^n = x^{m\\cdot n}$.",
+          "summary_en": "Rational numbers $\\frac{a}{b}$ ($a,b \\in \\mathbb{Z}, b \\neq 0$); transposition rule; $(x^m)^n = x^{m\\cdot n}$.",
+          "prompt": "giảng lại giúp em các quy tắc tính lũy thừa của số hữu tỉ và cho 1 ví dụ tìm x ạ!",
+          "prompt_en": "please explain the exponent rules for rational numbers with 1 solve-for-x example!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-2",
+      "name": "Chương II: Số thực & Tỉ lệ thức",
+      "name_en": "Chapter II: Real Numbers & Proportions",
+      "lessons": [
+        {
+          "id": "day-ti-so-7",
+          "title": "Tỉ lệ thức & Tính chất dãy tỉ số bằng nhau",
+          "title_en": "Proportions & Equal Ratios Property",
+          "badge": "Chương II · Đại số",
+          "badge_en": "Chapter II · Algebra",
+          "badgeColor": "sky",
+          "summary": "Từ $\\frac{a}{b} = \\frac{c}{d}$ suy ra $ad = bc$; tính chất dãy tỉ số bằng nhau: $\\frac{a}{b} = \\frac{c}{d} = \\frac{a+c}{b+d} = \\frac{a-c}{b-d}$ (với các mẫu khác $0$).",
+          "summary_en": "From $\\frac{a}{b} = \\frac{c}{d}$ we get $ad = bc$; equal ratios: $\\frac{a}{b} = \\frac{c}{d} = \\frac{a+c}{b+d} = \\frac{a-c}{b-d}$.",
+          "prompt": "giảng chi tiết tính chất dãy tỉ số bằng nhau và cách giải bài toán chia tỉ lệ ạ!",
+          "prompt_en": "please explain the equal ratios property and how to solve ratio word problems!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-3",
+      "name": "Chương III: Góc và đường thẳng song song",
+      "name_en": "Chapter III: Angles & Parallel Lines",
+      "lessons": [
+        {
+          "id": "song-song-7",
+          "title": "Hai góc đối đỉnh, kề bù & Dấu hiệu nhận biết hai đường thẳng song song",
+          "title_en": "Vertical Angles & Parallel Line Criteria",
+          "badge": "Chương III · Hình học",
+          "badge_en": "Chapter III · Geometry",
+          "badgeColor": "indigo",
+          "summary": "Hai góc đối đỉnh thì bằng nhau; nếu đường thẳng $c$ cắt $a, b$ tạo thành cặp góc so le trong bằng nhau hoặc đồng vị bằng nhau thì $a \\parallel b$.",
+          "summary_en": "Vertical angles are equal; if a transversal forms equal alternate interior or corresponding angles, then $a \\parallel b$.",
+          "prompt": "phân biệt giúp em góc so le trong, đồng vị và cách chứng minh hai đường thẳng song song ạ!",
+          "prompt_en": "please distinguish alternate interior vs corresponding angles and how to prove two lines are parallel!"
+        }
+      ]
+    },
+    {
+      "id": "chuong-4",
+      "name": "Chương IV: Tam giác bằng nhau",
+      "name_en": "Chapter IV: Congruent Triangles",
+      "lessons": [
+        {
+          "id": "tam-giac-7",
+          "title": "Ba trường hợp bằng nhau của tam giác (c.c.c, c.g.c, g.c.g)",
+          "title_en": "Triangle Congruence (SSS, SAS, ASA)",
+          "badge": "Chương IV · Hình học",
+          "badge_en": "Chapter IV · Geometry",
+          "badgeColor": "emerald",
+          "summary": "Tổng ba góc trong tam giác bằng $180^\\circ$; ba trường hợp bằng nhau: cạnh–cạnh–cạnh (c.c.c), cạnh–góc–cạnh (c.g.c), góc–cạnh–góc (g.c.g).",
+          "summary_en": "Sum of angles in a triangle is $180^\\circ$; congruence cases: SSS, SAS, ASA.",
+          "prompt": "hướng dẫn em cách trình bày bài chứng minh hai tam giác bằng nhau chuẩn mẫu SGK ạ!",
+          "prompt_en": "how should I write a standard proof for two congruent triangles?"
         }
       ]
     }
-  }
+  ],
+  "quizzes": []
 }
