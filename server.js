@@ -1080,6 +1080,14 @@ export async function handleRequest(req, res) {
           security: getSecurityStatus(),
         });
       }
+      if (req.method === 'GET' && pathname === '/api/admin/cloud-students/progress') {
+        const uid = String(parsedUrl.query?.user_id || '').trim();
+        if (!uid) return sendJson(res, 400, { ok: false, message: 'Thiếu user_id' });
+        const [students, bundle] = await Promise.all([adminListStudents(), loadUserCloudData(uid)]);
+        const student = students.find((s) => s.id === uid) || null;
+        if (!student) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy học sinh.' });
+        return sendJson(res, 200, { ok: true, profile: student, ...bundle });
+      }
       if (req.method === 'POST' && pathname === '/api/admin/cloud-students/create') {
         const body = await readRequestBody(req);
         const list = Array.isArray(body.students) ? body.students : [body];

@@ -23,6 +23,10 @@
   <script src="/sounds.js"></script>
 
   <style>
+    @media print {
+      body > *:not(#progress-report-modal) { display: none !important; }
+      #progress-report-modal { display: block !important; position: static !important; background: #fff !important; }
+    }
     :root {
       --color-primary: #2563EB;
       --color-accent: #F97316;
@@ -791,7 +795,10 @@
               <h3 class="text-sm font-bold text-slate-900">Hồ sơ & Nhật ký học tập cá nhân</h3>
               <p id="stats-student-subtitle" class="text-xs text-slate-500">Chưa đăng ký thông tin học sinh</p>
             </div>
-            <button type="button" onclick="openStudentRegisterModal()" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Đổi / Cập nhật học sinh</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="openMyProgressReport()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">🖨️ In phiếu nhận xét</button>
+              <button type="button" onclick="openStudentRegisterModal()" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">Đổi / Cập nhật học sinh</button>
+            </div>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -1154,6 +1161,82 @@
           <button type="submit" id="student-auth-submit-btn" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition">Đăng nhập</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL XEM TRƯỚC & IN PHIẾU NHẬN XÉT QUÁ TRÌNH HỌC TẬP -->
+  <div id="progress-report-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0">
+    <div class="bg-white rounded-2xl border border-blue-200 shadow-2xl w-full max-w-2xl overflow-hidden my-auto print:border-0 print:shadow-none print:max-w-none print:rounded-none">
+      <div class="px-5 py-3.5 bg-gradient-to-r from-blue-600 to-emerald-600 text-white flex items-center justify-between print:hidden">
+        <div class="text-sm font-bold">🖨️ Phiếu nhận xét quá trình học tập &amp; làm bài</div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="printProgressReportSheet()" class="px-3.5 py-1.5 rounded-xl bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold transition">🖨️ In / Lưu PDF</button>
+          <button type="button" onclick="closeProgressReportModal()" class="text-white/80 hover:text-white text-lg font-bold px-1">&times;</button>
+        </div>
+      </div>
+      <div id="print-report-sheet" class="p-6 space-y-4 text-slate-800 text-xs sm:text-sm max-h-[80vh] overflow-y-auto print:max-h-none print:overflow-visible">
+        <div class="text-center border-b-2 border-slate-800 pb-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-600">Trường THCS Hiệp Phước · Hệ thống Trợ giảng AI Toán THCS</div>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1 uppercase">Phiếu nhận xét quá trình học tập &amp; làm bài</h2>
+          <div id="pr-date" class="text-[11px] text-slate-500 mt-0.5"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+          <div><span class="text-slate-500">Họ và tên:</span> <strong id="pr-fullname" class="text-slate-900"></strong></div>
+          <div><span class="text-slate-500">Lớp:</span> <strong id="pr-class" class="text-blue-700"></strong></div>
+          <div><span class="text-slate-500">Trạng thái:</span> <strong id="pr-status" class="text-emerald-700"></strong></div>
+          <div><span class="text-slate-500">Hoạt động gần nhất:</span> <strong id="pr-last-active" class="text-slate-800"></strong></div>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="p-2.5 rounded-xl border border-blue-200 bg-blue-50/50">
+            <div class="text-[11px] text-slate-500">Câu hỏi AI</div>
+            <div id="pr-stat-q" class="text-lg font-extrabold text-blue-700">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl border border-sky-200 bg-sky-50/50">
+            <div class="text-[11px] text-slate-500">Chấm bài ảnh</div>
+            <div id="pr-stat-img" class="text-lg font-extrabold text-sky-700">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50">
+            <div class="text-[11px] text-slate-500">Lượt tự luyện</div>
+            <div id="pr-stat-quiz" class="text-lg font-extrabold text-indigo-700">0</div>
+          </div>
+          <div class="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50">
+            <div class="text-[11px] text-slate-500">Tỉ lệ đúng</div>
+            <div id="pr-stat-rate" class="text-lg font-extrabold text-emerald-700">—</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1">
+          <div class="text-xs font-bold text-emerald-900">Nhận xét tổng hợp từ hệ thống:</div>
+          <p id="pr-auto-comment" class="text-xs text-slate-700 leading-relaxed"></p>
+        </div>
+        <div class="space-y-1">
+          <label for="pr-teacher-note" class="block text-xs font-bold text-slate-800">Nhận xét thêm của Giáo viên:</label>
+          <textarea id="pr-teacher-note" rows="2" placeholder="Nhập lời nhận xét, dặn dò của giáo viên trước khi in..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 print:border-slate-400"></textarea>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-800 mb-1.5">Nhật ký học tập &amp; làm bài gần đây:</div>
+          <table class="w-full text-left text-[11px] border border-slate-200">
+            <thead class="bg-slate-100 text-slate-700 font-semibold">
+              <tr>
+                <th class="px-2 py-1.5 border-b border-slate-200 w-8">STT</th>
+                <th class="px-2 py-1.5 border-b border-slate-200 w-32">Thời gian</th>
+                <th class="px-2 py-1.5 border-b border-slate-200 w-24">Hoạt động</th>
+                <th class="px-2 py-1.5 border-b border-slate-200">Nội dung</th>
+              </tr>
+            </thead>
+            <tbody id="pr-activity-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="grid grid-cols-2 gap-4 pt-4 text-center text-xs">
+          <div>
+            <div class="font-bold text-slate-800">Phụ huynh / Học sinh</div>
+            <div class="text-[11px] text-slate-400 italic mt-8">(Ký và ghi rõ họ tên)</div>
+          </div>
+          <div>
+            <div class="font-bold text-slate-800">Giáo viên bộ môn</div>
+            <div class="text-[11px] text-slate-400 italic mt-8">(Ký và ghi rõ họ tên)</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3400,9 +3483,20 @@
     }
     ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, resetInactivityTimer, { passive: true }));
 
+    let lastCloudBundle = { activity_log: [], practice_results: [], messages: [] };
+
     async function recordStudentActivity(type, summary, isCorrect = null) {
       if (isGuestTrialMode || !getAuthToken()) return;
-      await syncCloudState({ newActivity: { event_type: type, summary } }).catch(() => {});
+      const nowIso = new Date().toISOString();
+      lastCloudBundle.activity_log = [{ event_type: type, summary, created_at: nowIso }, ...(lastCloudBundle.activity_log || [])].slice(0, 100);
+      const payload = { newActivity: { event_type: type, summary } };
+      if (isCorrect !== null) {
+        const pr = { practice_id: type, score: isCorrect ? 1 : 0, total: 1, details: { summary }, created_at: nowIso };
+        payload.practiceResult = pr;
+        lastCloudBundle.practice_results = [pr, ...(lastCloudBundle.practice_results || [])].slice(0, 50);
+      }
+      renderStudentStatsUI(lastCloudBundle);
+      await syncCloudState(payload).catch(() => {});
     }
 
     function togglePasswordVisibility(inputId, btn) {
@@ -3454,19 +3548,116 @@
       if (subtitle) subtitle.textContent = profile.role === 'admin' ? `Giáo viên: ${profile.full_name}` : `Học sinh: ${profile.full_name} — Lớp ${profile.class_name || ''}`;
 
       if (cloudBundle && Array.isArray(cloudBundle.activity_log)) {
+        lastCloudBundle = cloudBundle;
         const acts = cloudBundle.activity_log;
+        const prs = Array.isArray(cloudBundle.practice_results) ? cloudBundle.practice_results : [];
         const qCount = acts.filter(a => a.event_type === 'chat_question').length;
         const imgCount = acts.filter(a => a.event_type === 'grade_image').length;
         const qzCount = acts.filter(a => a.event_type === 'quiz_attempt').length;
+        const sumScore = prs.reduce((acc, r) => acc + (Number(r.score) || 0), 0);
+        const sumTotal = prs.reduce((acc, r) => acc + (Number(r.total) || 0), 0);
+        const rateText = sumTotal > 0 ? `${Math.round((sumScore / sumTotal) * 100)}%` : '—';
         document.getElementById('my-stat-questions').textContent = qCount;
         document.getElementById('my-stat-images').textContent = imgCount;
         document.getElementById('my-stat-quizzes').textContent = qzCount;
+        const rateEl = document.getElementById('my-stat-correct');
+        if (rateEl) rateEl.textContent = rateText;
         if (logBox) {
           logBox.innerHTML = acts.length
-            ? acts.slice(0, 15).map(a => `<div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs">${escapeHtml(a.summary || a.event_type)}</div>`).join('')
+            ? acts.slice(0, 20).map(a => {
+                const t = a.created_at ? new Date(a.created_at).toLocaleString('vi-VN') : '';
+                return `<div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-xs flex items-center justify-between gap-2"><span>${escapeHtml(a.summary || a.event_type)}</span><span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(t)}</span></div>`;
+              }).join('')
             : '<p class="text-slate-400 italic">Em chưa thực hiện câu hỏi hay bài tập nào.</p>';
         }
       }
+    }
+
+    function openMyProgressReport() {
+      const profile = getAuthProfile();
+      if (!profile) {
+        openStudentRegisterModal();
+        showToast('Em hãy đăng nhập để xem và in phiếu nhận xét học tập nhé!');
+        return;
+      }
+      openProgressReportModal(profile, lastCloudBundle);
+    }
+
+    async function openAdminStudentReport(userId) {
+      const token = getAuthToken();
+      if (!token) return;
+      try {
+        const res = await fetch(`/api/admin/cloud-students/progress?user_id=${encodeURIComponent(userId)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Không tải được dữ liệu học tập của học sinh.');
+          return;
+        }
+        openProgressReportModal(data.profile, data);
+      } catch {
+        showToast('Không thể kết nối máy chủ để tải phiếu nhận xét.');
+      }
+    }
+
+    function openProgressReportModal(profile, bundle = {}) {
+      const acts = Array.isArray(bundle.activity_log) ? bundle.activity_log : [];
+      const prs = Array.isArray(bundle.practice_results) ? bundle.practice_results : [];
+      const qCount = acts.filter(a => a.event_type === 'chat_question').length;
+      const imgCount = acts.filter(a => a.event_type === 'grade_image').length;
+      const qzCount = acts.filter(a => a.event_type === 'quiz_attempt').length;
+      const sumScore = prs.reduce((acc, r) => acc + (Number(r.score) || 0), 0);
+      const sumTotal = prs.reduce((acc, r) => acc + (Number(r.total) || 0), 0);
+      const ratePct = sumTotal > 0 ? Math.round((sumScore / sumTotal) * 100) : null;
+      const totalActions = qCount + imgCount + qzCount;
+
+      document.getElementById('pr-date').textContent = `Ngày xuất phiếu: ${new Date().toLocaleString('vi-VN')}`;
+      document.getElementById('pr-fullname').textContent = profile?.full_name || '—';
+      document.getElementById('pr-class').textContent = profile?.class_name || '—';
+      document.getElementById('pr-status').textContent = profile?.locked ? 'Đã khóa' : 'Đang hoạt động';
+      document.getElementById('pr-last-active').textContent = profile?.last_login_at
+        ? new Date(profile.last_login_at).toLocaleString('vi-VN')
+        : (acts[0]?.created_at ? new Date(acts[0].created_at).toLocaleString('vi-VN') : '—');
+      document.getElementById('pr-stat-q').textContent = qCount;
+      document.getElementById('pr-stat-img').textContent = imgCount;
+      document.getElementById('pr-stat-quiz').textContent = qzCount;
+      document.getElementById('pr-stat-rate').textContent = ratePct !== null ? `${ratePct}%` : '—';
+
+      let autoComment = '';
+      if (totalActions === 0) {
+        autoComment = 'Học sinh mới đăng ký tài khoản, chưa có hoạt động hỏi đáp hoặc làm bài tập trên hệ thống. Khuyến khích em tích cực hỏi bài và làm các đề tự luyện.';
+      } else if (totalActions >= 10 && (ratePct === null || ratePct >= 75)) {
+        autoComment = `Học sinh học tập rất tích cực (đã thực hiện ${totalActions} lượt hỏi bài, chấm ảnh và tự luyện${ratePct !== null ? `, tỉ lệ làm đúng đạt ${ratePct}%` : ''}). Tiếp tục phát huy tinh thần tự học!`;
+      } else if (ratePct !== null && ratePct < 50) {
+        autoComment = `Học sinh đã tham gia ${totalActions} lượt học tập, tỉ lệ làm đúng hiện tại đạt ${ratePct}%. Em cần xem kỹ phần gợi ý và làm thêm bài tập tương tự để củng cố kiến thức.`;
+      } else {
+        autoComment = `Học sinh có ý thức tự học tốt (${totalActions} lượt hỏi bài và luyện tập${ratePct !== null ? `, tỉ lệ làm đúng ${ratePct}%` : ''}). Nên duy trì đều đặn mỗi ngày và nộp ảnh bài giải để Thầy/Cô AI góp ý chi tiết.`;
+      }
+      document.getElementById('pr-auto-comment').textContent = autoComment;
+      document.getElementById('pr-teacher-note').value = '';
+
+      const labelMap = { chat_question: 'Hỏi Thầy/Cô AI', grade_image: 'Chấm bài ảnh', quiz_attempt: 'Tự luyện', admin_login: 'Đăng nhập' };
+      const rowsEl = document.getElementById('pr-activity-rows');
+      rowsEl.innerHTML = acts.length
+        ? acts.slice(0, 20).map((a, idx) => `
+            <tr>
+              <td class="px-2 py-1.5 text-center">${idx + 1}</td>
+              <td class="px-2 py-1.5 text-slate-500">${a.created_at ? escapeHtml(new Date(a.created_at).toLocaleString('vi-VN')) : '—'}</td>
+              <td class="px-2 py-1.5 font-medium text-blue-700">${escapeHtml(labelMap[a.event_type] || a.event_type)}</td>
+              <td class="px-2 py-1.5">${escapeHtml(a.summary || '')}</td>
+            </tr>`).join('')
+        : '<tr><td colspan="4" class="px-3 py-3 text-center text-slate-400 italic">Chưa ghi nhận hoạt động học tập nào.</td></tr>';
+
+      document.getElementById('progress-report-modal').classList.remove('hidden');
+    }
+
+    function closeProgressReportModal() {
+      document.getElementById('progress-report-modal').classList.add('hidden');
+    }
+
+    function printProgressReportSheet() {
+      window.print();
     }
 
     let cachedCloudStudents = [];
@@ -3525,6 +3716,7 @@
           <td class="px-3 py-2 text-center" colspan="2">
             <div class="flex flex-wrap items-center justify-center gap-1">
               ${approveBtn}${lockBtn}
+              <button type="button" onclick="openAdminStudentReport('${s.id}')" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">🖨️ In phiếu</button>
               <button type="button" onclick="adminEditStudent('${s.id}','${escapeHtml(s.full_name)}','${escapeHtml(s.class_name || '')}')" class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-semibold">Sửa</button>
               <button type="button" onclick="adminResetStudentPw('${s.id}','${escapeHtml(s.full_name)}')" class="px-2 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-semibold">Đặt lại MK</button>
               <button type="button" onclick="adminDeleteStudentAccount('${s.id}','${escapeHtml(s.full_name)}')" class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-semibold">Xóa</button>
