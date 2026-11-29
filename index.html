@@ -312,6 +312,11 @@
             </div>
           </div>
 
+          <button type="button" id="admin-header-btn" onclick="openAdminHeaderLogin()" class="btn-bounce px-2 sm:px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0" title="Đăng nhập Quản trị viên (Giáo viên)">
+            <span>🛡️</span>
+            <span id="admin-header-label">Quản trị viên</span>
+          </button>
+
           <div id="api-status-badge" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-200/40 text-xs font-semibold text-white">
             <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
             <span>Online</span>
@@ -3391,14 +3396,27 @@
       await syncCloudState({ newActivity: { event_type: type, summary } }).catch(() => {});
     }
 
+    function openAdminHeaderLogin() {
+      closeAccountMenu();
+      switchMainTab('admin');
+      setTimeout(() => {
+        const inp = document.getElementById('admin-username');
+        if (inp && !isAdminAuthenticated) inp.focus();
+      }, 60);
+    }
+
     function renderStudentStatsUI(cloudBundle = null) {
       const profile = getAuthProfile();
       const headerLabel = document.getElementById('student-header-label');
       const headerAvatar = document.getElementById('student-header-avatar');
+      const adminHeaderBtn = document.getElementById('admin-header-btn');
+      const adminHeaderLabel = document.getElementById('admin-header-label');
       const subtitle = document.getElementById('stats-student-subtitle');
       const logBox = document.getElementById('student-activity-log');
 
       if (!profile) {
+        if (adminHeaderBtn) adminHeaderBtn.classList.remove('hidden');
+        if (adminHeaderLabel) adminHeaderLabel.textContent = currentLang === 'vi' ? 'Quản trị viên' : 'Admin';
         if (headerAvatar) headerAvatar.textContent = '👤';
         if (headerLabel) headerLabel.textContent = isGuestTrialMode
           ? (currentLang === 'vi' ? 'Chế độ dùng thử' : 'Guest mode')
@@ -3406,6 +3424,8 @@
         if (subtitle) subtitle.textContent = isGuestTrialMode ? 'Chế độ dùng thử (không lưu dữ liệu)' : 'Chưa đăng nhập';
         return;
       }
+
+      if (adminHeaderBtn) adminHeaderBtn.classList.add('hidden');
 
       const initial = (profile.full_name || 'U').trim().split(/\s+/).pop().charAt(0).toUpperCase();
       if (headerAvatar) headerAvatar.innerHTML = `<span class="inline-flex w-5 h-5 rounded-full bg-white text-blue-700 font-bold text-[11px] items-center justify-center">${escapeHtml(initial)}</span>`;
