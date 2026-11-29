@@ -435,15 +435,15 @@
           <div class="space-y-1">
             <button type="button" onclick="loadSampleCase('sample1')" class="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition flex items-start gap-2">
               <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1.5"></span>
-              <span data-i18n="sample1Label" class="leading-snug">Bài 1: Quên ĐKXĐ phân thức</span>
+              <span id="sample-label-1" class="leading-snug">Bài 1: Căn thức &amp; Hằng đẳng thức</span>
             </button>
             <button type="button" onclick="loadSampleCase('sample2')" class="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition flex items-start gap-2">
               <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1.5"></span>
-              <span data-i18n="sample2Label" class="leading-snug">Bài 2: Nhầm dấu căn thức</span>
+              <span id="sample-label-2" class="leading-snug">Bài 2: Quên ĐKXĐ phân thức</span>
             </button>
             <button type="button" onclick="loadSampleCase('sample3')" class="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition flex items-start gap-2">
               <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5"></span>
-              <span data-i18n="sample3Label" class="leading-snug">Bài 3: Giải hệ PT (Đạt 10đ)</span>
+              <span id="sample-label-3" class="leading-snug">Bài 3: Giải hệ PT (Đạt 10đ)</span>
             </button>
           </div>
         </div>
@@ -1787,6 +1787,7 @@
           : `Grade ${selectedGrade} Math Practice Tests (Official Letter 7991)`;
       }
       setTeacherGender(teacherGender);
+      renderSamplesByGrade(selectedGrade);
       renderTheoryByGrade(currentCurriculum);
       renderPracticeQuizzesByGrade(currentCurriculum);
       renderGlossaryView();
@@ -1845,6 +1846,7 @@
           : `Grade ${selectedGrade} Math Assistant is ready to answer questions & check your handwritten work step by step.`;
       }
 
+      renderSamplesByGrade(selectedGrade);
       await Promise.all([
         loadCurriculumForGrade(selectedGrade),
         loadGlossaryForGrade(selectedGrade)
@@ -2231,29 +2233,118 @@
       return canvas.toDataURL('image/png');
     }
 
-    const SAMPLE_CONFIGS = {
-      sample1: {
-        title: 'Đề bài: Giải PT  (x² - 4)/(x - 2) = 3x + 1',
-        lines: ['Dòng 1:  (x - 2)(x + 2) / (x - 2) = 3x + 1', 'Dòng 2:  => x + 2 = 3x + 1', 'Dòng 3:  => 2x = 1 => x = 1/2', 'Dòng 4:  Cho x - 2 = 0 => x = 2. KL: S = {1/2 ; 2}'],
-        note: 'Cô ơi, kiểm tra giúp em bài giải phương trình này với ạ!'
+    const SAMPLE_CONFIGS_BY_GRADE = {
+      6: {
+        sample1: {
+          labelVi: 'Bài 1 (Toán 6): Lũy thừa & Thứ tự tính',
+          labelEn: 'Ex 1 (Grade 6): Exponents & Order of Ops',
+          title: 'Đề bài (Toán 6 - KNTT): Tính  A = 2³ . 5 - 3²',
+          lines: ['Dòng 1:  2³ = 2 . 3 = 6 ;  3² = 3 . 2 = 6', 'Dòng 2:  A = 6 . 5 - 6', 'Dòng 3:  A = 30 - 6 = 24'],
+          note: 'Cô ơi, em tính 2³ = 6 có đúng không ạ?'
+        },
+        sample2: {
+          labelVi: 'Bài 2 (Toán 6): Cộng, trừ số nguyên âm',
+          labelEn: 'Ex 2 (Grade 6): Negative Integer Operations',
+          title: 'Đề bài (Toán 6 - KNTT): Tính  B = (-15) + 8 - (-12)',
+          lines: ['Dòng 1:  B = (-15) + 8 - (-12)', 'Dòng 2:  B = -7 - 12', 'Dòng 3:  B = -19'],
+          note: 'Em ra kết quả -19 nhưng không chắc chỗ trừ (-12) ạ.'
+        },
+        sample3: {
+          labelVi: 'Bài 3 (Toán 6): Tìm ƯCLN(24, 36) (Đạt 10đ)',
+          labelEn: 'Ex 3 (Grade 6): Finding GCD(24, 36) (10/10)',
+          title: 'Đề bài (Toán 6 - KNTT): Tìm ƯCLN(24, 36)',
+          lines: ['Dòng 1:  24 = 2³ . 3  ;  36 = 2² . 3²', 'Dòng 2:  Thừa số nguyên tố chung: 2 và 3', 'Dòng 3:  Vậy ƯCLN(24, 36) = 2² . 3 = 12'],
+          note: 'Cô xem giúp em bài tìm ƯCLN này đúng chuẩn chưa ạ?'
+        }
       },
-      sample2: {
-        title: 'Đề bài: Rút gọn A = √(3 - √5)² - √(2 - √5)²',
-        lines: ['Dòng 1:  A = |3 - √5| - |2 - √5|', 'Dòng 2:  A = (3 - √5) - (√5 - 2)', 'Dòng 3:  A = 3 - √5 - √5 - 2', 'Dòng 4:  A = 1 - 2√5'],
-        note: 'Em ra 1 - 2√5 nhưng đáp án của bạn lại ra 5 - 2√5 ạ.'
+      7: {
+        sample1: {
+          labelVi: 'Bài 1 (Toán 7): Dãy tỉ số bằng nhau',
+          labelEn: 'Ex 1 (Grade 7): Equal Ratios Property',
+          title: 'Đề bài (Toán 7 - KNTT): Tìm x, y biết x/3 = y/5 và x + y = 16',
+          lines: ['Dòng 1:  x/3 = y/5 = (x + y) / (3 . 5)', 'Dòng 2:  = 16 / 15', 'Dòng 3:  => x = 48/15 ; y = 80/15'],
+          note: 'Em áp dụng tính chất dãy tỉ số bằng nhau thế này đúng chưa ạ?'
+        },
+        sample2: {
+          labelVi: 'Bài 2 (Toán 7): Giá trị tuyệt đối số thực',
+          labelEn: 'Ex 2 (Grade 7): Absolute Value Equations',
+          title: 'Đề bài (Toán 7 - KNTT): Tìm x biết  |x - 2| = 3',
+          lines: ['Dòng 1:  |x - 2| = 3', 'Dòng 2:  => x - 2 = 3', 'Dòng 3:  => x = 5. Vậy x = 5'],
+          note: 'Cô kiểm tra giúp em bài tìm x có bị thiếu giá trị nào không ạ?'
+        },
+        sample3: {
+          labelVi: 'Bài 3 (Toán 7): Hai tam giác bằng nhau (10đ)',
+          labelEn: 'Ex 3 (Grade 7): Congruent Triangles (10/10)',
+          title: 'Đề bài (Toán 7 - KNTT): Xét △ABC và △DEF có AB=DE, ∠B=∠E, BC=EF',
+          lines: ['Dòng 1:  Xét △ABC và △DEF có:', 'Dòng 2:  AB = DE (gt) ; ∠B = ∠E (gt) ; BC = EF (gt)', 'Dòng 3:  => △ABC = △DEF (c.g.c)'],
+          note: 'Cô chấm giúp em bài chứng minh hai tam giác bằng nhau này ạ!'
+        }
       },
-      sample3: {
-        title: 'Đề bài: Giải hệ PT  { 2x + y = 5 ; 3x - y = 5 }',
-        lines: ['Dòng 1:  Cộng từng vế: 5x = 10 <=> x = 2', 'Dòng 2:  Thay vào PT đầu: 2.2 + y = 5 <=> y = 1', 'Dòng 3:  Vậy nghiệm của hệ là (x; y) = (2; 1)'],
-        note: 'Cô xem giúp em bài hệ phương trình này chuẩn chưa ạ?'
+      8: {
+        sample1: {
+          labelVi: 'Bài 1 (Toán 8): Hằng đẳng thức đáng nhớ',
+          labelEn: 'Ex 1 (Grade 8): Algebraic Identities',
+          title: 'Đề bài (Toán 8 - KNTT): Khai triển  (2x - 3)²',
+          lines: ['Dòng 1:  (2x - 3)² = 2x² - 2 . 2x . 3 + 3²', 'Dòng 2:  = 2x² - 12x + 9'],
+          note: 'Cô ơi, em khai triển hằng đẳng thức này bị sai ở đâu ạ?'
+        },
+        sample2: {
+          labelVi: 'Bài 2 (Toán 8): Quên ĐKXĐ phân thức',
+          labelEn: 'Ex 2 (Grade 8): Rational Expression Domain',
+          title: 'Đề bài (Toán 8 - KNTT): Giải PT  (x² - 4)/(x - 2) = 3x + 1',
+          lines: ['Dòng 1:  (x - 2)(x + 2) / (x - 2) = 3x + 1', 'Dòng 2:  => x + 2 = 3x + 1 => x = 1/2', 'Dòng 3:  Cho x - 2 = 0 => x = 2. KL: S = {1/2 ; 2}'],
+          note: 'Cô kiểm tra giúp em bài giải phương trình chứa phân thức này với ạ!'
+        },
+        sample3: {
+          labelVi: 'Bài 3 (Toán 8): Phương trình bậc nhất (10đ)',
+          labelEn: 'Ex 3 (Grade 8): Linear Equation (10/10)',
+          title: 'Đề bài (Toán 8 - KNTT): Giải PT  3(x - 1) + 2 = 2x + 5',
+          lines: ['Dòng 1:  3x - 3 + 2 = 2x + 5', 'Dòng 2:  <=> 3x - 2x = 5 + 1', 'Dòng 3:  <=> x = 6. Vậy S = {6}'],
+          note: 'Cô xem giúp em bài giải phương trình bậc nhất này chuẩn chưa ạ?'
+        }
+      },
+      9: {
+        sample1: {
+          labelVi: 'Bài 1 (Toán 9): Nhầm dấu căn thức √A²',
+          labelEn: 'Ex 1 (Grade 9): Square Root Sign Error',
+          title: 'Đề bài (Toán 9 - KNTT): Rút gọn A = √(3 - √5)² - √(2 - √5)²',
+          lines: ['Dòng 1:  A = |3 - √5| - |2 - √5|', 'Dòng 2:  A = (3 - √5) - (√5 - 2)', 'Dòng 3:  A = 3 - √5 - √5 - 2 = 1 - 2√5'],
+          note: 'Em ra 1 - 2√5 nhưng đáp án của bạn lại ra 5 - 2√5 ạ.'
+        },
+        sample2: {
+          labelVi: 'Bài 2 (Toán 9): Quên ĐKXĐ PT chứa ẩn ở mẫu',
+          labelEn: 'Ex 2 (Grade 9): Extraneous Root in Equation',
+          title: 'Đề bài (Toán 9 - KNTT): Giải PT  (x² - 4)/(x - 2) = 3x + 1',
+          lines: ['Dòng 1:  (x - 2)(x + 2) / (x - 2) = 3x + 1', 'Dòng 2:  => x + 2 = 3x + 1 => x = 1/2', 'Dòng 3:  Cho x - 2 = 0 => x = 2. KL: S = {1/2 ; 2}'],
+          note: 'Cô kiểm tra giúp em bài giải phương trình này với ạ!'
+        },
+        sample3: {
+          labelVi: 'Bài 3 (Toán 9): Giải hệ PT (Đạt 10đ)',
+          labelEn: 'Ex 3 (Grade 9): System of Equations (10/10)',
+          title: 'Đề bài (Toán 9 - KNTT): Giải hệ PT  { 2x + y = 5 ; 3x - y = 5 }',
+          lines: ['Dòng 1:  Cộng từng vế: 5x = 10 <=> x = 2', 'Dòng 2:  Thay vào PT đầu: 2.2 + y = 5 <=> y = 1', 'Dòng 3:  Vậy nghiệm của hệ là (x; y) = (2; 1)'],
+          note: 'Cô xem giúp em bài hệ phương trình này chuẩn chưa ạ?'
+        }
       }
     };
 
+    function renderSamplesByGrade(grade = selectedGrade) {
+      const cfgMap = SAMPLE_CONFIGS_BY_GRADE[grade] || SAMPLE_CONFIGS_BY_GRADE[9];
+      [1, 2, 3].forEach((idx) => {
+        const el = document.getElementById(`sample-label-${idx}`);
+        const item = cfgMap[`sample${idx}`];
+        if (el && item) {
+          el.textContent = currentLang === 'en' ? item.labelEn : item.labelVi;
+        }
+      });
+    }
+
     function loadSampleCase(sampleId) {
       switchMainTab('chat');
-      const cfg = SAMPLE_CONFIGS[sampleId];
+      const cfgMap = SAMPLE_CONFIGS_BY_GRADE[selectedGrade] || SAMPLE_CONFIGS_BY_GRADE[9];
+      const cfg = cfgMap[sampleId];
       if (!cfg) return;
-      currentSampleId = sampleId;
+      currentSampleId = `${selectedGrade}_${sampleId}`;
       currentImageSrc = createSampleCanvasImage(cfg.title, cfg.lines);
       currentMimeType = 'image/png';
       composerInput.value = cfg.note;
