@@ -1098,7 +1098,10 @@
           <div id="admin-authenticated-box" class="hidden flex-col gap-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
-                <div class="text-sm font-bold text-emerald-800">✓ Đã xác thực quyền Quản trị viên (Trường THCS Hiệp Phước)</div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="text-sm font-bold text-emerald-800">✓ Đã xác thực quyền Quản trị viên (Trường THCS Hiệp Phước)</div>
+                  <span id="admin-storage-badge" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">Đang kiểm tra lưu trữ...</span>
+                </div>
                 <p class="text-xs text-slate-500 mt-0.5">Quản lý danh sách học sinh, theo dõi quá trình học tập và cấu hình AI.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -4061,14 +4064,25 @@
         cachedCloudStudents = data.students || [];
         const allowToggle = document.getElementById('admin-allow-register-toggle');
         if (allowToggle) allowToggle.checked = data.allow_self_register !== false;
+        const storageBadge = document.getElementById('admin-storage-badge');
+        const isCloud = data.contentStorage === 'supabase' || Boolean(data.security?.supabaseConfigured);
+        if (storageBadge) {
+          if (isCloud) {
+            storageBadge.textContent = '☁️ Đám mây Supabase';
+            storageBadge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold';
+          } else {
+            storageBadge.textContent = '⚠️ Tạm thời – sẽ mất';
+            storageBadge.className = 'px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold';
+          }
+        }
         const secBanner = document.getElementById('admin-security-banner');
         if (secBanner && data.security) {
           const warns = [];
           if (data.security.usingDefaultAdminPassword) {
             warns.push('⚠️ Chưa đặt biến môi trường <b>ADMIN_PASSWORD</b> — hệ thống đang dùng mật khẩu mặc định. Hãy đặt ADMIN_PASSWORD riêng trên Vercel / .env.');
           }
-          if (!data.security.supabaseConfigured) {
-            warns.push('ℹ️ Chưa cấu hình <b>Supabase</b> (SUPABASE_URL / ANON_KEY / SERVICE_ROLE_KEY) — tài khoản hiện lưu tạm cục bộ.');
+          if (!isCloud) {
+            warns.push('⚠️ Dữ liệu bài giảng, đề ôn &amp; tài khoản đang lưu <b>Tạm thời – sẽ mất</b> khi khởi động lại trên Vercel. Hãy cấu hình <b>SUPABASE_URL</b> và <b>SUPABASE_SERVICE_ROLE_KEY</b> để lưu vĩnh viễn trên <b>Đám mây Supabase</b>.');
           }
           if (warns.length) {
             secBanner.innerHTML = warns.map(w => `<div>${w}</div>`).join('');

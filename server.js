@@ -842,6 +842,202 @@ function writeLecturesStore(list) {
   writeJsonStore('lectures.json', list);
 }
 
+export function isSupabaseContentConfigured() {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function getContentStorageMode() {
+  return isSupabaseContentConfigured() ? 'supabase' : 'local_temp';
+}
+
+async function supaContentFetch(endpoint, { method = 'GET', body, headers = {} } = {}) {
+  const baseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const resp = await fetch(`${baseUrl}${endpoint}`, {
+    method,
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await resp.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
+  if (!resp.ok) {
+    throw new Error(json?.message || json?.error || `Supabase HTTP ${resp.status}`);
+  }
+  return json;
+}
+
+function mapSupabaseLectureRow(row) {
+  const c = row.content && typeof row.content === 'object' ? row.content : {};
+  return {
+    id: row.id,
+    grade: row.grade || 'all',
+    chapter: row.chapter || '',
+    title: row.title || '',
+    content: c.text || '',
+    htmlContent: c.htmlContent || '',
+    fileName: c.fileName || '',
+    createdAt: row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+  };
+}
+
+function mapSupabasePracticeRow(row) {
+  const c = row.content && typeof row.content === 'object' ? row.content : {};
+  return {
+    id: row.id,
+    grade: row.grade || 'all',
+    chapter: row.chapter || '',
+    title: row.title || '',
+    summary: c.summary || '',
+    fileName: c.fileName || 'bai-tap.html',
+    htmlContent: c.htmlContent || '',
+    createdAt: row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+  };
+}
+
+export async function listLectures() {
+  if (isSupabaseContentConfigured()) {
+    const rows = await supaContentFetch('/rest/v1/lectures?select=*&order=created_at.desc');
+    return Array.isArray(rows) ? rows.map(mapSupabaseLectureRow) : [];
+  }
+  return readLecturesStore();
+}
+
+export async function createLecture({ title, grade = 'all', chapter = '', content = '', htmlContent = '', fileName = '' }) {
+  const cleanTitle = String(title || '').trim();
+  const cleanGrade = String(grade || 'all').trim();
+  const cleanChapter = String(chapter || '').trim();
+  const cleanText = String(content || '').trim();
+  const cleanHtml = String(htmlContent || '').trim();
+  const cleanFile = String(fileName || '').trim();
+  if (!cleanTitle || (!cleanText && !cleanHtml)) {
+    return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc nội dung bài giảng.' };
+  }
+  const nowIso = new Date().toISOString();
+  const id = 'lec_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  if (isSupabaseContentConfigured()) {
+    const rows = await supaContentFetch('/rest/v1/lectures', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: {
+        id,
+        grade: cleanGrade,
+        chapter: cleanChapter,
+        title: cleanTitle,
+        content: { text: cleanText, htmlContent: cleanHtml, fileName: cleanFile },
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    });
+    const saved = Array.isArray(rows) && rows[0] ? mapSupabaseLectureRow(rows[0]) : {
+      id, grade: cleanGrade, chapter: cleanChapter, title: cleanTitle, content: cleanText, htmlContent: cleanHtml, fileName: cleanFile, createdAt: nowIso, updatedAt: nowIso,
+    };
+    return { ok: true, lecture: saved };
+  }
+  const list = readLecturesStore();
+  const item = {
+    id,
+    title: cleanTitle,
+    grade: cleanGrade,
+    chapter: cleanChapter,
+    content: cleanText,
+    htmlContent: cleanHtml,
+    fileName: cleanFile,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  list.unshift(item);
+  writeLecturesStore(list);
+  return { ok: true, lecture: item };
+}
+
+export async function deleteLecture(id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return { ok: false };
+  if (isSupabaseContentConfigured()) {
+    await supaContentFetch(`/rest/v1/lectures?id=eq.${encodeURIComponent(cleanId)}`, { method: 'DELETE' });
+    return { ok: true };
+  }
+  const list = readLecturesStore().filter((l) => l.id !== cleanId);
+  writeLecturesStore(list);
+  return { ok: true };
+}
+
+export async function listPractices() {
+  if (isSupabaseContentConfigured()) {
+    const rows = await supaContentFetch('/rest/v1/practices?select=*&order=created_at.desc');
+    return Array.isArray(rows) ? rows.map(mapSupabasePracticeRow) : [];
+  }
+  return readPracticesStore();
+}
+
+export async function createPractice({ title, grade = 'all', chapter = '', summary = '', fileName = 'bai-tap.html', htmlContent = '' }) {
+  const cleanTitle = String(title || '').trim();
+  const cleanGrade = String(grade || 'all').trim();
+  const cleanChapter = String(chapter || '').trim();
+  const cleanSummary = String(summary || '').trim();
+  const cleanFile = String(fileName || 'bai-tap.html').trim();
+  const cleanHtml = String(htmlContent || '');
+  if (!cleanTitle || !cleanHtml) {
+    return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc nội dung file HTML.' };
+  }
+  const nowIso = new Date().toISOString();
+  const id = 'prac_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  if (isSupabaseContentConfigured()) {
+    const rows = await supaContentFetch('/rest/v1/practices', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: {
+        id,
+        grade: cleanGrade,
+        chapter: cleanChapter,
+        title: cleanTitle,
+        content: { summary: cleanSummary, fileName: cleanFile, htmlContent: cleanHtml },
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    });
+    const saved = Array.isArray(rows) && rows[0] ? mapSupabasePracticeRow(rows[0]) : {
+      id, grade: cleanGrade, chapter: cleanChapter, title: cleanTitle, summary: cleanSummary, fileName: cleanFile, htmlContent: cleanHtml, createdAt: nowIso, updatedAt: nowIso,
+    };
+    return { ok: true, practice: saved };
+  }
+  const list = readPracticesStore();
+  const item = {
+    id,
+    title: cleanTitle,
+    grade: cleanGrade,
+    chapter: cleanChapter,
+    summary: cleanSummary,
+    fileName: cleanFile,
+    htmlContent: cleanHtml,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  list.unshift(item);
+  writePracticesStore(list);
+  return { ok: true, practice: item };
+}
+
+export async function deletePractice(id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return { ok: false };
+  if (isSupabaseContentConfigured()) {
+    await supaContentFetch(`/rest/v1/practices?id=eq.${encodeURIComponent(cleanId)}`, { method: 'DELETE' });
+    return { ok: true };
+  }
+  const list = readPracticesStore().filter((p) => p.id !== cleanId);
+  writePracticesStore(list);
+  return { ok: true };
+}
+
 // 7. XỬ LÝ HTTP SERVER
 function readRequestBody(req) {
   if (req.body && typeof req.body === 'object') {
@@ -1088,6 +1284,7 @@ export async function handleRequest(req, res) {
           ok: true,
           students,
           allow_self_register: cfg.allow_self_register,
+          contentStorage: getContentStorageMode(),
           security: getSecurityStatus(),
         });
       }
@@ -1280,83 +1477,68 @@ export async function handleRequest(req, res) {
 
     // API: GET /api/lectures (Danh sách Bài giảng Phần 1)
     if (req.method === 'GET' && pathname === '/api/lectures') {
-      return sendJson(res, 200, { ok: true, lectures: readLecturesStore() });
+      try {
+        const lectures = await listLectures();
+        return sendJson(res, 200, { ok: true, lectures, storage: getContentStorageMode() });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
+      }
     }
 
     // API: POST /api/lectures (Quản trị viên đăng bài giảng mới)
     if (req.method === 'POST' && pathname === '/api/lectures') {
-      const body = await readRequestBody(req);
-      const title = String(body.title || '').trim();
-      const grade = String(body.grade || 'all').trim();
-      const content = String(body.content || '').trim();
-      const htmlContent = String(body.htmlContent || '').trim();
-      const fileName = String(body.fileName || '').trim();
-      if (!title || (!content && !htmlContent)) {
-        return sendJson(res, 400, { ok: false, message: 'Thiếu tiêu đề hoặc nội dung bài giảng.' });
+      try {
+        const body = await readRequestBody(req);
+        const r = await createLecture(body);
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, { ...r, storage: getContentStorageMode() });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
       }
-      const list = readLecturesStore();
-      const item = {
-        id: 'lec_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-        title,
-        grade,
-        content,
-        htmlContent,
-        fileName,
-        createdAt: new Date().toISOString(),
-      };
-      list.unshift(item);
-      writeLecturesStore(list);
-      return sendJson(res, 200, { ok: true, lecture: item });
     }
 
     // API: POST /api/lectures/delete (Quản trị viên xóa bài giảng)
     if (req.method === 'POST' && pathname === '/api/lectures/delete') {
-      const body = await readRequestBody(req);
-      const id = String(body.id || '');
-      const list = readLecturesStore().filter((l) => l.id !== id);
-      writeLecturesStore(list);
-      return sendJson(res, 200, { ok: true });
+      try {
+        const body = await readRequestBody(req);
+        await deleteLecture(body.id);
+        return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
+      }
     }
 
     // API: GET /api/practices (Danh sách đề tự luyện HTML mục 3)
     if (req.method === 'GET' && pathname === '/api/practices') {
-      const list = readPracticesStore();
-      return sendJson(res, 200, { ok: true, practices: list });
+      try {
+        const practices = await listPractices();
+        return sendJson(res, 200, { ok: true, practices, storage: getContentStorageMode() });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
+      }
     }
 
     // API: POST /api/practices (Quản trị viên tải lên đề HTML mới)
     if (req.method === 'POST' && pathname === '/api/practices') {
-      const body = await readRequestBody(req);
-      const title = String(body.title || '').trim();
-      const grade = String(body.grade || 'all').trim();
-      const summary = String(body.summary || '').trim();
-      const fileName = String(body.fileName || 'bai-tap.html').trim();
-      const htmlContent = String(body.htmlContent || '');
-      if (!title || !htmlContent) {
-        return sendJson(res, 400, { ok: false, message: 'Thiếu tiêu đề hoặc nội dung file HTML.' });
+      try {
+        const body = await readRequestBody(req);
+        const r = await createPractice(body);
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, { ...r, storage: getContentStorageMode() });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
       }
-      const list = readPracticesStore();
-      const item = {
-        id: 'prac_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-        title,
-        grade,
-        summary,
-        fileName,
-        htmlContent,
-        createdAt: new Date().toISOString(),
-      };
-      list.unshift(item);
-      writePracticesStore(list);
-      return sendJson(res, 200, { ok: true, practice: item });
     }
 
     // API: POST /api/practices/delete (Quản trị viên xóa đề HTML)
     if (req.method === 'POST' && pathname === '/api/practices/delete') {
-      const body = await readRequestBody(req);
-      const id = String(body.id || '');
-      const list = readPracticesStore().filter((p) => p.id !== id);
-      writePracticesStore(list);
-      return sendJson(res, 200, { ok: true });
+      try {
+        const body = await readRequestBody(req);
+        await deletePractice(body.id);
+        return sendJson(res, 200, { ok: true });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: err.message });
+      }
     }
 
     // API: POST /api/grade (Chấm bài qua ảnh)

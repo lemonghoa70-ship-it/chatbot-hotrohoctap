@@ -104,3 +104,36 @@ create policy "practice_self_all" on public.practice_results for all using (auth
 create policy "activity_self_all" on public.activity_log for all using (auth.uid() = user_id or public.is_admin());
 create policy "app_config_read_all" on public.app_config for select using (true);
 create policy "app_config_admin_write" on public.app_config for all using (public.is_admin());
+
+-- ==========================================
+-- BẢNG BÀI GIẢNG (lectures) & ĐỀ ÔN TẬP (practices)
+-- Chỉ server dùng SUPABASE_SERVICE_ROLE_KEY mới được ghi/sửa/xóa
+-- ==========================================
+create table if not exists public.lectures (
+  id text primary key,
+  grade text not null default 'all',
+  chapter text not null default '',
+  title text not null,
+  content jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.practices (
+  id text primary key,
+  grade text not null default 'all',
+  chapter text not null default '',
+  title text not null,
+  content jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.lectures enable row level security;
+alter table public.practices enable row level security;
+
+drop policy if exists "lectures_public_read" on public.lectures;
+create policy "lectures_public_read" on public.lectures for select using (true);
+
+drop policy if exists "practices_public_read" on public.practices;
+create policy "practices_public_read" on public.practices for select using (true);

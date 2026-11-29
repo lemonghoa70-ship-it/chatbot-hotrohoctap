@@ -11,6 +11,12 @@ import {
   adminUpdateStudent,
   adminDeleteStudent,
 } from '../authStore.js';
+import {
+  listLectures,
+  createLecture,
+  deleteLecture,
+  getContentStorageMode,
+} from '../server.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,6 +64,30 @@ test('student register, duplicate-name check, cross-class allowance, and login f
 
   await adminDeleteStudent(r1.profile.id);
   await adminDeleteStudent(rOtherClass.profile.id);
+});
+
+test('createLecture, listLectures, and deleteLecture persist and read back lecture data', async () => {
+  const mode = getContentStorageMode();
+  assert.ok(mode === 'supabase' || mode === 'local_temp');
+  const title = `Bài giảng Test ${Date.now()}`;
+  const created = await createLecture({
+    title,
+    grade: '8',
+    chapter: 'Chương I',
+    content: 'Nội dung kiểm thử $x^2 + 2x + 1 = (x+1)^2$',
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.lecture.title, title);
+  assert.equal(created.lecture.grade, '8');
+
+  const all = await listLectures();
+  const found = all.find((l) => l.id === created.lecture.id);
+  assert.ok(found, 'Saved lecture must be returned by listLectures()');
+  assert.equal(found.content, 'Nội dung kiểm thử $x^2 + 2x + 1 = (x+1)^2$');
+
+  await deleteLecture(created.lecture.id);
+  const afterDel = await listLectures();
+  assert.equal(afterDel.some((l) => l.id === created.lecture.id), false);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {
