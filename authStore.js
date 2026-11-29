@@ -302,13 +302,50 @@ export async function loginStudent({ fullName, className, password }) {
 export async function loginAdmin({ email, password }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const pw = String(password || '');
+  const defaultAdminEmail = (process.env.ADMIN_EMAIL || 'admin@hiepphuoc.local').trim().toLowerCase();
+  const resolvedEmail = cleanEmail === 'admin' ? defaultAdminEmail : cleanEmail;
 
   if (isSupabaseConfigured()) {
-    const r = await supaFetch('/auth/v1/token?grant_type=password', {
+    let r = await supaFetch('/auth/v1/token?grant_type=password', {
       method: 'POST',
       useServiceRole: false,
-      body: { email: cleanEmail, password: pw },
+      body: { email: resolvedEmail, password: pw },
     });
+
+    // Nếu đăng nhập bằng 'admin' + đúng ADMIN_PASSWORD trên env mà user chưa có trong Supabase -> tự tạo user admin
+    const envAdminPw = process.env.ADMIN_PASSWORD || '';
+    if ((!r.ok || !r.data?.access_token) && envAdminPw && pw === envAdminPw && (cleanEmail === 'admin' || resolvedEmail === defaultAdminEmail)) {
+      const created = await supaFetch('/auth/v1/admin/users', {
+        method: 'POST',
+        body: {
+          email: resolvedEmail,
+          password: pw,
+          email_confirm: true,
+          user_metadata: { role: 'admin', full_name: 'Giáo viên Quản trị' },
+        },
+      });
+      const newUid = created.data?.id || created.data?.user?.id;
+      if (newUid) {
+        await supaFetch('/rest/v1/profiles', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates' },
+          body: {
+            id: newUid,
+            role: 'admin',
+            full_name: 'Giáo viên Quản trị',
+            class_name: 'THCS Hiệp Phước',
+            approved: true,
+            locked: false,
+          },
+        });
+        r = await supaFetch('/auth/v1/token?grant_type=password', {
+          method: 'POST',
+          useServiceRole: false,
+          body: { email: resolvedEmail, password: pw },
+        });
+      }
+    }
+
     if (!r.ok || !r.data?.access_token || !r.data?.user?.id) {
       return { ok: false, status: 401, message: 'Sai email hoặc mật khẩu giáo viên' };
     }
@@ -326,11 +363,11 @@ export async function loginAdmin({ email, password }) {
 
   const expectedPw = process.env.ADMIN_PASSWORD || 'hiepphuoc2026';
   const expectedEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-  if ((!cleanEmail || (expectedEmail && cleanEmail !== expectedEmail)) || pw !== expectedPw) {
+  if ((!cleanEmail || (expectedEmail && cleanEmail !== 'admin' && cleanEmail !== expectedEmail)) || pw !== expectedPw) {
     return { ok: false, status: 401, message: 'Sai email hoặc mật khẩu giáo viên' };
   }
-  const token = signSessionToken({ userId: 'admin_root', role: 'admin', email: cleanEmail });
-  const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: cleanEmail };
+  const token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
+  const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: resolvedEmail };
   const bundle = await loadUserCloudData('admin_root');
   return { ok: true, token, profile, ...bundle };
 }
