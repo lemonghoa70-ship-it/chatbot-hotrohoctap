@@ -260,6 +260,27 @@ test('Phát hiện kiến thức lớp cao hơn (đang chọn Lớp 6, hỏi că
   assert.equal(resLower.isLower, true);
 });
 
+test('Bảng nhận diện KNTT: Lớp 8 (a+b)³ không nhắc; Lớp 7 √16 không nhắc; Lớp 7 √(x²) nhắc Toán 9; Lớp 6 Đề 3 căn bậc ba nhắc Toán 9; không chắc thì không nhắc', () => {
+  const g8Cube = detectRequiredGradeAndTopic({ text: 'Khai triển (a+b)³', selectedGrade: 'Toán 8' });
+  assert.equal(g8Cube.requiredGrade, 8);
+  assert.equal(g8Cube.isHigher, false);
+
+  const g7NumSqrt = detectRequiredGradeAndTopic({ text: 'Tính √16 + √0,25', selectedGrade: 'Toán 7' });
+  assert.equal(g7NumSqrt.requiredGrade, 7);
+  assert.equal(g7NumSqrt.isHigher, false);
+
+  const g7VarSqrt = detectRequiredGradeAndTopic({ text: 'Rút gọn √(x²)', selectedGrade: 'Toán 7' });
+  assert.equal(g7VarSqrt.requiredGrade, 9);
+  assert.equal(g7VarSqrt.isHigher, true);
+
+  const g6CubeRoot = detectRequiredGradeAndTopic({ text: 'Đề 3: x = ∛(3+2√2) + ∛(3−2√2)', selectedGrade: 'Toán 6' });
+  assert.equal(g6CubeRoot.requiredGrade, 9);
+  assert.equal(g6CubeRoot.isHigher, true);
+
+  const unknownTopic = detectRequiredGradeAndTopic({ text: 'Tính tổng 15 + 27', selectedGrade: 'Toán 6' });
+  assert.equal(unknownTopic.isHigher, false);
+});
+
 test('index.html main script parses cleanly without syntax errors', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = html.match(/<script>([\s\S]*?)<\/script>/g) || [];

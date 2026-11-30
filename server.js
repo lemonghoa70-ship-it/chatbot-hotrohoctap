@@ -743,7 +743,8 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
 
 // 6. HÀM PHÁT HIỆN LỚP KIẾN THỨC THEO SGK KẾT NỐI TRI THỨC & GIA SƯ 3 MỨC
 export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {}) {
-  const s = String(text || '').toLowerCase();
+  const raw = String(text || '');
+  const s = raw.toLowerCase();
   const selected = parseInt(String(selectedGrade).replace(/\D/g, ''), 10) || 9;
 
   const gradeRules = [
@@ -751,36 +752,38 @@ export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {
       grade: 9,
       checks: [
         { re: /căn bậc ba|∛|\\sqrt\[3\]/i, label: 'căn bậc ba' },
-        { re: /căn bậc hai|\\sqrt|√|trục căn thức/i, label: 'căn bậc hai' },
-        { re: /phương trình bậc hai|biệt thức|delta|\bvi-?ét\b|viet/i, label: 'phương trình bậc hai / hệ thức Vi-ét' },
+        { re: /căn thức bậc hai|trục căn thức|rút gọn.*căn|căn.*chứa biến|\\sqrt\{[^}]*[a-zA-Z]|√\s*\([^)]*[a-zA-Z]|√\s*[a-zA-Z]/, label: 'căn thức bậc hai' },
+        { re: /phương trình bậc hai|biệt thức|\\delta|\bdelta\b|\bvi-?ét\b|viet/i, label: 'phương trình bậc hai / hệ thức Vi-ét' },
         { re: /hệ (?:hai )?phương trình|\\begin\{cases\}/i, label: 'hệ phương trình bậc nhất hai ẩn' },
-        { re: /\\sin\b|\\cos\b|\\tan\b|\\cot\b|tỉ số lượng giác|hệ thức lượng/i, label: 'hệ thức lượng trong tam giác vuông' },
-        { re: /tứ giác nội tiếp|góc nội tiếp|tiếp tuyến đường tròn/i, label: 'đường tròn & tứ giác nội tiếp' },
+        { re: /\\sin\b|\\cos\b|\\tan\b|\\cot\b|tỉ số lượng giác|hệ thức lượng/i, label: 'tỉ số lượng giác' },
+        { re: /tứ giác nội tiếp|góc nội tiếp|tiếp tuyến đường tròn|đường tròn/i, label: 'đường tròn' },
       ],
     },
     {
       grade: 8,
       checks: [
-        { re: /hằng đẳng thức.*lập phương|lập phương|a\s*[³^]\s*3\s*[+-]\s*b\s*[³^]\s*3|\([a-z0-9+\-]+\)\s*[³^]\s*3/i, label: 'hằng đẳng thức lập phương' },
-        { re: /hằng đẳng thức/i, label: 'hằng đẳng thức đáng nhớ' },
+        { re: /hằng đẳng thức|lập phương của một (?:tổng|hiệu)|(?:tổng|hiệu) hai lập phương|\([a-z0-9+\-\s]+\)\s*(?:³|\^3)|[a-z]\s*(?:³|\^3)\s*[+-]\s*[a-z0-9]+\s*(?:³|\^3)/i, label: 'hằng đẳng thức đáng nhớ' },
         { re: /phân thức|đkxđ|điều kiện xác định/i, label: 'phân thức đại số' },
-        { re: /thal[eè]s|đường trung bình|tam giác đồng dạng/i, label: 'định lí Thalès & tam giác đồng dạng' },
-        { re: /hàm số bậc nhất|phương trình bậc nhất/i, label: 'phương trình & hàm số bậc nhất' },
+        { re: /đa thức nhiều biến/i, label: 'đa thức nhiều biến' },
+        { re: /pythagore|pytago|pi-ta-go/i, label: 'định lí Pythagore' },
+        { re: /hàm số bậc nhất|phương trình bậc nhất/i, label: 'hàm số bậc nhất' },
+        { re: /thal[eè]s|tam giác đồng dạng|đường trung bình/i, label: 'định lí Thalès & tam giác đồng dạng' },
       ],
     },
     {
       grade: 7,
       checks: [
-        { re: /dãy tỉ số bằng nhau|tỉ lệ thức/i, label: 'tỉ lệ thức & dãy tỉ số bằng nhau' },
-        { re: /số hữu tỉ|giá trị tuyệt đối/i, label: 'số hữu tỉ & số thực' },
-        { re: /so le trong|đồng vị|tam giác bằng nhau|c\.g\.c|g\.c\.g|c\.c\.c/i, label: 'góc, đường thẳng song song & tam giác bằng nhau' },
+        { re: /căn bậc hai số học|số vô tỉ|số thực|\\sqrt\{\s*[0-9.,]+\s*\}|√\s*\(\s*[0-9.,]+\s*\)|√\s*[0-9.,]+/i, label: 'căn bậc hai số học / số thực' },
+        { re: /số hữu tỉ/i, label: 'số hữu tỉ' },
+        { re: /tỉ lệ thức|dãy tỉ số bằng nhau/i, label: 'tỉ lệ thức & dãy tỉ số bằng nhau' },
+        { re: /biểu thức đại số|đa thức một biến/i, label: 'biểu thức đại số & đa thức một biến' },
+        { re: /tam giác bằng nhau|so le trong|đồng vị|c\.g\.c|g\.c\.g|c\.c\.c/i, label: 'góc & tam giác bằng nhau' },
       ],
     },
     {
       grade: 6,
       checks: [
-        { re: /ước chung lớn nhất|ưcln|bội chung nhỏ nhất|bcnn/i, label: 'ƯCLN & BCNN' },
-        { re: /số nguyên âm|quy tắc dấu ngoặc|lũy thừa với số mũ tự nhiên/i, label: 'số tự nhiên & số nguyên' },
+        { re: /lũy thừa (?:với )?số (?:mũ )?tự nhiên|ưcln|ước chung lớn nhất|bcnn|bội chung nhỏ nhất|số nguyên|phân số/i, label: 'số tự nhiên, số nguyên & phân số' },
       ],
     },
   ];
@@ -789,7 +792,7 @@ export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {
   const matchedLabels = [];
   for (const grp of gradeRules) {
     for (const c of grp.checks) {
-      if (c.re.test(s)) {
+      if (c.re.test(raw) || c.re.test(s)) {
         if (matchedLabels.length === 0) requiredGrade = grp.grade;
         if (grp.grade >= requiredGrade - 1 && matchedLabels.length < 2 && !matchedLabels.includes(c.label)) {
           matchedLabels.push(c.label);
@@ -800,7 +803,7 @@ export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {
   }
 
   const topicLabel = matchedLabels.join(', ') || `Toán ${requiredGrade} KNTT`;
-  const isHigher = requiredGrade > selected;
+  const isHigher = matchedLabels.length > 0 && requiredGrade > selected;
   const isLower = matchedLabels.length > 0 && requiredGrade < selected;
   const firstSentence = isHigher
     ? `Bài này dùng kiến thức Toán ${requiredGrade} (${topicLabel}), em đang chọn Lớp ${selected}. Em có muốn chuyển sang Lớp ${requiredGrade} không?`
