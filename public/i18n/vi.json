@@ -61,5 +61,13 @@
   "ocrTitle": "Bài làm đã đọc (OCR)",
   "goodPointsTitle": "✓ Điểm em làm tốt",
   "errorStepTitle": "⚠ Bước cần xem lại:",
-  "hintTitle": "💡 Gợi ý cho em:"
+  "hintTitle": "💡 Gợi ý cho em:",
+  "welcomeQa6Student": "{short} ơi, thứ tự thực hiện phép tính có lũy thừa như $2^3 \\cdot 5 - 3^2$ làm sao để không bị nhầm ạ?",
+  "welcomeQa6Teacher": "Câu hỏi hay đấy! Em nhớ thứ tự: Ngoặc $\\rightarrow$ Lũy thừa $\\rightarrow$ Nhân, chia $\\rightarrow$ Cộng, trừ nhé. Ví dụ $2^3 = 8$ (không phải $2 \\cdot 3$), rồi mới nhân $5$ và trừ $3^2 = 9$! Em có thể gõ câu hỏi hoặc tải ảnh bài làm lên để {short} kiểm tra cùng em.",
+  "welcomeQa7Student": "{short} ơi, cộng trừ số hữu tỉ $\\frac{a}{b}$ và tính lũy thừa $x^m \\cdot x^n$ làm thế nào cho đúng ạ?",
+  "welcomeQa7Teacher": "Câu hỏi hay đấy! Với số hữu tỉ $\\frac{a}{b} \\ (b \\neq 0)$, em quy đồng mẫu dương rồi cộng trừ tử; còn lũy thừa cùng cơ số thì giữ nguyên cơ số và cộng số mũ: $x^m \\cdot x^n = x^{m+n}$ nhé! Em có thể gõ câu hỏi hoặc tải ảnh bài làm lên để {short} kiểm tra cùng em.",
+  "welcomeQa8Student": "{short} ơi, làm sao nhớ và áp dụng đúng hằng đẳng thức $(a \\pm b)^2$ và $a^2 - b^2$ ạ?",
+  "welcomeQa8Teacher": "Câu hỏi hay đấy! Em nhớ $ (a \\pm b)^2 = a^2 \\pm 2ab + b^2 $ (đừng quên hệ số $2ab$ nhé) và hiệu hai bình phương $a^2 - b^2 = (a - b)(a + b)$. Em có thể gõ câu hỏi hoặc tải ảnh bài làm lên để {short} kiểm tra cùng em.",
+  "welcomeQa9Student": "{short} ơi, làm sao rút gọn $\\sqrt{a^2}$ và giải phương trình $ax^2 + bx + c = 0$ ạ?",
+  "welcomeQa9Teacher": "Câu hỏi hay đấy! Em áp dụng hằng đẳng thức $\\sqrt{a^2} = |a|$. Với phương trình bậc hai $ax^2 + bx + c = 0 \\ (a \\neq 0)$, ta tính $\\Delta = b^2 - 4ac$ rồi xét dấu của $\\Delta$ nhé! Em có thể gõ câu hỏi hoặc tải ảnh bài làm lên để {short} kiểm tra cùng em."
 }

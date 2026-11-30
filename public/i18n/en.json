@@ -61,5 +61,13 @@
   "ocrTitle": "Scanned Solution (OCR)",
   "goodPointsTitle": "✓ What You Did Well",
   "errorStepTitle": "⚠ First Error Step:",
-  "hintTitle": "💡 Hint for You:"
+  "hintTitle": "💡 Hint for You:",
+  "welcomeQa6Student": "Teacher, how do I follow the order of operations with powers like $2^3 \\cdot 5 - 3^2$ without mistakes?",
+  "welcomeQa6Teacher": "Good question! Remember the order: Brackets $\\rightarrow$ Powers $\\rightarrow$ Multiply/Divide $\\rightarrow$ Add/Subtract. For example, $2^3 = 8$ (not $2 \\cdot 3$), then multiply by $5$ and subtract $3^2 = 9$! You can type a question or upload a photo of your work.",
+  "welcomeQa7Student": "Teacher, how do I add/subtract rational numbers $\\frac{a}{b}$ and multiply powers $x^m \\cdot x^n$?",
+  "welcomeQa7Teacher": "Good question! For rational numbers $\\frac{a}{b} \\ (b \\neq 0)$, use a common positive denominator; for powers with the same base, keep the base and add exponents: $x^m \\cdot x^n = x^{m+n}$! You can type a question or upload a photo of your work.",
+  "welcomeQa8Student": "Teacher, how do I remember and apply the algebraic identities $(a \\pm b)^2$ and $a^2 - b^2$?",
+  "welcomeQa8Teacher": "Good question! Remember $(a \\pm b)^2 = a^2 \\pm 2ab + b^2$ (don't forget the middle term $2ab$) and difference of squares $a^2 - b^2 = (a - b)(a + b)$. You can type a question or upload a photo of your work.",
+  "welcomeQa9Student": "Teacher, how do I simplify $\\sqrt{a^2}$ and solve $ax^2 + bx + c = 0$?",
+  "welcomeQa9Teacher": "Good question! Use the identity $\\sqrt{a^2} = |a|$. For the quadratic equation $ax^2 + bx + c = 0 \\ (a \\neq 0)$, find the discriminant $\\Delta = b^2 - 4ac$ and check its sign! You can type a question or upload a photo of your work."
 }
