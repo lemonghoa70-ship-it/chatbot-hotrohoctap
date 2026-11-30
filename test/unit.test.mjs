@@ -18,6 +18,8 @@ import {
   getContentStorageMode,
   buildTutorStageInstruction,
   isSimpleArithmeticQuery,
+  detectRequiredGradeAndTopic,
+  buildChatPromptPayload,
 } from '../server.js';
 import {
   normalizeOcrNewlines,
@@ -228,6 +230,34 @@ test('Ảnh chỉ có đề bài (chưa có bước giải): ẩn Điểm làm t
   assert.deepEqual(out.good_points, []);
   assert.equal(out.first_error_step, 'Em chưa trình bày bước giải nào');
   assert.match(out.hint_level_1, /ab/);
+});
+
+test('Phát hiện kiến thức lớp cao hơn (đang chọn Lớp 6, hỏi căn bậc ba / lập phương Toán 9) và giữ cách cũ cho lớp dưới', () => {
+  const res9 = detectRequiredGradeAndTopic({
+    text: 'Đề 3: x = ∛(3+2√2) + ∛(3−2√2), dùng hằng đẳng thức lập phương tính P = x³ − 3x − 2026',
+    selectedGrade: 'Toán 6',
+  });
+  assert.equal(res9.requiredGrade, 9);
+  assert.equal(res9.isHigher, true);
+  assert.match(res9.firstSentence, /^Bài này dùng kiến thức Toán 9 \(.*\), em đang chọn Lớp 6\. Em có muốn chuyển sang Lớp 9 không\?$/);
+
+  const payload = buildChatPromptPayload({
+    message: 'x = ∛(3+2√2) + ∛(3−2√2)',
+    grade: 'Toán 6',
+    mode: 'tutor',
+    tutorHintCount: 1,
+  });
+  assert.equal(payload.gradeCheck.isHigher, true);
+  assert.match(payload.systemInstructionText, /Em có muốn chuyển sang Lớp 9 không\?/);
+  assert.match(payload.systemInstructionText, /MỨC 1/);
+
+  const resLower = detectRequiredGradeAndTopic({
+    text: 'Tìm ƯCLN(24, 36)',
+    selectedGrade: 'Toán 9',
+  });
+  assert.equal(resLower.requiredGrade, 6);
+  assert.equal(resLower.isHigher, false);
+  assert.equal(resLower.isLower, true);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {

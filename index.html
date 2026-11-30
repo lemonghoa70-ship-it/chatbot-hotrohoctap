@@ -2738,6 +2738,7 @@
             let fullReply = '';
             let gotAnyDelta = false;
             let interrupted = false;
+            let suggestedGrade = null;
 
             const res = await fetch('/api/chat', {
               method: 'POST',
@@ -2790,6 +2791,8 @@
                     gotAnyDelta = true;
                     fullReply += ev.delta;
                     streamMsg.update(fullReply, true);
+                  } else if (ev.done) {
+                    if (ev.suggested_grade) suggestedGrade = Number(ev.suggested_grade);
                   } else if (ev.error === 'GEMINI_UNAVAILABLE') {
                     if (ev.partial && gotAnyDelta) {
                       interrupted = true;
@@ -2814,7 +2817,7 @@
 
             updateApiStatusBadge('online');
             lastErrorBubbleEl = null;
-            streamMsg.finalize(fullReply, interrupted);
+            streamMsg.finalize(fullReply, interrupted, suggestedGrade);
             if (/not quite|incorrect|try again|wrong|chưa đúng|sai rồi|check again/i.test(fullReply)) {
               consecutiveWrongAttempts += 1;
             } else {
@@ -2999,9 +3002,12 @@
           proseEl.innerHTML = formatMathAndMarkdown(rawText, isStreaming);
           scrollToBottom();
         },
-        finalize(rawText, interrupted = false) {
+        finalize(rawText, interrupted = false, suggestedGrade = null) {
           proseEl.innerHTML = formatMathAndMarkdown(rawText, false);
           const newWordsHtml = extractNewWordsHtml(rawText);
+          const switchGradeBtn = suggestedGrade && suggestedGrade > selectedGrade
+            ? `<button type="button" onclick="switchToSuggestedGrade(${suggestedGrade}, this)" class="btn-bounce px-3 py-1 rounded-xl text-[11px] font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition">🔄 Chuyển sang Lớp ${suggestedGrade}</button>`
+            : '';
           const viHintBtn = currentLang !== 'vi'
             ? `<button type="button" onclick="askVietnameseHint()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition">Gợi ý tiếng Việt 🇻🇳</button>`
             : '';
@@ -3009,7 +3015,7 @@
             ? `<button type="button" onclick="continueInterruptedReply(this)" class="btn-bounce px-3 py-1 rounded-xl text-[11px] font-semibold bg-amber-500 hover:bg-amber-600 text-white transition">${currentLang === 'vi' ? '✍️ Viết tiếp' : '✍️ Continue'}</button>`
             : '';
           const verifyNote = `<p class="mt-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-400 italic">${currentLang === 'vi' ? 'Lưu ý: Thầy/Cô AI có thể tính nhầm ở bước phức tạp — em nhớ kiểm tra lại phép tính nhé!' : 'Note: AI Teacher may occasionally miscalculate complex steps — always double-check your math!'}</p>`;
-          extrasEl.innerHTML = `${newWordsHtml}${(viHintBtn || contBtn) ? `<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap gap-2">${contBtn}${viHintBtn}</div>` : ''}${verifyNote}`;
+          extrasEl.innerHTML = `${newWordsHtml}${(switchGradeBtn || viHintBtn || contBtn) ? `<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap gap-2">${switchGradeBtn}${contBtn}${viHintBtn}</div>` : ''}${verifyNote}`;
           renderMathInContainer(div);
           scrollToBottom();
           if (window.MathSounds) window.MathSounds.playMessage();
@@ -3018,6 +3024,18 @@
           div.remove();
         }
       };
+    }
+
+    async function switchToSuggestedGrade(targetGrade, btn) {
+      const g = Number(targetGrade);
+      if (![6, 7, 8, 9].includes(g)) return;
+      await setSelectedGrade(g, true);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `✓ Đã chuyển sang Lớp ${g}`;
+        btn.className = 'px-3 py-1 rounded-xl text-[11px] font-bold bg-emerald-600 text-white transition';
+      }
+      showToast(`Đã chuyển sang Lớp ${g}!`);
     }
 
     async function continueInterruptedReply(btn) {
@@ -3151,6 +3169,7 @@
           <div id="${uid}-extra" class="space-y-2"></div>
 
           <div class="flex flex-wrap gap-2">
+            ${data.suggested_grade && Number(data.suggested_grade) > selectedGrade ? `<button type="button" onclick="switchToSuggestedGrade(${Number(data.suggested_grade)}, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition">🔄 Chuyển sang Lớp ${Number(data.suggested_grade)}</button>` : ''}
             <button type="button" onclick="expandGradingSection('${uid}', 'hint2', decodeURIComponent('${encodeURIComponent(data.hint_level_2 || '')}'), decodeURIComponent('${encodeURIComponent(viData.hint_level_2 || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">${escapeHtml(t('btnHint2') || '💡 Gợi ý thêm')}</button>
             <button type="button" onclick="expandGradingSection('${uid}', 'solution', decodeURIComponent('${encodeURIComponent(data.full_solution || '')}'), decodeURIComponent('${encodeURIComponent(viData.full_solution || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition">${escapeHtml(t('btnSolution') || '📖 Xem lời giải chuẩn')}</button>
             <button type="button" onclick="expandGradingSection('${uid}', 'similar', decodeURIComponent('${encodeURIComponent(data.similar_exercise || '')}'), decodeURIComponent('${encodeURIComponent(viData.similar_exercise || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition">${escapeHtml(t('btnSimilar') || '📝 Thử bài tương tự')}</button>

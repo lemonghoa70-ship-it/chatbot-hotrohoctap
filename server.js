@@ -723,10 +723,91 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
   });
   const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
   const parsed = JSON.parse(cleaned);
-  return applyLineVerificationToGrading(parsed);
+  const verified = applyLineVerificationToGrading(parsed);
+  const gradeCheck = detectRequiredGradeAndTopic({
+    text: `${verified.ocr_summary || ''} ${studentNote || ''}`,
+    selectedGrade: grade,
+  });
+  if (gradeCheck.isHigher) {
+    verified.suggested_grade = gradeCheck.requiredGrade;
+    verified.grade_notice = gradeCheck.firstSentence;
+    const h1 = String(verified.hint_level_1 || '').trim();
+    if (!h1.includes(`Toán ${gradeCheck.requiredGrade}`)) {
+      verified.hint_level_1 = h1 ? `${gradeCheck.firstSentence}\n\n${h1}` : gradeCheck.firstSentence;
+    }
+  } else if (gradeCheck.isLower) {
+    verified.lower_grade_note = `Bài này dùng kiến thức Toán ${gradeCheck.requiredGrade} (${gradeCheck.topicLabel}).`;
+  }
+  return verified;
 }
 
-// 6. HÀM GỌI GEMINI CHAT TIẾP THEO NGỮ CẢNH (XOAY VÒNG KEY & MÔ HÌNH DỰ PHÒNG)
+// 6. HÀM PHÁT HIỆN LỚP KIẾN THỨC THEO SGK KẾT NỐI TRI THỨC & GIA SƯ 3 MỨC
+export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {}) {
+  const s = String(text || '').toLowerCase();
+  const selected = parseInt(String(selectedGrade).replace(/\D/g, ''), 10) || 9;
+
+  const gradeRules = [
+    {
+      grade: 9,
+      checks: [
+        { re: /căn bậc ba|∛|\\sqrt\[3\]/i, label: 'căn bậc ba' },
+        { re: /căn bậc hai|\\sqrt|√|trục căn thức/i, label: 'căn bậc hai' },
+        { re: /phương trình bậc hai|biệt thức|delta|\bvi-?ét\b|viet/i, label: 'phương trình bậc hai / hệ thức Vi-ét' },
+        { re: /hệ (?:hai )?phương trình|\\begin\{cases\}/i, label: 'hệ phương trình bậc nhất hai ẩn' },
+        { re: /\\sin\b|\\cos\b|\\tan\b|\\cot\b|tỉ số lượng giác|hệ thức lượng/i, label: 'hệ thức lượng trong tam giác vuông' },
+        { re: /tứ giác nội tiếp|góc nội tiếp|tiếp tuyến đường tròn/i, label: 'đường tròn & tứ giác nội tiếp' },
+      ],
+    },
+    {
+      grade: 8,
+      checks: [
+        { re: /hằng đẳng thức.*lập phương|lập phương|a\s*[³^]\s*3\s*[+-]\s*b\s*[³^]\s*3|\([a-z0-9+\-]+\)\s*[³^]\s*3/i, label: 'hằng đẳng thức lập phương' },
+        { re: /hằng đẳng thức/i, label: 'hằng đẳng thức đáng nhớ' },
+        { re: /phân thức|đkxđ|điều kiện xác định/i, label: 'phân thức đại số' },
+        { re: /thal[eè]s|đường trung bình|tam giác đồng dạng/i, label: 'định lí Thalès & tam giác đồng dạng' },
+        { re: /hàm số bậc nhất|phương trình bậc nhất/i, label: 'phương trình & hàm số bậc nhất' },
+      ],
+    },
+    {
+      grade: 7,
+      checks: [
+        { re: /dãy tỉ số bằng nhau|tỉ lệ thức/i, label: 'tỉ lệ thức & dãy tỉ số bằng nhau' },
+        { re: /số hữu tỉ|giá trị tuyệt đối/i, label: 'số hữu tỉ & số thực' },
+        { re: /so le trong|đồng vị|tam giác bằng nhau|c\.g\.c|g\.c\.g|c\.c\.c/i, label: 'góc, đường thẳng song song & tam giác bằng nhau' },
+      ],
+    },
+    {
+      grade: 6,
+      checks: [
+        { re: /ước chung lớn nhất|ưcln|bội chung nhỏ nhất|bcnn/i, label: 'ƯCLN & BCNN' },
+        { re: /số nguyên âm|quy tắc dấu ngoặc|lũy thừa với số mũ tự nhiên/i, label: 'số tự nhiên & số nguyên' },
+      ],
+    },
+  ];
+
+  let requiredGrade = selected;
+  const matchedLabels = [];
+  for (const grp of gradeRules) {
+    for (const c of grp.checks) {
+      if (c.re.test(s)) {
+        if (matchedLabels.length === 0) requiredGrade = grp.grade;
+        if (grp.grade >= requiredGrade - 1 && matchedLabels.length < 2 && !matchedLabels.includes(c.label)) {
+          matchedLabels.push(c.label);
+        }
+      }
+    }
+    if (matchedLabels.length > 0 && grp.grade === requiredGrade) break;
+  }
+
+  const topicLabel = matchedLabels.join(', ') || `Toán ${requiredGrade} KNTT`;
+  const isHigher = requiredGrade > selected;
+  const isLower = matchedLabels.length > 0 && requiredGrade < selected;
+  const firstSentence = isHigher
+    ? `Bài này dùng kiến thức Toán ${requiredGrade} (${topicLabel}), em đang chọn Lớp ${selected}. Em có muốn chuyển sang Lớp ${requiredGrade} không?`
+    : '';
+
+  return { requiredGrade, selectedGrade: selected, isHigher, isLower, topicLabel, firstSentence };
+}
 export function isSimpleArithmeticQuery(message) {
   const s = String(message || '').trim();
   if (!s || s.length > 35) return false;
@@ -767,7 +848,7 @@ export function buildTutorStageInstruction({ mode = 'tutor', message = '', histo
   };
 }
 
-function buildChatPromptPayload({ message, history = [], context = {}, grade = 'Toán 9', lang = 'vi', mode = 'tutor', wrongAttempts = 0, tutorHintCount = 0, forceVietnameseHint = false, teacherGender = 'co' }) {
+export function buildChatPromptPayload({ message, history = [], context = {}, grade = 'Toán 9', lang = 'vi', mode = 'tutor', wrongAttempts = 0, tutorHintCount = 0, forceVietnameseHint = false, teacherGender = 'co' }) {
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
   const teacherName = teacherGender === 'thay' ? 'Thầy AI' : 'Cô AI';
   const useEnglish = lang === 'en' || lang === 'bilingual';
@@ -775,9 +856,15 @@ function buildChatPromptPayload({ message, history = [], context = {}, grade = '
     ? '\n\n' + buildEnglishPedagogyRules({ grade, pronoun, wrongAttempts, forceVietnameseHint, studentMessage: message })
     : '';
   const { rule: modeRule } = buildTutorStageInstruction({ mode, message, history, tutorHintCount });
+  const gradeCheck = detectRequiredGradeAndTopic({ text: message, selectedGrade: grade });
+  const gradeNoticeRule = gradeCheck.isHigher
+    ? `\nCẢNH BÁO LỚP CAO HƠN (BẮT BUỘC): Câu ĐẦU TIÊN của câu trả lời PHẢI viết chính xác: "${gradeCheck.firstSentence}" Sau đó mới hướng dẫn theo quy tắc bên dưới.`
+    : (gradeCheck.isLower
+      ? `\nLƯU Ý KIẾN THỨC LỚP DƯỚI: Hãy nói rõ bài này dùng kiến thức Toán ${gradeCheck.requiredGrade} (${gradeCheck.topicLabel}).`
+      : '');
   const sysInstruction =
     buildSystemInstruction() +
-    `\n\nBạn là ${teacherName}, giáo viên Toán THCS thân thiện, dạy theo SGK Toán ${grade} bộ Kết nối tri thức. Xưng "${pronoun}", gọi học sinh là "em".\n${modeRule}` +
+    `\n\nBạn là ${teacherName}, giáo viên Toán THCS thân thiện, dạy theo SGK Toán ${grade} bộ Kết nối tri thức. Xưng "${pronoun}", gọi học sinh là "em".\n${modeRule}${gradeNoticeRule}` +
     englishRules;
   const contextText = context && (context.ocr_summary || context.first_error_step)
     ? `\n\nNGỮ CẢNH BÀI TOÁN VỪA CHẤM:\n- Đề & Bài làm: ${context.ocr_summary || ''}\n- Dòng sai: ${context.first_error_step || ''}\n- Nguyên nhân: ${context.error_reason || ''}`
@@ -785,20 +872,22 @@ function buildChatPromptPayload({ message, history = [], context = {}, grade = '
   return {
     systemInstructionText: `${sysInstruction}${contextText}`,
     contents: normalizeContents(history.slice(-12), message),
+    gradeCheck,
   };
 }
 
 export async function callGeminiChatWithMeta(opts) {
   const keys = opts.apiKey ? [opts.apiKey] : getApiKeys();
   if (keys.length === 0) throw new Error('MISSING_API_KEY');
-  const { systemInstructionText, contents } = buildChatPromptPayload(opts);
-  return await executeGeminiWithRotation({
+  const { systemInstructionText, contents, gradeCheck } = buildChatPromptPayload(opts);
+  const res = await executeGeminiWithRotation({
     endpointName: '/api/chat',
     keys,
     systemInstructionText,
     contents,
     generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
   });
+  return { ...res, gradeCheck };
 }
 
 export async function callGeminiChat(opts) {
@@ -1656,6 +1745,7 @@ export async function handleRequest(req, res) {
         };
 
         if (body.stream) {
+          const gradeCheck = detectRequiredGradeAndTopic({ text: userMessage, selectedGrade: chatOpts.grade });
           res.writeHead(200, {
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-cache, no-transform',
@@ -1667,7 +1757,15 @@ export async function handleRequest(req, res) {
             const meta = await callGeminiChatStream(chatOpts, (delta) => {
               res.write(`data: ${JSON.stringify({ delta })}\n\n`);
             });
-            res.write(`data: ${JSON.stringify({ done: true, finishReason: meta.finishReason, model: meta.model, usageMetadata: meta.usageMetadata, source: 'gemini_api' })}\n\n`);
+            res.write(`data: ${JSON.stringify({
+              done: true,
+              finishReason: meta.finishReason,
+              model: meta.model,
+              usageMetadata: meta.usageMetadata,
+              suggested_grade: gradeCheck.isHigher ? gradeCheck.requiredGrade : null,
+              grade_notice: gradeCheck.isHigher ? gradeCheck.firstSentence : null,
+              source: 'gemini_api',
+            })}\n\n`);
             return res.end();
           } catch (err) {
             res.write(`data: ${JSON.stringify({ error: 'GEMINI_UNAVAILABLE', partial: Boolean(err.partialStreamed), message_vi: 'Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!', message_en: 'The AI teacher is busy, please try again in a few minutes!', detail: err.message })}\n\n`);
@@ -1682,6 +1780,8 @@ export async function handleRequest(req, res) {
             finishReason: meta.finishReason,
             model: meta.model,
             usageMetadata: meta.usageMetadata,
+            suggested_grade: meta.gradeCheck?.isHigher ? meta.gradeCheck.requiredGrade : null,
+            grade_notice: meta.gradeCheck?.isHigher ? meta.gradeCheck.firstSentence : null,
             source: 'gemini_api',
           });
         } catch (err) {
