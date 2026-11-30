@@ -6,6 +6,15 @@ const BUILTIN_NAMES = new Set(['sqrt', 'abs', 'nthRoot', 'sin', 'cos', 'tan', 'l
 const SAMPLE_CANDIDATES = [2.37, 3.81, 5.19, 7.43, 1.73, 4.61, 6.29, 9.13, 11.27, 13.51];
 const HANDWRITING_CHECK_NOTE = 'Em kiểm tra lại dòng app đọc được có đúng với bài viết của em không (app có thể đọc nhầm chữ viết tay).';
 
+/**
+ * Convert literal "\n" sequences from OCR JSON into real newlines without breaking LaTeX commands like \neq.
+ */
+export function normalizeOcrNewlines(text) {
+  return String(text || '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n(?!(?:eq|ewline|abla|u|ot|i|leq|geq|mid|shortmid|parallel|sim|cong|subset|subseteq|vdash|models)\b)/g, '\n');
+}
+
 function stripStepPrefix(raw) {
   let s = String(raw || '').trim();
   s = s.replace(/^(?:đề(?:\s*bài)?|dòng|bước|step|line)\s*\d*\s*[:.\-=)]?\s*/i, '');
@@ -113,7 +122,7 @@ export function latexToMathJs(rawLatex) {
  */
 export function splitOcrIntoProblems(ocrText) {
   if (!ocrText || typeof ocrText !== 'string') return [];
-  const rawLines = ocrText
+  const rawLines = normalizeOcrNewlines(ocrText)
     .replace(/\r\n/g, '\n')
     .split(/\n/)
     .map((l) => l.trim())
@@ -500,10 +509,28 @@ export function verifyOcrText(ocrText) {
  * Override AI grading verdict when line-by-line math.js verifier reaches a conclusive result.
  */
 export function applyLineVerificationToGrading(gradingResult, explicitLines = null) {
+  const normalizedOcr = normalizeOcrNewlines(gradingResult?.ocr_summary || '');
   const verification = Array.isArray(explicitLines) && explicitLines.length
     ? (() => { const s = verifyExpressionLines(explicitLines); return { ...s, problems: [s] }; })()
-    : verifyOcrText(gradingResult?.ocr_summary || '');
-  const out = { ...gradingResult, verification };
+    : verifyOcrText(normalizedOcr);
+  const out = { ...gradingResult, ocr_summary: normalizedOcr, verification };
+
+  const isProblemOnly =
+    (!explicitLines && verification.lines.length <= 1) ||
+    /chưa trình bày bước giải|chưa có bước giải|chỉ có đề bài/i.test(String(gradingResult?.first_error_step || ''));
+
+  if (isProblemOnly) {
+    out.problem_only = true;
+    out.good_points = [];
+    out.first_error_step = 'Em chưa trình bày bước giải nào';
+    out.error_reason = '';
+    if (!out.hint_level_1) {
+      out.hint_level_1 = 'Em hãy đọc kỹ đề bài, xác định dạng toán và thử viết bước biến đổi đầu tiên nhé!';
+    }
+    verification.status = 'UNVERIFIED';
+    verification.summary = 'Chưa kiểm chứng tự động (ảnh chỉ có đề bài).';
+    return out;
+  }
 
   if (verification.status === 'VERIFIED_ERROR') {
     const prefix = verification.firstErrorProblem ? `${verification.firstErrorProblem} – ` : '';

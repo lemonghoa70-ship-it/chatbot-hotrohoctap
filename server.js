@@ -698,6 +698,7 @@ Hãy chấm bài làm viết tay trong ảnh đính kèm theo chương trình: $
 QUAN TRỌNG: Chỉ sử dụng kiến thức và phương pháp của ${grade}, tuyệt đối không dùng kiến thức lớp trên.
 Xưng hô bắt buộc: Giáo viên AI xưng "${pronoun}" và gọi học sinh là "em".
 Chế độ phản hồi: ${isTutor ? 'Gia sư (Ưu tiên câu hỏi gợi mở, không tiết lộ đáp số trong gợi ý)' : 'Chấm nhanh (Trình bày đầy đủ lỗi và đáp số)'}.
+Nếu ảnh CHỈ CÓ ĐỀ BÀI và học sinh chưa viết bước giải nào: để good_points là mảng rỗng [], đặt first_error_step = "Em chưa trình bày bước giải nào", và trong hint_level_1 chỉ nêu gợi ý hướng làm + 1 câu hỏi gợi mở (chưa đưa đáp số).
 Ghi chú thêm của học sinh: ${studentNote || 'Không có'}.
 ${useEnglish ? '\n' + buildEnglishPedagogyRules({ grade, pronoun, studentMessage: studentNote }) + '\n- Write ocr_summary, good_points, first_error_step, error_reason, hint_level_1, hint_level_2, full_solution (end with New words / Từ mới:), and similar_exercise in simple English following the rules above.' : ''}
 
@@ -726,16 +727,54 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
 }
 
 // 6. HÀM GỌI GEMINI CHAT TIẾP THEO NGỮ CẢNH (XOAY VÒNG KEY & MÔ HÌNH DỰ PHÒNG)
-function buildChatPromptPayload({ message, history = [], context = {}, grade = 'Toán 9', lang = 'vi', mode = 'tutor', wrongAttempts = 0, forceVietnameseHint = false, teacherGender = 'co' }) {
+export function isSimpleArithmeticQuery(message) {
+  const s = String(message || '').trim();
+  if (!s || s.length > 35) return false;
+  const cleaned = s.replace(/bằng mấy|bao nhiêu|tính/gi, '').trim();
+  if (/[xyzt∛√]|giải|phương trình|bất phương trình|hệ|rút gọn|chứng minh|đề\s*\d|câu\s*\d|bài\s*\d/i.test(cleaned)) return false;
+  return /^[0-9+\-*/().\s=,:?]+$/i.test(cleaned);
+}
+
+export function buildTutorStageInstruction({ mode = 'tutor', message = '', history = [], tutorHintCount = 0 } = {}) {
+  if (mode === 'quick') {
+    return { stage: 0, rule: 'Chế độ hiện tại: Chấm nhanh / Trả lời nhanh — trình bày ngắn gọn, rõ đáp số và lời giải.' };
+  }
+  if (isSimpleArithmeticQuery(message)) {
+    return { stage: 0, rule: 'Câu tính số học đơn giản — trả lời ngắn gọn, rõ kết quả.' };
+  }
+  const msg = String(message || '').trim();
+  const hasStudentAttempt = /(?:em\s*(?:ra|tính\s*được|giải\s*ra|làm\s*ra|chọn)|đáp\s*số\s*của\s*em|kết\s*quả\s*(?:của\s*em|em\s*ra)|bài\s*làm\s*của\s*em)/i.test(msg);
+  let stage = Number(tutorHintCount) || 0;
+  if (stage <= 0) {
+    const prevUserMsgs = Array.isArray(history) ? history.filter((m) => m && m.role === 'user').length : 0;
+    stage = prevUserMsgs + 1;
+  }
+  if (hasStudentAttempt || stage >= 3) {
+    return {
+      stage: 3,
+      rule: 'CHẾ ĐỘ GIA SƯ — MỨC 3: Học sinh đã qua 2 lần gợi ý hoặc đã gửi kết quả của mình. Bây giờ mới trình bày lời giải đầy đủ từng bước và đáp số cuối cùng; nếu học sinh có gửi kết quả thì nhận xét và so sánh với đáp số đúng.',
+    };
+  }
+  if (stage === 2) {
+    return {
+      stage: 2,
+      rule: 'CHẾ ĐỘ GIA SƯ — MỨC 2 (BẮT BUỘC): Học sinh vẫn chưa làm được hoặc xin gợi ý tiếp. Chỉ gợi ý bước biến đổi tiếp theo và đặt câu hỏi dẫn dắt, TUYỆT ĐỐI CHƯA đưa đáp số cuối cùng hay lời giải trọn vẹn.',
+    };
+  }
+  return {
+    stage: 1,
+    rule: 'CHẾ ĐỘ GIA SƯ — MỨC 1 (BẮT BUỘC): Đây là lần hỏi đầu tiên của bài. TUYỆT ĐỐI KHÔNG đưa đáp số cuối cùng và KHÔNG đưa lời giải đầy đủ (kể cả khi học sinh xin đáp số hoặc lời giải). Chỉ nêu hướng làm và đặt ĐÚNG 1 câu hỏi gợi mở cho bước đầu tiên.',
+  };
+}
+
+function buildChatPromptPayload({ message, history = [], context = {}, grade = 'Toán 9', lang = 'vi', mode = 'tutor', wrongAttempts = 0, tutorHintCount = 0, forceVietnameseHint = false, teacherGender = 'co' }) {
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
   const teacherName = teacherGender === 'thay' ? 'Thầy AI' : 'Cô AI';
   const useEnglish = lang === 'en' || lang === 'bilingual';
   const englishRules = useEnglish
     ? '\n\n' + buildEnglishPedagogyRules({ grade, pronoun, wrongAttempts, forceVietnameseHint, studentMessage: message })
     : '';
-  const modeRule = mode === 'quick'
-    ? 'Chế độ hiện tại: Chấm nhanh / Trả lời nhanh — trình bày ngắn gọn, rõ đáp số và lời giải.'
-    : 'Chế độ hiện tại: Gia sư — hướng dẫn từng bước, đặt câu hỏi gợi mở (trừ câu tính toán đơn giản hoặc khi học sinh hỏi đáp án để kiểm tra).';
+  const { rule: modeRule } = buildTutorStageInstruction({ mode, message, history, tutorHintCount });
   const sysInstruction =
     buildSystemInstruction() +
     `\n\nBạn là ${teacherName}, giáo viên Toán THCS thân thiện, dạy theo SGK Toán ${grade} bộ Kết nối tri thức. Xưng "${pronoun}", gọi học sinh là "em".\n${modeRule}` +
@@ -1610,6 +1649,7 @@ export async function handleRequest(req, res) {
           lang: body.lang || 'vi',
           mode: body.mode || 'tutor',
           wrongAttempts: Number(body.wrong_attempts || 0),
+          tutorHintCount: Number(body.tutor_hint_count || 0),
           forceVietnameseHint: Boolean(body.force_vi_hint),
           teacherGender: body.teacher_gender || 'co',
           apiKey: body.api_key,

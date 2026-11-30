@@ -2684,6 +2684,8 @@
         scrollToBottom();
       }
 
+      let tutorHintCount = 0;
+
       async function sendAiRequestPayload({ hasImage, sentImage, sentMime, sentSampleId, text, userDisplay }) {
         isLoading = true;
         document.getElementById('send-btn').disabled = true;
@@ -2693,6 +2695,7 @@
 
         try {
           if (hasImage) {
+            tutorHintCount = 0;
             const res = await fetch('/api/grade', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -2726,6 +2729,11 @@
             renderGradingResponseDOM(data, data.source);
             recordStudentActivity('grade_image', `Chấm ảnh bài làm: ${userDisplay.slice(0, 60)}`);
           } else {
+            if (/^(?:đề|câu|bài)\s*\d/i.test(text || '') || tutorHintCount === 0) {
+              tutorHintCount = 1;
+            } else {
+              tutorHintCount += 1;
+            }
             const streamMsg = createStreamingAiMessageDOM();
             let fullReply = '';
             let gotAnyDelta = false;
@@ -2742,6 +2750,7 @@
                 lang: currentLang,
                 mode: feedbackMode,
                 wrong_attempts: consecutiveWrongAttempts,
+                tutor_hint_count: tutorHintCount,
                 teacher_gender: teacherGender,
                 stream: true,
                 api_key: apiKeyOverride || undefined
@@ -3056,11 +3065,20 @@
       div.className = 'flex items-start gap-3 animate-msg';
       const uid = 'grade_' + Date.now();
       const lowerErr = (data.first_error_step || '').toLowerCase();
-      const isClean = lowerErr.includes('không có lỗi') || lowerErr.includes('no error');
+      const isProblemOnly = Boolean(data.problem_only) || lowerErr.includes('chưa trình bày bước giải');
+      const isClean = !isProblemOnly && (lowerErr.includes('không có lỗi') || lowerErr.includes('no error'));
       const viData = data.vi || data;
-      const goodHtml = (data.good_points || []).map((pt, i) => `<li>${renderBilingualBlock(formatMathAndMarkdown(pt), formatMathAndMarkdown((viData.good_points || [])[i] || pt))}</li>`).join('');
+      const normNl = (s) => String(s || '').replace(/\\r\\n/g, '\n').replace(/\\n(?!(?:eq|ewline|abla|u|ot|i|leq|geq|mid|shortmid|parallel|sim|cong|subset|subseteq|vdash|models)\b)/g, '\n');
+      const goodList = isProblemOnly ? [] : (data.good_points || []);
+      const goodHtml = goodList.map((pt, i) => `<li>${renderBilingualBlock(formatMathAndMarkdown(pt), formatMathAndMarkdown((viData.good_points || [])[i] || pt))}</li>`).join('');
+      const goodSectionHtml = goodList.length
+        ? `<div class="rounded-xl border-l-4 border-emerald-500 bg-emerald-50/60 border border-emerald-200/60 p-3.5">
+            <div class="text-xs font-bold text-emerald-900 mb-1">${escapeHtml(t('goodPointsTitle') || '✓ Điểm em làm tốt')}</div>
+            <ul class="ai-prose text-xs sm:text-sm text-emerald-950 list-disc ml-4">${goodHtml}</ul>
+          </div>`
+        : '';
       const short = getTeacherShort();
-      const ocrHtml = renderBilingualBlock(formatMathAndMarkdown(data.ocr_summary || ''), formatMathAndMarkdown(viData.ocr_summary || data.ocr_summary || ''));
+      const ocrHtml = renderBilingualBlock(formatMathAndMarkdown(normNl(data.ocr_summary)), formatMathAndMarkdown(normNl(viData.ocr_summary || data.ocr_summary || '')));
       const errReasonHtml = renderBilingualBlock(formatMathAndMarkdown(data.error_reason || ''), formatMathAndMarkdown(viData.error_reason || data.error_reason || ''));
       const hint1Html = data.hint_level_1 ? renderBilingualBlock(formatMathAndMarkdown(data.hint_level_1), formatMathAndMarkdown(viData.hint_level_1 || data.hint_level_1)) : '';
       const v = data.verification;
@@ -3120,14 +3138,11 @@
 
           ${verifyTableHtml}
 
-          <div class="rounded-xl border-l-4 border-emerald-500 bg-emerald-50/60 border border-emerald-200/60 p-3.5">
-            <div class="text-xs font-bold text-emerald-900 mb-1">${escapeHtml(t('goodPointsTitle') || '✓ Điểm em làm tốt')}</div>
-            <ul class="ai-prose text-xs sm:text-sm text-emerald-950 list-disc ml-4">${goodHtml}</ul>
-          </div>
+          ${goodSectionHtml}
 
-          <div class="rounded-xl border-l-4 ${isClean ? 'border-blue-500 bg-blue-50/60 border-blue-200' : 'border-rose-500 bg-rose-50/50 border-rose-200'} border p-3.5 space-y-1.5">
-            <div class="text-xs font-bold ${isClean ? 'text-blue-900' : 'text-rose-900'}">
-              ${isClean ? '★ ' + escapeHtml(data.first_error_step || '') : escapeHtml(t('errorStepTitle') || '⚠ Bước cần xem lại:') + ' ' + escapeHtml(data.first_error_step || '')}
+          <div class="rounded-xl border-l-4 ${isProblemOnly ? 'border-amber-500 bg-amber-50/60 border-amber-200' : (isClean ? 'border-blue-500 bg-blue-50/60 border-blue-200' : 'border-rose-500 bg-rose-50/50 border-rose-200')} border p-3.5 space-y-1.5">
+            <div class="text-xs font-bold ${isProblemOnly ? 'text-amber-900' : (isClean ? 'text-blue-900' : 'text-rose-900')}">
+              ${isProblemOnly ? '📝 ' + escapeHtml(data.first_error_step || 'Em chưa trình bày bước giải nào') : (isClean ? '★ ' + escapeHtml(data.first_error_step || '') : escapeHtml(t('errorStepTitle') || '⚠ Bước cần xem lại:') + ' ' + escapeHtml(data.first_error_step || ''))}
             </div>
             <div class="ai-prose text-xs sm:text-sm text-slate-800">${errReasonHtml}</div>
             ${hint1Html ? `<div class="pt-1.5 border-t border-slate-200/70 text-xs sm:text-sm text-blue-950"><strong>${escapeHtml(t('hintTitle') || '💡 Gợi ý cho em:')}</strong> ${hint1Html}</div>` : ''}
@@ -3172,6 +3187,7 @@
       lastGradingResult = null;
       chatConversationHistory = [];
       consecutiveWrongAttempts = 0;
+      tutorHintCount = 0;
       clearImage();
       document.getElementById('messages-stream').innerHTML = '';
       showToast('Đã làm mới khung hỏi đáp.');

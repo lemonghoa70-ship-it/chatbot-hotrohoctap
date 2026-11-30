@@ -16,8 +16,11 @@ import {
   createLecture,
   deleteLecture,
   getContentStorageMode,
+  buildTutorStageInstruction,
+  isSimpleArithmeticQuery,
 } from '../server.js';
 import {
+  normalizeOcrNewlines,
   verifyExpressionLines,
   verifyOcrText,
   applyLineVerificationToGrading,
@@ -177,6 +180,54 @@ test('Giải phương trình 3(x−2)=12 -> x−2=4 -> x=6 ghi chưa kiểm ch�
   assert.equal(v.status, 'UNVERIFIED');
   assert.equal(v.firstErrorLine, null);
   assert.match(v.summary, /chưa kiểm chứng tự động/i);
+});
+
+test('Chế độ Gia sư áp dụng thang 3 mức (không đưa đáp số ngay khi xin lời giải), giữ nguyên Chấm nhanh và câu tính ngắn', () => {
+  const problem = 'Đề 3: x = ∛(3+2√2) + ∛(3−2√2), tính P = x³ − 3x − 2026. Cho em xin đáp số luôn ạ!';
+  const s1 = buildTutorStageInstruction({ mode: 'tutor', message: problem, tutorHintCount: 1 });
+  assert.equal(s1.stage, 1);
+  assert.match(s1.rule, /TUYỆT ĐỐI KHÔNG đưa đáp số/i);
+
+  const s2 = buildTutorStageInstruction({ mode: 'tutor', message: 'Em vẫn chưa làm được, gợi ý tiếp đi cô', tutorHintCount: 2 });
+  assert.equal(s2.stage, 2);
+  assert.match(s2.rule, /TUYỆT ĐỐI CHƯA đưa đáp số/i);
+
+  const s3 = buildTutorStageInstruction({ mode: 'tutor', message: 'Cho em lời giải chi tiết ạ', tutorHintCount: 3 });
+  assert.equal(s3.stage, 3);
+  assert.match(s3.rule, /lời giải đầy đủ.*đáp số/i);
+
+  const sAttempt = buildTutorStageInstruction({ mode: 'tutor', message: 'Em ra P = -2020 có đúng không ạ?', tutorHintCount: 1 });
+  assert.equal(sAttempt.stage, 3);
+
+  const qMode = buildTutorStageInstruction({ mode: 'quick', message: problem, tutorHintCount: 1 });
+  assert.equal(qMode.stage, 0);
+
+  assert.equal(isSimpleArithmeticQuery('15 + 27 bằng mấy?'), true);
+  assert.equal(isSimpleArithmeticQuery(problem), false);
+});
+
+test('OCR literal \\n được đổi thành xuống dòng thật nhưng giữ nguyên lệnh LaTeX như \\neq', () => {
+  const withNeq = 'Dòng 1: x \\neq 2\\nDòng 2: x + 1';
+  assert.equal(normalizeOcrNewlines(withNeq), 'Dòng 1: x \\neq 2\nDòng 2: x + 1');
+
+  const raw = 'Câu 31:\\n(√2+√3)/(2−√6) + (√3−√2)/(√6+2)\\ndòng 1 = (4√3+5√2+4√3−5√2)/((2−√6)(2+√6))\\ndòng 2 = 8√3/(2−6)';
+  const v = verifyOcrText(raw);
+  assert.equal(v.status, 'VERIFIED_ERROR');
+  assert.equal(v.firstErrorLine, 2);
+});
+
+test('Ảnh chỉ có đề bài (chưa có bước giải): ẩn Điểm làm tốt, báo chưa trình bày bước giải và giữ gợi ý mức 1', () => {
+  const out = applyLineVerificationToGrading({
+    ocr_summary: 'Đề 3: x = \\sqrt[3]{3+2\\sqrt{2}} + \\sqrt[3]{3-2\\sqrt{2}}',
+    good_points: ['Chữ viết rõ ràng'],
+    first_error_step: 'Không có lỗi',
+    error_reason: '',
+    hint_level_1: 'Em thử đặt a = ∛(3+2√2), b = ∛(3−2√2) và tính tích ab xem bằng bao nhiêu?',
+  });
+  assert.equal(out.problem_only, true);
+  assert.deepEqual(out.good_points, []);
+  assert.equal(out.first_error_step, 'Em chưa trình bày bước giải nào');
+  assert.match(out.hint_level_1, /ab/);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {
