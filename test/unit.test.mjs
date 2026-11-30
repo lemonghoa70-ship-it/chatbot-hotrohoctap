@@ -19,6 +19,7 @@ import {
 } from '../server.js';
 import {
   verifyExpressionLines,
+  verifyOcrText,
   applyLineVerificationToGrading,
 } from '../lineVerifier.js';
 
@@ -94,46 +95,88 @@ test('createLecture, listLectures, and deleteLecture persist and read back lectu
   assert.equal(afterDel.some((l) => l.id === created.lecture.id), false);
 });
 
-test('Câu 31 (lỗi ở Dòng 2): bộ kiểm tra từng dòng phát hiện sai tại Dòng 2 và ưu tiên hơn AI', () => {
-  const lines = [
-    'Dòng 1: $\\sqrt{16 + 9}$',
-    'Dòng 2: $\\sqrt{16} + \\sqrt{9}$',
-    'Dòng 3: $4 + 3 = 7$',
-  ];
-  const v = verifyExpressionLines(lines);
+test('Câu 31 (dữ liệu thật, lỗi ở Dòng 2): phát hiện sai tại Dòng 2, kèm nhắc kiểm tra chữ viết tay và ưu tiên hơn AI', () => {
+  const ocrText = [
+    'Câu 31:',
+    '(√2+√3)/(2−√6) + (√3−√2)/(√6+2)',
+    'dòng 1 = (4√3+5√2+4√3−5√2)/((2−√6)(2+√6))',
+    'dòng 2 = 8√3/(2−6)',
+    'dòng 3 = 8√3/(−4)',
+    'dòng 4 = −2√3',
+  ].join('\n');
+  const v = verifyOcrText(ocrText);
   assert.equal(v.status, 'VERIFIED_ERROR');
   assert.equal(v.firstErrorLine, 2);
+  assert.equal(v.lines[0].lineNumber, 0);
   assert.equal(v.lines[0].ok, true);
-  assert.equal(v.lines[1].ok, false);
+  assert.equal(v.lines[1].ok, true);
+  assert.equal(v.lines[2].ok, false);
+  assert.match(v.summary, /Em kiểm tra lại dòng app đọc được có đúng với bài viết của em không/);
 
-  // Ngay cả khi AI nhận xét nhầm là "Không có lỗi", bộ kiểm tra phải ghi đè kết luận
   const overridden = applyLineVerificationToGrading({
-    ocr_summary: lines.join('\n'),
+    ocr_summary: ocrText,
     first_error_step: 'Không có lỗi',
     error_reason: 'Bài làm đúng.',
   });
-  assert.match(overridden.first_error_step, /^Dòng 2:/);
-  assert.match(overridden.error_reason, /Dòng 2/);
+  assert.match(overridden.first_error_step, /Dòng 2/);
+  assert.match(overridden.error_reason, /Em kiểm tra lại dòng app đọc được có đúng với bài viết của em không/);
 });
 
-test('Bài 40 (đúng hoàn toàn): các bước biến đổi rút gọn biểu thức đúng 100% và ưu tiên hơn AI', () => {
-  const lines = [
-    'Dòng 1: $\\frac{x^2 - 4}{x - 2} + \\sqrt{9}$',
-    'Dòng 2: $\\frac{(x - 2)(x + 2)}{x - 2} + 3$',
-    'Dòng 3: $x + 2 + 3$',
-    'Dòng 4: $x + 5$',
-  ];
-  const v = verifyExpressionLines(lines);
+test('Bài 40 (dữ liệu thật, đúng hoàn toàn): các bước rút gọn đúng 100%', () => {
+  const ocrText = [
+    'Bài 40:',
+    '2/(√3−√5) + (3−2√3)/(√3−2)',
+    '2(√3+√5)/((√3−√5)(√3+√5)) + (3−2√3)(√3+2)/((√3−2)(√3+2))',
+    '(2√3+2√5)/(3−5) + (−√3)/(3−4)',
+    '(2√3+2√5)/(−2) − √3/(−1)',
+    '−√3−√5+√3',
+    '−√5',
+  ].join('\n');
+  const v = verifyOcrText(ocrText);
   assert.equal(v.status, 'VERIFIED_CORRECT');
   assert.equal(v.firstErrorLine, null);
+  assert.equal(v.lines.length, 6);
+  assert.equal(v.lines[0].lineNumber, 0);
   assert.ok(v.lines.every((r) => r.ok === true));
 
   const overridden = applyLineVerificationToGrading({
-    ocr_summary: lines.join('\n'),
+    ocr_summary: ocrText,
     first_error_step: 'Dòng 3: AI nghi ngờ sai',
     error_reason: 'AI đoán sai.',
   });
   assert.match(overridden.first_error_step, /các bước biến đổi đúng/i);
+});
+
+test('Bài 39 (dữ liệu thật, đúng hoàn toàn): (5−√5)/(1−√5) + 3/(√2−√5) = −2√5−√2', () => {
+  const ocrText = [
+    'Bài 39:',
+    '(5−√5)/(1−√5) + 3/(√2−√5)',
+    '−2√5−√2',
+  ].join('\n');
+  const v = verifyOcrText(ocrText);
+  assert.equal(v.status, 'VERIFIED_CORRECT');
+  assert.equal(v.firstErrorLine, null);
+  assert.ok(v.lines.every((r) => r.ok === true));
+});
+
+test('Tách nhiều bài trong cùng 1 ảnh: Bài 40 đúng và Bài 39 đúng không so chéo giữa các bài', () => {
+  const ocrText = [
+    'Bài 40: 2/(√3−√5) + (3−2√3)/(√3−2)',
+    '−√3−√5+√3',
+    '−√5',
+    'Bài 39: (5−√5)/(1−√5) + 3/(√2−√5)',
+    '−2√5−√2',
+  ].join('\n');
+  const v = verifyOcrText(ocrText);
+  assert.equal(v.problems.length, 2);
+  assert.equal(v.status, 'VERIFIED_CORRECT');
+});
+
+test('Giải phương trình 3(x−2)=12 -> x−2=4 -> x=6 ghi chưa kiểm chứng tự động, không báo sai', () => {
+  const v = verifyExpressionLines(['3(x−2)=12', 'x−2=4', 'x=6']);
+  assert.equal(v.status, 'UNVERIFIED');
+  assert.equal(v.firstErrorLine, null);
+  assert.match(v.summary, /chưa kiểm chứng tự động/i);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {

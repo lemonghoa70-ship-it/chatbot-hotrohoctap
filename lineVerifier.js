@@ -4,19 +4,47 @@ const math = create(all, {});
 const TOLERANCE = 1e-9;
 const BUILTIN_NAMES = new Set(['sqrt', 'abs', 'nthRoot', 'sin', 'cos', 'tan', 'log', 'exp', 'pi', 'e', 'i']);
 const SAMPLE_CANDIDATES = [2.37, 3.81, 5.19, 7.43, 1.73, 4.61, 6.29, 9.13, 11.27, 13.51];
+const HANDWRITING_CHECK_NOTE = 'Em kiểm tra lại dòng app đọc được có đúng với bài viết của em không (app có thể đọc nhầm chữ viết tay).';
+
+function stripStepPrefix(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/^(?:đề(?:\s*bài)?|dòng|bước|step|line)\s*\d*\s*[:.\-=)]?\s*/i, '');
+  s = s.replace(/^(?:ta có|suy ra|vậy|do đó)\s*[:,\-]?\s*/i, '');
+  s = s.replace(/\$\$/g, '').replace(/\$/g, '').trim();
+  return s;
+}
 
 /**
- * Convert a single LaTeX math string into a math.js-compatible expression.
+ * Detect whether a problem is an equation / inequality / system (not expression simplification).
+ */
+export function isEquationOrInequalityProblem(rawLines) {
+  for (const raw of rawLines) {
+    const s = stripStepPrefix(raw);
+    if (!s) continue;
+    // Inequality, system of equations, or relation symbols
+    if (/[<>≤≥≠]|\\le|\\ge|\\neq|\\begin\{cases\}/.test(s)) return true;
+    if (s.includes('=')) {
+      const parts = s.split('=').map((p) => p.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        const lhs = parts[0];
+        // Expression assignment like "A = ..." or "P = ..." is allowed;
+        // anything else with variables on LHS (e.g. "3(x-2) = 12", "x - 2 = 4", "x = 6") is an equation!
+        const isSingleExprLabel = /^[A-Z][a-z0-9_']*$/.test(lhs);
+        if (!isSingleExprLabel && /[a-zA-Z]/.test(lhs)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Convert a single LaTeX or Unicode math string into a math.js-compatible expression.
  */
 export function latexToMathJs(rawLatex) {
   if (!rawLatex || typeof rawLatex !== 'string') return '';
-  let s = rawLatex.trim();
-  // Strip leading step labels like "Dòng 1:", "Bước 2:", "1)", "Ta có:"
-  s = s.replace(/^(?:dòng|bước|step|line)\s*\d*\s*[:.\-)]?\s*/i, '');
-  s = s.replace(/^(?:ta có|suy ra|vậy|do đó)\s*[:,\-]?\s*/i, '');
-  // Strip $...$ or $$...$$ delimiters
-  s = s.replace(/\$\$/g, '').replace(/\$/g, '').trim();
-  // If equation/assignment like "A = <expr>" or "<lhs> = <rhs>", take the rightmost expression after '='
+  let s = stripStepPrefix(rawLatex);
   if (s.includes('=')) {
     const parts = s.split('=').map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) s = parts[parts.length - 1];
@@ -33,7 +61,7 @@ export function latexToMathJs(rawLatex) {
     .replace(/²/g, '^2')
     .replace(/³/g, '^3');
 
-  // Convert \left|...\right| or |...| to abs(...)
+  // Convert |...| to abs(...)
   s = s.replace(/\|([^|]+)\|/g, 'abs($1)');
 
   // Iteratively convert \frac{a}{b} (and \dfrac, \tfrac) from innermost to outermost
@@ -58,6 +86,10 @@ export function latexToMathJs(rawLatex) {
     guard += 1;
   }
 
+  // Convert Unicode √(...) and √number / √var (e.g. √2, √(3+5), 4√3)
+  s = s.replace(/√\s*\(/g, 'sqrt(');
+  s = s.replace(/√\s*([0-9]+(?:\.[0-9]+)?|[a-zA-Z])/g, 'sqrt($1)');
+
   // Convert remaining LaTeX braces ^{...} -> ^(...) and {...} -> (...)
   s = s.replace(/\^\{([^{}]+)\}/g, '^($1)');
   s = s.replace(/\{([^{}]+)\}/g, '($1)');
@@ -67,7 +99,7 @@ export function latexToMathJs(rawLatex) {
   s = s.replace(/\\text\(([^()]*)\)/g, '').replace(/\\[a-zA-Z]+/g, '').trim();
   if (!s) return '';
 
-  // Insert implicit multiplication: 2x -> 2*x, 2( -> 2*(, )( -> )*(, )x -> )*x
+  // Insert implicit multiplication: 2x -> 2*x, 4sqrt(3) -> 4*sqrt(3), 2( -> 2*(, )( -> )*(, )x -> )*x
   s = s
     .replace(/(\d)\s*([a-zA-Z(])/g, '$1*$2')
     .replace(/\)\s*([a-zA-Z0-9(])/g, ')*$1')
@@ -77,31 +109,59 @@ export function latexToMathJs(rawLatex) {
 }
 
 /**
- * Extract candidate math lines from OCR summary text.
+ * Split OCR text into separate problems (by "Câu ...", "Bài ...", or numbered headings).
  */
-export function extractLatexLines(ocrText) {
+export function splitOcrIntoProblems(ocrText) {
   if (!ocrText || typeof ocrText !== 'string') return [];
   const rawLines = ocrText
     .replace(/\r\n/g, '\n')
-    .split(/\n|(?<=[^\\]);/)
+    .split(/\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const result = [];
+  const problems = [];
+  let current = { label: 'Bài làm', lines: [] };
+  const headerRe = /^(?:câu|bài)\s*\d+\s*[:.\-)]?\s*(.*)$/i;
+  const numHeaderRe = /^(\d+)[.)]\s+(.+)$/;
+
   for (const line of rawLines) {
-    // Skip pure prose lines without any digits/operators/LaTeX
-    if (!/[0-9=+\-*/^]|\\frac|\\sqrt/.test(line)) continue;
-    // If a line contains multiple '=' chained like "A = 2+3 = 5", split into steps
-    const eqParts = line.split('=').map((p) => p.trim()).filter(Boolean);
-    if (eqParts.length >= 3) {
-      for (let i = 1; i < eqParts.length; i++) {
-        result.push(eqParts[i]);
+    const hm = line.match(headerRe);
+    if (hm) {
+      if (current.lines.length > 0) problems.push(current);
+      const tag = line.match(/^(?:câu|bài)\s*\d+/i)[0];
+      current = { label: tag, lines: [] };
+      const rest = hm[1].trim();
+      if (rest && /[0-9=+\-*/^√]|\\frac|\\sqrt/.test(rest)) {
+        current.lines.push(rest);
       }
-    } else {
-      result.push(line);
+      continue;
+    }
+    const nm = line.match(numHeaderRe);
+    if (nm && !/^dòng|^bước/i.test(line)) {
+      if (current.lines.length > 0) problems.push(current);
+      current = { label: `Bài ${nm[1]}`, lines: [nm[2].trim()] };
+      continue;
+    }
+    if (/[0-9=+\-*/^√]|\\frac|\\sqrt/.test(line)) {
+      current.lines.push(line);
     }
   }
-  return result;
+  if (current.lines.length > 0) problems.push(current);
+
+  // Split semicolon-separated steps inside a single problem if needed
+  return problems.map((p) => {
+    const expanded = [];
+    for (const l of p.lines) {
+      const semis = l.split(/(?<=[^\\]);/).map((x) => x.trim()).filter(Boolean);
+      expanded.push(...semis);
+    }
+    return { label: p.label, lines: expanded };
+  });
+}
+
+export function extractLatexLines(ocrText) {
+  const probs = splitOcrIntoProblems(ocrText);
+  return probs.flatMap((p) => p.lines);
 }
 
 function formatNum(val) {
@@ -134,40 +194,81 @@ function evalWithScope(compiled, scope) {
 }
 
 /**
- * Verify an array of LaTeX/math step strings line by line using math.js.
+ * Verify a single problem's lines (Line 0 = đề bài, Line 1..N = các bước biến đổi).
  */
-export function verifyExpressionLines(rawLines) {
+export function verifyExpressionLines(rawLines, problemLabel = '') {
   const lines = Array.isArray(rawLines) ? rawLines.filter((l) => String(l || '').trim()) : [];
   if (lines.length < 2) {
     return {
+      problemLabel,
       status: 'UNVERIFIED',
-      summary: 'Chưa kiểm chứng tự động (cần ít nhất 2 dòng biểu thức).',
+      summary: 'Chưa kiểm chứng tự động (cần ít nhất đề bài và 1 bước giải).',
       firstErrorLine: null,
       firstErrorText: null,
-      lines: lines.map((raw, idx) => ({ lineNumber: idx + 1, raw, mathExpr: latexToMathJs(raw), numericValue: '—', ok: null, note: 'Chưa kiểm chứng' })),
+      lines: lines.map((raw, idx) => ({
+        problemLabel,
+        lineNumber: idx,
+        lineLabel: idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`,
+        raw,
+        mathExpr: latexToMathJs(raw),
+        numericValue: '—',
+        ok: null,
+        note: 'Chưa kiểm chứng',
+      })),
+    };
+  }
+
+  if (isEquationOrInequalityProblem(lines)) {
+    return {
+      problemLabel,
+      status: 'UNVERIFIED',
+      summary: 'Chưa kiểm chứng tự động (dạng giải phương trình / bất phương trình / hệ phương trình).',
+      firstErrorLine: null,
+      firstErrorText: null,
+      lines: lines.map((raw, idx) => ({
+        problemLabel,
+        lineNumber: idx,
+        lineLabel: idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`,
+        raw,
+        mathExpr: latexToMathJs(raw),
+        numericValue: '—',
+        ok: null,
+        note: 'Dạng phương trình',
+      })),
     };
   }
 
   const parsedEntries = lines.map((raw, idx) => {
     const mathExpr = latexToMathJs(raw);
-    if (!mathExpr) return { lineNumber: idx + 1, raw, mathExpr: '', compiled: null, node: null };
+    const lineLabel = idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`;
+    if (!mathExpr) return { problemLabel, lineNumber: idx, lineLabel, raw, mathExpr: '', compiled: null, node: null };
     try {
       const node = math.parse(mathExpr);
       const compiled = node.compile();
-      return { lineNumber: idx + 1, raw, mathExpr, compiled, node };
+      return { problemLabel, lineNumber: idx, lineLabel, raw, mathExpr, compiled, node };
     } catch {
-      return { lineNumber: idx + 1, raw, mathExpr, compiled: null, node: null };
+      return { problemLabel, lineNumber: idx, lineLabel, raw, mathExpr, compiled: null, node: null };
     }
   });
 
   const validEntries = parsedEntries.filter((e) => e.compiled !== null);
   if (validEntries.length < 2) {
     return {
+      problemLabel,
       status: 'UNVERIFIED',
       summary: 'Chưa kiểm chứng tự động (không chuyển được sang biểu thức số).',
       firstErrorLine: null,
       firstErrorText: null,
-      lines: parsedEntries.map((e) => ({ lineNumber: e.lineNumber, raw: e.raw, mathExpr: e.mathExpr, numericValue: '—', ok: null, note: 'Không phân tích được' })),
+      lines: parsedEntries.map((e) => ({
+        problemLabel: e.problemLabel,
+        lineNumber: e.lineNumber,
+        lineLabel: e.lineLabel,
+        raw: e.raw,
+        mathExpr: e.mathExpr,
+        numericValue: '—',
+        ok: null,
+        note: 'Không phân tích được',
+      })),
     };
   }
 
@@ -177,7 +278,6 @@ export function verifyExpressionLines(rawLines) {
   if (vars.length === 0) {
     scopes.push({});
   } else {
-    // Pick 3 valid random-like points satisfying domain conditions across all valid lines
     for (let attempt = 0; attempt < 40 && scopes.length < 3; attempt++) {
       const scope = {};
       vars.forEach((v, vi) => {
@@ -191,11 +291,21 @@ export function verifyExpressionLines(rawLines) {
     }
     if (scopes.length < 1) {
       return {
+        problemLabel,
         status: 'UNVERIFIED',
         summary: 'Chưa kiểm chứng tự động (không tìm được giá trị thỏa ĐKXĐ).',
         firstErrorLine: null,
         firstErrorText: null,
-        lines: parsedEntries.map((e) => ({ lineNumber: e.lineNumber, raw: e.raw, mathExpr: e.mathExpr, numericValue: '—', ok: null, note: 'Ngoài ĐKXĐ' })),
+        lines: parsedEntries.map((e) => ({
+          problemLabel: e.problemLabel,
+          lineNumber: e.lineNumber,
+          lineLabel: e.lineLabel,
+          raw: e.raw,
+          mathExpr: e.mathExpr,
+          numericValue: '—',
+          ok: null,
+          note: 'Ngoài ĐKXĐ',
+        })),
       };
     }
   }
@@ -211,7 +321,9 @@ export function verifyExpressionLines(rawLines) {
   for (const entry of parsedEntries) {
     if (!entry.compiled) {
       verifiedRows.push({
+        problemLabel: entry.problemLabel,
         lineNumber: entry.lineNumber,
+        lineLabel: entry.lineLabel,
         raw: entry.raw,
         mathExpr: entry.mathExpr,
         numericValue: '—',
@@ -236,7 +348,9 @@ export function verifyExpressionLines(rawLines) {
 
     if (!evalOk || vals.length === 0) {
       verifiedRows.push({
+        problemLabel: entry.problemLabel,
         lineNumber: entry.lineNumber,
+        lineLabel: entry.lineLabel,
         raw: entry.raw,
         mathExpr: entry.mathExpr,
         numericValue: '—',
@@ -252,12 +366,14 @@ export function verifyExpressionLines(rawLines) {
     if (prevValues === null) {
       prevValues = vals;
       verifiedRows.push({
+        problemLabel: entry.problemLabel,
         lineNumber: entry.lineNumber,
+        lineLabel: entry.lineLabel,
         raw: entry.raw,
         mathExpr: entry.mathExpr,
         numericValue: displayVal,
         ok: true,
-        note: 'Biểu thức ban đầu',
+        note: 'Đề bài',
       });
       continue;
     }
@@ -265,7 +381,9 @@ export function verifyExpressionLines(rawLines) {
     const matchesPrev = vals.every((v, idx) => Math.abs(v - prevValues[idx]) <= TOLERANCE);
     if (matchesPrev) {
       verifiedRows.push({
+        problemLabel: entry.problemLabel,
         lineNumber: entry.lineNumber,
+        lineLabel: entry.lineLabel,
         raw: entry.raw,
         mathExpr: entry.mathExpr,
         numericValue: displayVal,
@@ -280,7 +398,9 @@ export function verifyExpressionLines(rawLines) {
         currValueStr = displayVal;
       }
       verifiedRows.push({
+        problemLabel: entry.problemLabel,
         lineNumber: entry.lineNumber,
+        lineLabel: entry.lineLabel,
         raw: entry.raw,
         mathExpr: entry.mathExpr,
         numericValue: displayVal,
@@ -293,6 +413,7 @@ export function verifyExpressionLines(rawLines) {
 
   if (evaluatedCount < 2) {
     return {
+      problemLabel,
       status: 'UNVERIFIED',
       summary: 'Chưa kiểm chứng tự động.',
       firstErrorLine: null,
@@ -303,8 +424,9 @@ export function verifyExpressionLines(rawLines) {
 
   if (firstErrorLine !== null) {
     return {
+      problemLabel,
       status: 'VERIFIED_ERROR',
-      summary: `Phát hiện bước sai ở Dòng ${firstErrorLine} (${currValueStr} ≠ ${prevValueStr}).`,
+      summary: `Phát hiện bước sai ở Dòng ${firstErrorLine} (${currValueStr} ≠ ${prevValueStr}). ${HANDWRITING_CHECK_NOTE}`,
       firstErrorLine,
       firstErrorText,
       prevValue: prevValueStr,
@@ -314,6 +436,7 @@ export function verifyExpressionLines(rawLines) {
   }
 
   return {
+    problemLabel,
     status: 'VERIFIED_CORRECT',
     summary: 'Các bước biến đổi đúng (đã kiểm chứng bằng giá trị số).',
     firstErrorLine: null,
@@ -323,19 +446,70 @@ export function verifyExpressionLines(rawLines) {
 }
 
 /**
+ * Verify multiple problems independently and combine results cleanly.
+ */
+export function verifyOcrText(ocrText) {
+  const problems = splitOcrIntoProblems(ocrText);
+  if (problems.length <= 1) {
+    const p = problems[0] || { label: '', lines: [] };
+    const single = verifyExpressionLines(p.lines, p.label);
+    return { ...single, problems: [single] };
+  }
+
+  const results = problems.map((p) => verifyExpressionLines(p.lines, p.label));
+  const allLines = results.flatMap((r) => r.lines);
+  const firstErr = results.find((r) => r.status === 'VERIFIED_ERROR');
+  if (firstErr) {
+    return {
+      status: 'VERIFIED_ERROR',
+      summary: `${firstErr.problemLabel}: ${firstErr.summary}`,
+      firstErrorLine: firstErr.firstErrorLine,
+      firstErrorText: firstErr.firstErrorText,
+      firstErrorProblem: firstErr.problemLabel,
+      prevValue: firstErr.prevValue,
+      currValue: firstErr.currValue,
+      lines: allLines,
+      problems: results,
+    };
+  }
+  const hasVerifiedCorrect = results.some((r) => r.status === 'VERIFIED_CORRECT');
+  const allCorrect = results.every((r) => r.status === 'VERIFIED_CORRECT');
+  if (allCorrect) {
+    return {
+      status: 'VERIFIED_CORRECT',
+      summary: 'Các bước biến đổi đúng (đã kiểm chứng bằng giá trị số).',
+      firstErrorLine: null,
+      firstErrorText: null,
+      lines: allLines,
+      problems: results,
+    };
+  }
+  return {
+    status: 'UNVERIFIED',
+    summary: hasVerifiedCorrect
+      ? 'Một số bài đã kiểm chứng đúng; các bài còn lại chưa kiểm chứng tự động.'
+      : 'Chưa kiểm chứng tự động.',
+    firstErrorLine: null,
+    firstErrorText: null,
+    lines: allLines,
+    problems: results,
+  };
+}
+
+/**
  * Override AI grading verdict when line-by-line math.js verifier reaches a conclusive result.
  */
 export function applyLineVerificationToGrading(gradingResult, explicitLines = null) {
-  const lines = Array.isArray(explicitLines) && explicitLines.length
-    ? explicitLines
-    : extractLatexLines(gradingResult?.ocr_summary || '');
-  const verification = verifyExpressionLines(lines);
+  const verification = Array.isArray(explicitLines) && explicitLines.length
+    ? (() => { const s = verifyExpressionLines(explicitLines); return { ...s, problems: [s] }; })()
+    : verifyOcrText(gradingResult?.ocr_summary || '');
   const out = { ...gradingResult, verification };
 
   if (verification.status === 'VERIFIED_ERROR') {
-    out.first_error_step = `Dòng ${verification.firstErrorLine}: ${verification.firstErrorText}`;
+    const prefix = verification.firstErrorProblem ? `${verification.firstErrorProblem} – ` : '';
+    out.first_error_step = `${prefix}Dòng ${verification.firstErrorLine}: ${verification.firstErrorText}`;
     const aiReason = String(gradingResult?.error_reason || '').trim();
-    const verifierNote = `Bộ kiểm tra từng dòng (math.js) xác định bước sai tại Dòng ${verification.firstErrorLine} (giá trị ${verification.currValue} ≠ ${verification.prevValue}).`;
+    const verifierNote = `Bộ kiểm tra từng dòng (math.js) xác định bước sai tại ${prefix}Dòng ${verification.firstErrorLine} (giá trị ${verification.currValue} ≠ ${verification.prevValue}). ${HANDWRITING_CHECK_NOTE}`;
     out.error_reason = aiReason && !/không có lỗi/i.test(aiReason)
       ? `${verifierNote} ${aiReason}`
       : verifierNote;

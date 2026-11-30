@@ -3069,14 +3069,16 @@
         const badgeCls = v.status === 'VERIFIED_CORRECT'
           ? 'bg-emerald-100 text-emerald-800'
           : (v.status === 'VERIFIED_ERROR' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700');
+        const showProbLabel = Array.isArray(v.problems) && v.problems.length > 1;
         const rowsHtml = v.lines.map(r => {
           const mark = r.ok === true
             ? '<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 font-bold">✓</span>'
             : (r.ok === false
               ? '<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-100 text-rose-700 font-bold">✗</span>'
               : '<span class="text-slate-400">—</span>');
+          const rowLabel = showProbLabel && r.problemLabel ? `${r.problemLabel} · ${r.lineLabel || ('Dòng ' + r.lineNumber)}` : (r.lineLabel || ('Dòng ' + r.lineNumber));
           return `<tr class="${r.ok === false ? 'bg-rose-50/70' : ''}">
-            <td class="px-2.5 py-1.5 font-semibold text-slate-700 whitespace-nowrap">Dòng ${r.lineNumber}</td>
+            <td class="px-2.5 py-1.5 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(rowLabel)}</td>
             <td class="px-2.5 py-1.5 font-mono text-[11px] text-slate-800">${escapeHtml(r.raw || '')}</td>
             <td class="px-2.5 py-1.5 font-mono text-[11px] text-blue-700">${escapeHtml(r.numericValue || '—')}</td>
             <td class="px-2.5 py-1.5 text-center">${mark}</td>
