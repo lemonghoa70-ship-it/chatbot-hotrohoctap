@@ -8,6 +8,8 @@ import {
   getSecurityStatus,
   registerStudent,
   loginStudent,
+  syncUserCloudData,
+  getClassActivityStats,
   adminUpdateStudent,
   adminDeleteStudent,
 } from '../authStore.js';
@@ -279,6 +281,29 @@ test('Bảng nhận diện KNTT: Lớp 8 (a+b)³ không nhắc; Lớp 7 √16 kh
 
   const unknownTopic = detectRequiredGradeAndTopic({ text: 'Tính tổng 15 + 27', selectedGrade: 'Toán 6' });
   assert.equal(unknownTopic.isHigher, false);
+});
+
+test('Thống kê số lượng đăng nhập vào hỏi đáp AI và lượt học theo lớp (getClassActivityStats)', async () => {
+  const uniq = `HS Thống Kê ${Date.now()}`;
+  const reg = await registerStudent({ fullName: uniq, className: '7/3', password: 'pw123456', approved: true });
+  assert.equal(reg.ok, true);
+  const uid = reg.profile.id;
+
+  const loginRes = await loginStudent({ fullName: uniq, className: '7/3', password: 'pw123456' });
+  assert.equal(loginRes.ok, true);
+  await syncUserCloudData(uid, { newActivity: { event_type: 'chat_question', summary: 'Hỏi bài Toán 7' } });
+  await syncUserCloudData(uid, { newActivity: { event_type: 'quiz_attempt', summary: 'Làm đề ôn 7' } });
+
+  const stats = await getClassActivityStats();
+  assert.equal(stats.ok, true);
+  const cls73 = stats.classes.find((c) => c.className === '7/3');
+  assert.ok(cls73);
+  assert.ok(cls73.loginCount >= 1);
+  assert.ok(cls73.chatCount >= 1);
+  assert.ok(cls73.practiceCount >= 1);
+  assert.ok(cls73.totalTurns >= 2);
+
+  await adminDeleteStudent(uid);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {

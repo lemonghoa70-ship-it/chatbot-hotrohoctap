@@ -674,12 +674,14 @@ export async function getPublicDashboardStats() {
     const studentsCount = profRes.data.length;
     let practiceCount = 0;
     let questionsCount = 0;
+    let loginCount = 0;
     const weekly = [0, 0, 0, 0, 0, 0, 0]; // T2..CN
     const now = new Date();
     const dayOfWeek = (now.getDay() + 6) % 7; // 0 = Mon .. 6 = Sun
     const mondayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek).getTime();
 
     actRes.data.forEach((a) => {
+      if (a.event_type === 'login' || a.event_type === 'student_login') loginCount += 1;
       if (a.event_type === 'quiz_attempt') practiceCount += 1;
       if (a.event_type === 'chat_question') questionsCount += 1;
       if (a.created_at) {
@@ -695,6 +697,7 @@ export async function getPublicDashboardStats() {
       ok: true,
       available: true,
       studentsCount,
+      loginCount,
       practiceCount,
       questionsCount,
       weekly,
@@ -702,4 +705,74 @@ export async function getPublicDashboardStats() {
   } catch {
     return { ok: false, available: false };
   }
+}
+
+export async function getClassActivityStats() {
+  let students = [];
+  let logs = [];
+
+  if (isSupabaseConfigured()) {
+    const [profRes, actRes] = await Promise.all([
+      supaFetch('/rest/v1/profiles?role=eq.student&select=id,class_name'),
+      supaFetch('/rest/v1/activity_log?select=user_id,event_type'),
+    ]);
+    students = Array.isArray(profRes.data) ? profRes.data : [];
+    logs = Array.isArray(actRes.data) ? actRes.data : [];
+  } else {
+    const store = readLocalCloud();
+    students = (store.profiles || []).filter((p) => p.role === 'student');
+    for (const [uid, arr] of Object.entries(store.activity_log || {})) {
+      if (Array.isArray(arr)) {
+        arr.forEach((a) => logs.push({ user_id: uid, event_type: a.event_type }));
+      }
+    }
+  }
+
+  const userClassMap = new Map();
+  const classMap = new Map();
+  const ensureClass = (cls) => {
+    const key = String(cls || 'Chưa rõ').trim() || 'Chưa rõ';
+    if (!classMap.has(key)) {
+      classMap.set(key, {
+        className: key,
+        studentsCount: 0,
+        loginCount: 0,
+        chatCount: 0,
+        gradeImageCount: 0,
+        practiceCount: 0,
+        totalTurns: 0,
+      });
+    }
+    return classMap.get(key);
+  };
+
+  for (const s of students) {
+    const cls = String(s.class_name || 'Chưa rõ').trim() || 'Chưa rõ';
+    userClassMap.set(s.id, cls);
+    ensureClass(cls).studentsCount += 1;
+  }
+
+  for (const l of logs) {
+    const cls = userClassMap.get(l.user_id);
+    if (!cls) continue;
+    const row = ensureClass(cls);
+    if (l.event_type === 'login' || l.event_type === 'student_login') row.loginCount += 1;
+    else if (l.event_type === 'chat_question') { row.chatCount += 1; row.totalTurns += 1; }
+    else if (l.event_type === 'grade_image') { row.gradeImageCount += 1; row.totalTurns += 1; }
+    else if (l.event_type === 'quiz_attempt') { row.practiceCount += 1; row.totalTurns += 1; }
+  }
+
+  const classes = [...classMap.values()].sort((a, b) =>
+    (b.totalTurns - a.totalTurns) || (b.loginCount - a.loginCount) || a.className.localeCompare(b.className, 'vi')
+  );
+  const totals = classes.reduce((acc, c) => {
+    acc.totalLogins += c.loginCount;
+    acc.totalChats += c.chatCount;
+    acc.totalImages += c.gradeImageCount;
+    acc.totalPractices += c.practiceCount;
+    acc.totalTurns += c.totalTurns;
+    return acc;
+  }, { totalLogins: 0, totalChats: 0, totalImages: 0, totalPractices: 0, totalTurns: 0, activeClassesCount: classes.length });
+
+  return { ok: true, totals, classes };
 }

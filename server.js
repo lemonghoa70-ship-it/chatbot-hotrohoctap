@@ -27,6 +27,7 @@ import {
   adminUpdateStudent,
   adminDeleteStudent,
   getPublicDashboardStats,
+  getClassActivityStats,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 
@@ -1421,10 +1422,15 @@ export async function handleRequest(req, res) {
         return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
       }
       if (req.method === 'GET' && pathname === '/api/admin/cloud-students') {
-        const [students, cfg] = await Promise.all([adminListStudents(), getPublicAuthConfig()]);
+        const [students, cfg, classStats] = await Promise.all([
+          adminListStudents(),
+          getPublicAuthConfig(),
+          getClassActivityStats(),
+        ]);
         return sendJson(res, 200, {
           ok: true,
           students,
+          classStats,
           allow_self_register: cfg.allow_self_register,
           contentStorage: getContentStorageMode(),
           security: getSecurityStatus(),
