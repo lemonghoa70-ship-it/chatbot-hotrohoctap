@@ -11,11 +11,11 @@ const SAMPLE_CANDIDATES = [2.37, 3.81, 5.19, 7.43, 1.73, 4.61, 6.29, 9.13, 11.27
 export function latexToMathJs(rawLatex) {
   if (!rawLatex || typeof rawLatex !== 'string') return '';
   let s = rawLatex.trim();
-  // Strip outer $...$ or $$...$$
-  s = s.replace(/^\$\$|\$\$$/g, '').replace(/^\$|\$$/g, '').trim();
   // Strip leading step labels like "Dòng 1:", "Bước 2:", "1)", "Ta có:"
   s = s.replace(/^(?:dòng|bước|step|line)\s*\d*\s*[:.\-)]?\s*/i, '');
   s = s.replace(/^(?:ta có|suy ra|vậy|do đó)\s*[:,\-]?\s*/i, '');
+  // Strip $...$ or $$...$$ delimiters
+  s = s.replace(/\$\$/g, '').replace(/\$/g, '').trim();
   // If equation/assignment like "A = <expr>" or "<lhs> = <rhs>", take the rightmost expression after '='
   if (s.includes('=')) {
     const parts = s.split('=').map((p) => p.trim()).filter(Boolean);
