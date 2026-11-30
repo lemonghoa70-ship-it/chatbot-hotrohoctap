@@ -28,6 +28,7 @@ import {
   adminDeleteStudent,
   getPublicDashboardStats,
 } from './authStore.js';
+import { applyLineVerificationToGrading } from './lineVerifier.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -702,6 +703,7 @@ ${useEnglish ? '\n' + buildEnglishPedagogyRules({ grade, pronoun, studentMessage
 
 Bắt buộc trả về JSON chính xác theo đúng 9 trường quy định trong Schema:
 status, ocr_summary, good_points, first_error_step, error_reason, hint_level_1, hint_level_2, full_solution, similar_exercise.
+Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi của học sinh (ví dụ: Dòng 1: $...$ \n Dòng 2: $...$).
 `.trim();
 
   const contents = normalizeContents([], userPrompt, { mimeType, data: cleanBase64 });
@@ -719,7 +721,8 @@ status, ocr_summary, good_points, first_error_step, error_reason, hint_level_1, 
     },
   });
   const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-  return JSON.parse(cleaned);
+  const parsed = JSON.parse(cleaned);
+  return applyLineVerificationToGrading(parsed);
 }
 
 // 6. HÀM GỌI GEMINI CHAT TIẾP THEO NGỮ CẢNH (XOAY VÒNG KEY & MÔ HÌNH DỰ PHÒNG)

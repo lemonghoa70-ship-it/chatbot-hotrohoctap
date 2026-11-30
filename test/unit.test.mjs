@@ -17,6 +17,10 @@ import {
   deleteLecture,
   getContentStorageMode,
 } from '../server.js';
+import {
+  verifyExpressionLines,
+  applyLineVerificationToGrading,
+} from '../lineVerifier.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +92,48 @@ test('createLecture, listLectures, and deleteLecture persist and read back lectu
   await deleteLecture(created.lecture.id);
   const afterDel = await listLectures();
   assert.equal(afterDel.some((l) => l.id === created.lecture.id), false);
+});
+
+test('Câu 31 (lỗi ở Dòng 2): bộ kiểm tra từng dòng phát hiện sai tại Dòng 2 và ưu tiên hơn AI', () => {
+  const lines = [
+    'Dòng 1: $\\sqrt{16 + 9}$',
+    'Dòng 2: $\\sqrt{16} + \\sqrt{9}$',
+    'Dòng 3: $4 + 3 = 7$',
+  ];
+  const v = verifyExpressionLines(lines);
+  assert.equal(v.status, 'VERIFIED_ERROR');
+  assert.equal(v.firstErrorLine, 2);
+  assert.equal(v.lines[0].ok, true);
+  assert.equal(v.lines[1].ok, false);
+
+  // Ngay cả khi AI nhận xét nhầm là "Không có lỗi", bộ kiểm tra phải ghi đè kết luận
+  const overridden = applyLineVerificationToGrading({
+    ocr_summary: lines.join('\n'),
+    first_error_step: 'Không có lỗi',
+    error_reason: 'Bài làm đúng.',
+  });
+  assert.match(overridden.first_error_step, /^Dòng 2:/);
+  assert.match(overridden.error_reason, /Dòng 2/);
+});
+
+test('Bài 40 (đúng hoàn toàn): các bước biến đổi rút gọn biểu thức đúng 100% và ưu tiên hơn AI', () => {
+  const lines = [
+    'Dòng 1: $\\frac{x^2 - 4}{x - 2} + \\sqrt{9}$',
+    'Dòng 2: $\\frac{(x - 2)(x + 2)}{x - 2} + 3$',
+    'Dòng 3: $x + 2 + 3$',
+    'Dòng 4: $x + 5$',
+  ];
+  const v = verifyExpressionLines(lines);
+  assert.equal(v.status, 'VERIFIED_CORRECT');
+  assert.equal(v.firstErrorLine, null);
+  assert.ok(v.lines.every((r) => r.ok === true));
+
+  const overridden = applyLineVerificationToGrading({
+    ocr_summary: lines.join('\n'),
+    first_error_step: 'Dòng 3: AI nghi ngờ sai',
+    error_reason: 'AI đoán sai.',
+  });
+  assert.match(overridden.first_error_step, /các bước biến đổi đúng/i);
 });
 
 test('index.html main script parses cleanly without syntax errors', () => {
