@@ -28,6 +28,7 @@ import {
   adminDeleteStudent,
   getPublicDashboardStats,
   getClassActivityStats,
+  isValidSchoolClass,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import { createRequire } from 'module';
@@ -1529,6 +1530,19 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, message: 'Đổi mật khẩu thành công!' });
     }
 
+    if (req.method === 'POST' && pathname === '/api/account/update-class') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập' });
+      const body = await readRequestBody(req);
+      const cls = String(body.class_name || '').normalize('NFC').trim();
+      if (!isValidSchoolClass(cls)) {
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
+      }
+      const r = await adminUpdateStudent(auth.userId, { class_name: cls });
+      if (!r.ok) return sendJson(res, r.status || 400, { ok: false, message: r.message || 'Không thể cập nhật lớp.' });
+      return sendJson(res, 200, { ok: true, class_name: cls, message: 'Cập nhật lớp thành công!' });
+    }
+
     // API QUẢN TRỊ (BẮT BUỘC VAI TRÒ ADMIN PHÍA SERVER)
     if (pathname.startsWith('/api/admin/cloud-')) {
       const auth = await authenticateRequest(req);
@@ -1634,6 +1648,9 @@ export async function handleRequest(req, res) {
       if (!fullName || !className || !password) {
         return sendJson(res, 400, { ok: false, message: 'Vui lòng nhập đầy đủ Họ tên, Lớp và Mật khẩu.' });
       }
+      if (!isValidSchoolClass(className)) {
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
+      }
 
       const list = readStudentsStore();
       const existing = list.find(
@@ -1669,6 +1686,9 @@ export async function handleRequest(req, res) {
       const password = String(body.password || '');
       if (!fullName || !className || !password) {
         return sendJson(res, 400, { ok: false, message: 'Vui lòng nhập đầy đủ Họ tên, Lớp và Mật khẩu.' });
+      }
+      if (!isValidSchoolClass(className)) {
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
       }
 
       const list = readStudentsStore();

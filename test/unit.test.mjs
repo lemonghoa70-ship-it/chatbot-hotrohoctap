@@ -12,6 +12,9 @@ import {
   getClassActivityStats,
   adminUpdateStudent,
   adminDeleteStudent,
+  SCHOOL_CLASSES,
+  isValidSchoolClass,
+  parseGradeFromClassName,
 } from '../authStore.js';
 import {
   listLectures,
@@ -324,4 +327,59 @@ test('17. buildChatPromptPayload places buildScopeInstruction first and adds off
   assert.ok(systemInstructionText.startsWith('PHẠM VI KIẾN THỨC (bắt buộc): Học sinh đang học Toán lớp 9'));
   assert.match(systemInstructionText, /Use these official terms:/);
   assert.match(systemInstructionText, /equation/i);
+});
+
+test('18. parseGradeFromClassName & SCHOOL_CLASSES (THCS Hiệp Phước 2026-2027)', () => {
+  assert.deepEqual(SCHOOL_CLASSES, { 6: 15, 7: 17, 8: 14, 9: 16 });
+  assert.equal(parseGradeFromClassName('6/12'), 6);
+  assert.equal(parseGradeFromClassName('7/17'), 7);
+  assert.equal(parseGradeFromClassName('8/14'), 8);
+  assert.equal(parseGradeFromClassName('9/16'), 9);
+  assert.equal(isValidSchoolClass('6/12'), true);
+  assert.equal(isValidSchoolClass('7/17'), true);
+  assert.equal(isValidSchoolClass('8/14'), true);
+  assert.equal(isValidSchoolClass('9/16'), true);
+});
+
+test('19. Invalid classes (6/16, 7/18, 8/15, 9/17, 10/1, 9A) are rejected on registration', async () => {
+  const invalidClasses = ['6/16', '7/18', '8/15', '9/17', '10/1', '9A'];
+  for (const cls of invalidClasses) {
+    assert.equal(isValidSchoolClass(cls), false, `Expected ${cls} to be invalid`);
+    const res = await registerStudent({
+      fullName: 'Nguyễn Văn Kiểm Tra',
+      className: cls,
+      password: 'password123',
+      approved: true,
+    });
+    assert.equal(res.ok, false, `Expected registerStudent to reject ${cls}`);
+    assert.equal(res.status, 400);
+  }
+});
+
+test('20. Student 8/4 login resolves grade 8 for AI (getEffectiveStudentGrade & buildChatPromptPayload)', async () => {
+  const uniqueName = `Lê Minh Lớp Tám ${Date.now()}`;
+  const reg = await registerStudent({
+    fullName: uniqueName,
+    className: '8/4',
+    password: 'password123',
+    approved: true,
+  });
+  assert.equal(reg.ok, true);
+  const login = await loginStudent({
+    fullName: uniqueName,
+    className: '8/4',
+    password: 'password123',
+  });
+  assert.equal(login.ok, true);
+  assert.equal(parseGradeFromClassName(login.profile.class_name), 8);
+
+  const aiGrade = parseGradeFromClassName(login.profile.class_name);
+  const { systemInstructionText } = buildChatPromptPayload({
+    message: 'Phân tích đa thức x^2 - 4 thành nhân tử',
+    grade: `Toán ${aiGrade}`,
+    mode: 'tutor',
+  });
+  assert.ok(systemInstructionText.startsWith('PHẠM VI KIẾN THỨC (bắt buộc): Học sinh đang học Toán lớp 8'));
+
+  if (reg.profile?.id) await adminDeleteStudent(reg.profile.id);
 });

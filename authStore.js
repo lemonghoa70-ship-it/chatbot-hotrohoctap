@@ -2,6 +2,21 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import {
+  SCHOOL_CLASSES,
+  getClassesForGrade,
+  getAllSchoolClasses,
+  isValidSchoolClass,
+  parseGradeFromClassName,
+} from './schoolClasses.js';
+
+export {
+  SCHOOL_CLASSES,
+  getClassesForGrade,
+  getAllSchoolClasses,
+  isValidSchoolClass,
+  parseGradeFromClassName,
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -405,6 +420,13 @@ export async function registerStudent({ fullName, className, password, approved 
   if (!display || !cls || pw.length < 6) {
     return { ok: false, status: 400, message: 'Vui lòng nhập đủ Họ tên, Lớp và Mật khẩu tối thiểu 6 ký tự.' };
   }
+  if (!isValidSchoolClass(cls)) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.',
+    };
+  }
 
   const authEmail = makeInternalStudentEmail(display, cls);
 
@@ -617,6 +639,13 @@ export async function adminUpdateStudent(userId, patch) {
   }
   if (cleanPatch.class_name) {
     cleanPatch.class_name = String(cleanPatch.class_name).normalize('NFC').trim();
+    if (!isValidSchoolClass(cleanPatch.class_name)) {
+      return {
+        ok: false,
+        status: 400,
+        message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.',
+      };
+    }
   }
   if (isSupabaseConfigured()) {
     const r = await supaFetch(`/rest/v1/profiles?id=eq.${userId}`, { method: 'PATCH', body: cleanPatch });

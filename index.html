@@ -1116,7 +1116,10 @@
               <div class="text-xs font-bold text-slate-800">➕ Cấp tài khoản học sinh (hoặc nhập hàng loạt CSV)</div>
               <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <input type="text" id="admin-new-name" placeholder="Họ và tên (vd: Lê Dương Trường Hải)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white sm:col-span-2" />
-                <input type="text" id="admin-new-class" placeholder="Lớp (vd: 8/4)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+                <div class="flex gap-1.5">
+                  <select id="admin-new-grade" onchange="populateClassOptionsForGrade('admin-new-grade','admin-new-class')" class="w-1/2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"></select>
+                  <select id="admin-new-class" class="w-1/2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"></select>
+                </div>
                 <input type="text" id="admin-new-pw" placeholder="Mật khẩu (123456)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1189,9 +1192,13 @@
             </div>
 
             <div>
-              <div class="flex items-center justify-between mb-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600">Theo dõi tài khoản & Quá trình học tập của học sinh</h4>
-                <button type="button" onclick="loadAdminStudentsList()" class="text-xs font-semibold text-blue-600 hover:underline">↻ Làm mới</button>
+                <div class="flex items-center gap-2">
+                  <select id="admin-filter-grade" onchange="onAdminFilterGradeChange()" class="rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white"></select>
+                  <select id="admin-filter-class" onchange="renderCloudAdminStudentsTable()" class="rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white"></select>
+                  <button type="button" onclick="loadAdminStudentsList()" class="text-xs font-semibold text-blue-600 hover:underline">↻ Làm mới</button>
+                </div>
               </div>
               <div class="overflow-x-auto border border-slate-200 rounded-xl">
                 <table class="w-full text-left text-xs">
@@ -1247,8 +1254,15 @@
           <input type="text" id="student-fullname-input" required placeholder="Ví dụ: Lê Dương Trường Hải" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div id="student-class-wrap">
-          <label for="student-class-select" class="block text-xs font-bold text-slate-700 mb-1">Lớp <span class="text-rose-500">*</span></label>
-          <select id="student-class-select" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Lớp <span class="text-rose-500">*</span></label>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="student-grade-select" onchange="populateClassOptionsForGrade('student-grade-select','student-class-select')" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+            <select id="student-class-select" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+          </div>
+          <div id="student-legacy-class-wrap" class="hidden mt-1.5">
+            <button type="button" onclick="toggleLegacyClassInput()" class="text-[11px] text-blue-600 hover:underline">Tài khoản cũ có tên lớp khác?</button>
+            <input type="text" id="student-legacy-class-input" placeholder="Nhập tên lớp cũ (vd: 9A)" class="hidden mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
         </div>
 
         <!-- Mật khẩu -->
@@ -1310,6 +1324,14 @@
           <div><span class="text-slate-500">Lớp:</span> <strong id="pr-class" class="text-blue-700"></strong></div>
           <div><span class="text-slate-500">Trạng thái:</span> <strong id="pr-status" class="text-emerald-700"></strong></div>
           <div><span class="text-slate-500">Hoạt động gần nhất:</span> <strong id="pr-last-active" class="text-slate-800"></strong></div>
+        </div>
+        <div id="pr-class-update-box" class="hidden p-3 rounded-xl border border-amber-300 bg-amber-50 space-y-2 print:hidden">
+          <div id="pr-class-update-msg" class="text-xs font-semibold text-amber-900">Em hãy cập nhật lại lớp trong hồ sơ</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="pr-new-grade" onchange="populateClassOptionsForGrade('pr-new-grade','pr-new-class')" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs bg-white"></select>
+            <select id="pr-new-class" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs bg-white"></select>
+            <button type="button" onclick="saveOwnUpdatedClass()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">Cập nhật lớp</button>
+          </div>
         </div>
         <div class="grid grid-cols-4 gap-2 text-center">
           <div class="p-2.5 rounded-xl border border-blue-200 bg-blue-50/50">
@@ -1916,12 +1938,39 @@
     } catch {}
     let currentCurriculum = { grade: selectedGrade, chapters: [], quizzes: [] };
 
+    const SCHOOL_CLASSES = { 6: 15, 7: 17, 8: 14, 9: 16 };
+
+    function getClassesForGrade(grade) {
+      const g = Number(grade);
+      const count = SCHOOL_CLASSES[g] || 0;
+      const list = [];
+      for (let i = 1; i <= count; i++) list.push(`${g}/${i}`);
+      return list;
+    }
+
+    function isValidSchoolClass(className) {
+      const s = String(className || '').normalize('NFC').trim();
+      const m = s.match(/^([6-9])\/([1-9]\d*)$/);
+      if (!m) return false;
+      const g = Number(m[1]);
+      const num = Number(m[2]);
+      return Boolean(SCHOOL_CLASSES[g] && num >= 1 && num <= SCHOOL_CLASSES[g]);
+    }
+
+    function parseGradeFromClassName(className) {
+      const s = String(className || '').normalize('NFC').trim();
+      const m = s.match(/^([6-9])\s*\//);
+      if (!m) return null;
+      const g = Number(m[1]);
+      return [6, 7, 8, 9].includes(g) ? g : null;
+    }
+
     function getEffectiveStudentGrade() {
       try {
         const p = typeof getAuthProfile === 'function' ? getAuthProfile() : null;
         if (p && p.role === 'student' && p.class_name) {
-          const m = String(p.class_name).trim().match(/^([6-9])\b/);
-          if (m) return Number(m[1]);
+          const parsed = parseGradeFromClassName(p.class_name);
+          if (parsed) return parsed;
         }
       } catch {}
       return [6, 7, 8, 9].includes(Number(selectedGrade)) ? Number(selectedGrade) : 9;
@@ -3698,16 +3747,50 @@
       return { id: p.id, studentCode: p.student_code, fullName: p.full_name, className: p.class_name || '', role: p.role };
     }
 
-    function populateStudentClassSelect() {
-      const sel = document.getElementById('student-class-select');
-      if (!sel || sel.options.length > 0) return;
-      const opts = [];
-      for (let g = 6; g <= 9; g++) {
-        for (let c = 1; c <= 15; c++) {
-          opts.push(`<option value="${g}/${c}">${g}/${c}</option>`);
-        }
+    function populateClassOptionsForGrade(gradeSelectId, classSelectId, includeAllOption = false) {
+      const gSel = document.getElementById(gradeSelectId);
+      const cSel = document.getElementById(classSelectId);
+      if (!gSel || !cSel) return;
+      const g = Number(gSel.value);
+      if (!g && includeAllOption) {
+        cSel.innerHTML = '<option value="">Tất cả lớp</option>';
+        return;
       }
-      sel.innerHTML = opts.join('');
+      const classes = getClassesForGrade(g || 6);
+      const prefix = includeAllOption ? '<option value="">Tất cả lớp</option>' : '';
+      cSel.innerHTML = prefix + classes.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function initTwoStepClassSelect(gradeSelectId, classSelectId, defaultGrade = selectedGrade || 9, includeAllOption = false) {
+      const gSel = document.getElementById(gradeSelectId);
+      if (!gSel) return;
+      if (gSel.options.length === 0) {
+        const allOpt = includeAllOption ? '<option value="">Tất cả khối</option>' : '';
+        gSel.innerHTML = allOpt + [6, 7, 8, 9].map(g => `<option value="${g}">Khối ${g}</option>`).join('');
+      }
+      if (!includeAllOption && [6, 7, 8, 9].includes(Number(defaultGrade))) {
+        gSel.value = String(defaultGrade);
+      }
+      populateClassOptionsForGrade(gradeSelectId, classSelectId, includeAllOption);
+    }
+
+    function populateStudentClassSelect() {
+      initTwoStepClassSelect('student-grade-select', 'student-class-select', selectedGrade || 9, false);
+      initTwoStepClassSelect('admin-new-grade', 'admin-new-class', selectedGrade || 9, false);
+      initTwoStepClassSelect('admin-filter-grade', 'admin-filter-class', '', true);
+    }
+
+    function toggleLegacyClassInput() {
+      const inp = document.getElementById('student-legacy-class-input');
+      if (!inp) return;
+      inp.classList.toggle('hidden');
+      if (!inp.classList.contains('hidden')) inp.focus();
+      else inp.value = '';
+    }
+
+    function onAdminFilterGradeChange() {
+      populateClassOptionsForGrade('admin-filter-grade', 'admin-filter-class', true);
+      renderCloudAdminStudentsTable();
     }
 
     function handleHeaderAccountClick() {
@@ -3796,6 +3879,11 @@
       if (submitBtn) submitBtn.textContent = isReg ? (currentLang === 'vi' ? 'Đăng ký' : 'Register') : (currentLang === 'vi' ? 'Đăng nhập' : 'Log in');
       const switchBtn = document.getElementById('student-switch-mode-btn');
       if (switchBtn) switchBtn.textContent = isReg ? 'Đã có tài khoản? Quay lại Đăng nhập' : 'Chưa có tài khoản? Đăng ký mới';
+      document.getElementById('student-legacy-class-wrap')?.classList.toggle('hidden', isReg);
+      if (isReg) {
+        const leg = document.getElementById('student-legacy-class-input');
+        if (leg) { leg.classList.add('hidden'); leg.value = ''; }
+      }
       document.getElementById('student-register-error')?.classList.add('hidden');
     }
 
@@ -3852,7 +3940,9 @@
       infoEl.classList.add('hidden');
 
       const fullName = document.getElementById('student-fullname-input').value.trim();
-      const className = document.getElementById('student-class-select').value;
+      const legacyInp = document.getElementById('student-legacy-class-input');
+      const useLegacy = studentAuthMode === 'login' && legacyInp && !legacyInp.classList.contains('hidden') && legacyInp.value.trim();
+      const className = useLegacy ? legacyInp.value.trim() : document.getElementById('student-class-select').value;
       const password = document.getElementById('student-password-input').value;
       if (!fullName || !className || !password) {
         errEl.textContent = 'Em hãy nhập đầy đủ Họ tên, Lớp và Mật khẩu nhé!';
@@ -3951,6 +4041,18 @@
           window.MathSounds.setSoundEnabled(data.settings.sound_enabled !== false);
           if (data.settings.sound_volume != null) window.MathSounds.setSoundVolume(Number(data.settings.sound_volume));
           syncSoundUI();
+        }
+      }
+
+      if (data.profile?.role === 'student') {
+        const accountGrade = parseGradeFromClassName(data.profile.class_name);
+        if (accountGrade) {
+          setSelectedGrade(accountGrade, false);
+        }
+        if (!isValidSchoolClass(data.profile.class_name)) {
+          setTimeout(() => {
+            showToast('Em hãy cập nhật lại lớp trong hồ sơ');
+          }, 400);
         }
       }
 
@@ -4252,6 +4354,16 @@
       document.getElementById('pr-date').textContent = `Ngày xuất phiếu: ${new Date().toLocaleString('vi-VN')}`;
       document.getElementById('pr-fullname').textContent = profile?.full_name || '—';
       document.getElementById('pr-class').textContent = profile?.class_name || '—';
+      const updateBox = document.getElementById('pr-class-update-box');
+      if (updateBox) {
+        const curProfile = getAuthProfile();
+        const isOwnStudent = curProfile && curProfile.role === 'student' && (!profile?.id || profile.id === curProfile.id);
+        const needsClassFix = isOwnStudent && !isValidSchoolClass(profile?.class_name);
+        updateBox.classList.toggle('hidden', !needsClassFix);
+        if (needsClassFix) {
+          initTwoStepClassSelect('pr-new-grade', 'pr-new-class', selectedGrade || 9, false);
+        }
+      }
       document.getElementById('pr-status').textContent = profile?.locked ? 'Đã khóa' : 'Đang hoạt động';
       document.getElementById('pr-last-active').textContent = profile?.last_login_at
         ? new Date(profile.last_login_at).toLocaleString('vi-VN')
@@ -4371,13 +4483,22 @@
     }
 
     function renderCloudAdminStudentsTable() {
+      initTwoStepClassSelect('admin-new-grade', 'admin-new-class', selectedGrade || 9, false);
+      initTwoStepClassSelect('admin-filter-grade', 'admin-filter-class', '', true);
       const tbody = document.getElementById('admin-students-table-body');
       if (!tbody) return;
-      if (!cachedCloudStudents.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">Chưa có học sinh nào trên hệ thống.</td></tr>';
+      const filterGrade = document.getElementById('admin-filter-grade')?.value || '';
+      const filterClass = document.getElementById('admin-filter-class')?.value || '';
+      const filteredStudents = cachedCloudStudents.filter(s => {
+        if (filterClass) return String(s.class_name || '').trim() === filterClass;
+        if (filterGrade) return String(parseGradeFromClassName(s.class_name) || '') === filterGrade;
+        return true;
+      });
+      if (!filteredStudents.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">Không có học sinh nào phù hợp.</td></tr>';
         return;
       }
-      tbody.innerHTML = cachedCloudStudents.map(s => {
+      tbody.innerHTML = filteredStudents.map(s => {
         const lastTime = s.last_login_at ? new Date(s.last_login_at).toLocaleString('vi-VN') : '—';
         const statusBadge = s.locked
           ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">Đã khóa</span>'
@@ -4402,6 +4523,39 @@
           <td class="px-3 py-2 text-slate-500 text-[11px]">${lastTime}</td>
         </tr>`;
       }).join('');
+    }
+
+    async function saveOwnUpdatedClass() {
+      const className = document.getElementById('pr-new-class')?.value;
+      if (!isValidSchoolClass(className)) {
+        showToast('Vui lòng chọn lớp hợp lệ.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/account/update-class', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
+          body: JSON.stringify({ class_name: className })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Không cập nhật được lớp.');
+          return;
+        }
+        const profile = getAuthProfile();
+        if (profile) {
+          profile.class_name = className;
+          localStorage.setItem(LOCAL_KEY_AUTH_PROFILE, JSON.stringify(profile));
+          applyAuthProfileUI(profile);
+        }
+        document.getElementById('pr-class').textContent = className;
+        document.getElementById('pr-class-update-box')?.classList.add('hidden');
+        const g = parseGradeFromClassName(className);
+        if (g) setSelectedGrade(g, false);
+        showToast(`Đã cập nhật lớp thành ${className}!`);
+      } catch {
+        showToast('Không thể kết nối máy chủ.');
+      }
     }
 
     async function adminEditStudent(userId, currentName, currentClass) {
@@ -5365,6 +5519,7 @@
       await loadI18nFiles();
       setLanguageMode(currentLang);
       setSelectedGrade(selectedGrade);
+      populateStudentClassSelect();
       setTeacherGender(teacherGender);
       const token = getAuthToken();
       if (token) {
