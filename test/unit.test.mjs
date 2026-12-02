@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   normalizeVietnameseName,
@@ -345,8 +346,8 @@ test('18. parseGradeFromClassName & SCHOOL_GRADES / MAX_CLASS_NUMBER (1..17)', (
   assert.equal(isValidSchoolClass('6/17'), true);
 });
 
-test('19. Invalid classes (6/18, 9/0, 10/1, 9A) are rejected on registration', async () => {
-  const invalidClasses = ['6/18', '9/0', '10/1', '9A'];
+test('19. Invalid classes (6/18, 6/0, 9/0, 10/1, 9A) are rejected on registration', async () => {
+  const invalidClasses = ['6/18', '6/0', '9/0', '10/1', '9A'];
   for (const cls of invalidClasses) {
     assert.equal(isValidSchoolClass(cls), false, `Expected ${cls} to be invalid`);
     const res = await registerStudent({
@@ -386,4 +387,73 @@ test('20. Student 8/4 login resolves grade 8 for AI (getEffectiveStudentGrade & 
   assert.ok(systemInstructionText.startsWith('PHẠM VI KIẾN THỨC (bắt buộc): Học sinh đang học Toán lớp 8'));
 
   if (reg.profile?.id) await adminDeleteStudent(reg.profile.id);
+});
+
+test('21. getEffectiveStudentGrade() in index.html & legacy account login ("9A", "lớp 8")', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const fnMatch = html.match(
+    /const SCHOOL_GRADES = \[6, 7, 8, 9\];[\s\S]*?function getEffectiveStudentGrade\(\) \{[\s\S]*?\n    \}/
+  );
+  assert.ok(fnMatch, 'Expected getEffectiveStudentGrade definition in index.html');
+
+  const makeRunner = (profile, uiGrade) => {
+    const fn = new Function(
+      'getAuthProfile',
+      'selectedGrade',
+      `${fnMatch[0]}\nreturn { getEffectiveStudentGrade, parseGradeFromClassName };`
+    );
+    return fn(() => profile, uiGrade);
+  };
+
+  // "6/12" -> 6 even when UI is on grade 9
+  assert.equal(makeRunner({ role: 'student', class_name: '6/12' }, 9).getEffectiveStudentGrade(), 6);
+  // "8/4" -> 8 even when UI is on grade 6
+  assert.equal(makeRunner({ role: 'student', class_name: '8/4' }, 6).getEffectiveStudentGrade(), 8);
+  // Legacy invalid class ("9A", "lớp 8") -> falls back to UI selectedGrade
+  assert.equal(makeRunner({ role: 'student', class_name: '9A' }, 7).getEffectiveStudentGrade(), 7);
+  assert.equal(makeRunner({ role: 'student', class_name: 'lớp 8' }, 6).getEffectiveStudentGrade(), 6);
+  assert.match(html, /Em hãy cập nhật lại lớp trong hồ sơ/);
+
+  // Legacy account in store ("9A", "lớp 8") can still log in without error
+  const cloudPath = path.join(ROOT, 'data', 'cloud_store.json');
+  const hadFile = fs.existsSync(cloudPath);
+  const prevRaw = hadFile ? fs.readFileSync(cloudPath, 'utf8') : null;
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+        import fs from 'node:fs';
+        import { registerStudent, loginStudent } from './authStore.js';
+        const reg = await registerStudent({ fullName: 'Học Sinh Cũ Test', className: '8/4', password: 'password123', approved: true });
+        const store = JSON.parse(fs.readFileSync('./data/cloud_store.json', 'utf8'));
+        const target = store.profiles.find(p => p.id === reg.profile.id);
+        target.class_name = '9A';
+        fs.writeFileSync('./data/cloud_store.json', JSON.stringify(store, null, 2));
+        `,
+      ],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    const loginOut = execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+        import { loginStudent } from './authStore.js';
+        const res = await loginStudent({ fullName: 'Học Sinh Cũ Test', className: '9A', password: 'password123' });
+        console.log(JSON.stringify({ ok: res.ok, class_name: res.profile?.class_name }));
+        `,
+      ],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    const parsed = JSON.parse(loginOut.trim());
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.class_name, '9A');
+  } finally {
+    if (prevRaw !== null) fs.writeFileSync(cloudPath, prevRaw);
+    else if (fs.existsSync(cloudPath)) fs.unlinkSync(cloudPath);
+  }
 });
