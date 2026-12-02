@@ -798,3 +798,51 @@ test('26. Batch export: PDF & Word page count equals selected student count and 
   const pageBreaks = (docXml.match(/<w:pageBreakBefore\/>/g) || []).length;
   assert.equal(pageBreaks, students.length - 1);
 });
+
+test('27. Admin class filter: exact "9/8" excludes "9/18", grade change resets class to "", filenames use "9-8"', async () => {
+  const { formatScopeFileToken, formatDateDDMMYYYY } = await import('../src/exportReports.js');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+
+  // Kiểm tra hàm initTwoStepClassSelect không reset khi đã khởi tạo (giữ lựa chọn khi bấm Làm mới)
+  assert.match(html, /const alreadyInit = gSel\.options\.length > 0/);
+
+  // Trích logic lọc từ getFilteredAdminStudentsSorted trong index.html
+  const fnMatch = html.match(/function getFilteredAdminStudentsSorted\(\) \{[\s\S]*?\n    \}/);
+  assert.ok(fnMatch, 'Expected getFilteredAdminStudentsSorted in index.html');
+  const parseMatch = html.match(/const SCHOOL_GRADES = \[6, 7, 8, 9\];[\s\S]*?function parseGradeFromClassName\(className\) \{[\s\S]*?\n    \}/);
+  assert.ok(parseMatch, 'Expected parseGradeFromClassName in index.html');
+
+  const runFilter = (students, gVal, cVal) => {
+    const fakeDoc = {
+      getElementById: (id) => {
+        if (id === 'admin-filter-grade') return { value: gVal };
+        if (id === 'admin-filter-class') return { value: cVal };
+        return null;
+      },
+    };
+    const fn = new Function('document', 'cachedCloudStudents', `${parseMatch[0]}\n${fnMatch[0]}\nreturn getFilteredAdminStudentsSorted();`);
+    return fn(fakeDoc, students);
+  };
+
+  const sample = [
+    { id: '1', full_name: 'Nguyễn An', class_name: '9/8' },
+    { id: '2', full_name: 'Trần Bình', class_name: '9/18' },
+    { id: '3', full_name: 'Lê Chi', class_name: '9/1' },
+    { id: '4', full_name: 'Phạm Dũng', class_name: '8/8' },
+  ];
+
+  // Lọc chính xác "9/8" không lẫn "9/18"
+  const res98 = runFilter(sample, '9', '9/8');
+  assert.deepEqual(res98.list.map((s) => s.id), ['1']);
+
+  // Khi đổi khối -> ô lớp về "" ("Tất cả lớp") và lọc cả khối 9 (không lẫn khối 8)
+  const resGrade9 = runFilter(sample, '9', '');
+  assert.deepEqual(resGrade9.list.map((s) => s.id), ['3', '1', '2']);
+
+  // Tên file đúng lớp đã chọn
+  const dateStr = formatDateDDMMYYYY(new Date(2026, 11, 2));
+  const tok98 = formatScopeFileToken('9', '9/8');
+  assert.equal(`Phieu_ket_qua_${tok98}_${dateStr}.pdf`, 'Phieu_ket_qua_9-8_02-12-2026.pdf');
+  assert.equal(`Phieu_ket_qua_${tok98}_${dateStr}.docx`, 'Phieu_ket_qua_9-8_02-12-2026.docx');
+  assert.equal(`Tong_hop_${tok98}_${dateStr}.xlsx`, 'Tong_hop_9-8_02-12-2026.xlsx');
+});

@@ -3912,7 +3912,10 @@
 
     function initTwoStepClassSelect(gradeSelectId, classSelectId, defaultGrade = selectedGrade || 9, includeAllOption = false) {
       const gSel = document.getElementById(gradeSelectId);
+      const cSel = document.getElementById(classSelectId);
       if (!gSel) return;
+      const alreadyInit = gSel.options.length > 0 && (!cSel || cSel.options.length > 0);
+      if (alreadyInit) return;
       if (gSel.options.length === 0) {
         const allOpt = includeAllOption ? '<option value="">Tất cả khối</option>' : '';
         gSel.innerHTML = allOpt + SCHOOL_GRADES.map(g => `<option value="${g}">Khối ${g}</option>`).join('');
@@ -6159,7 +6162,8 @@
       if (action === 'preview') {
         const body = document.getElementById('batch-preview-body');
         const title = document.getElementById('batch-preview-title');
-        if (title) title.textContent = `Xem trước phiếu kết quả (${reportRows.length} học sinh)`;
+        const scopeText = filterClass ? `Lớp ${filterClass}` : (filterGrade ? `Cả Khối ${filterGrade}` : 'Tất cả khối');
+        if (title) title.textContent = `Xem trước phiếu kết quả · ${scopeText} (${reportRows.length} học sinh)`;
         if (body) {
           body.innerHTML = reportRows.map(r => buildBatchReportPageHtml(r, dateStr)).join('');
           renderMathInContainer(body);
