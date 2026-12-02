@@ -1290,7 +1290,7 @@
                 <div class="flex items-center gap-2">
                   <select id="admin-filter-grade" onchange="onAdminFilterGradeChange()" class="rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white"></select>
                   <select id="admin-filter-class" onchange="renderCloudAdminStudentsTable()" class="rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white"></select>
-                  <button type="button" onclick="loadAdminStudentsList()" class="text-xs font-semibold text-blue-600 hover:underline">↻ Làm mới</button>
+                  <button type="button" onclick="loadCloudAdminStudents()" class="text-xs font-semibold text-blue-600 hover:underline">↻ Làm mới</button>
                 </div>
               </div>
               <div class="overflow-x-auto border border-slate-200 rounded-xl">
@@ -2459,6 +2459,10 @@
         if (curProfile && curProfile.role === 'student') {
           showToast(currentLang === 'vi' ? 'Chỉ giáo viên (Quản trị viên) mới có quyền truy cập trang Quản trị!' : 'Admin access only!');
           return;
+        }
+        if (isAdminAuthenticated) {
+          loadCloudAdminStudents();
+          loadAdminExamData();
         }
       }
       if (window.MathSounds && document.readyState === 'complete') window.MathSounds.playClick();
@@ -3715,7 +3719,8 @@
           applyAuthenticatedSession(data);
           document.getElementById('admin-username').value = '';
           document.getElementById('admin-password').value = '';
-          loadAdminStudentsList();
+          loadCloudAdminStudents();
+          loadAdminExamData();
           showToast('Đăng nhập Quản trị viên thành công!');
         } else {
           errEl.textContent = data.message || 'Email hoặc mật khẩu giáo viên không đúng.';
@@ -4532,7 +4537,10 @@
       try {
         const res = await fetch('/api/admin/cloud-students', { headers: { Authorization: `Bearer ${token}` } });
         const data = await res.json();
-        if (!res.ok || !data.ok) return;
+        if (!res.ok || !data.ok) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-4 text-center text-rose-600">Không tải được danh sách học sinh. Vui lòng đăng nhập lại quyền Quản trị.</td></tr>';
+          return;
+        }
         cachedCloudStudents = data.students || [];
         const allowToggle = document.getElementById('admin-allow-register-toggle');
         if (allowToggle) allowToggle.checked = data.allow_self_register !== false;
