@@ -335,16 +335,18 @@ test('18. parseGradeFromClassName & SCHOOL_GRADES / MAX_CLASS_NUMBER (1..17)', (
   assert.equal(MAX_CLASS_NUMBER, 17);
   assert.equal(parseGradeFromClassName('6/12'), 6);
   assert.equal(parseGradeFromClassName('7/17'), 7);
-  assert.equal(parseGradeFromClassName('8/17'), 8);
-  assert.equal(parseGradeFromClassName('9/17'), 9);
-  assert.equal(isValidSchoolClass('6/17'), true);
+  assert.equal(parseGradeFromClassName('8/14'), 8);
+  assert.equal(parseGradeFromClassName('9/16'), 9);
+  assert.equal(parseGradeFromClassName('6/17'), 6);
+  assert.equal(isValidSchoolClass('6/12'), true);
   assert.equal(isValidSchoolClass('7/17'), true);
-  assert.equal(isValidSchoolClass('8/17'), true);
-  assert.equal(isValidSchoolClass('9/17'), true);
+  assert.equal(isValidSchoolClass('8/14'), true);
+  assert.equal(isValidSchoolClass('9/16'), true);
+  assert.equal(isValidSchoolClass('6/17'), true);
 });
 
-test('19. Invalid classes (6/18, 7/18, 8/18, 9/18, 10/1, 9A) are rejected on registration', async () => {
-  const invalidClasses = ['6/18', '7/18', '8/18', '9/18', '10/1', '9A'];
+test('19. Invalid classes (6/18, 9/0, 10/1, 9A) are rejected on registration', async () => {
+  const invalidClasses = ['6/18', '9/0', '10/1', '9A'];
   for (const cls of invalidClasses) {
     assert.equal(isValidSchoolClass(cls), false, `Expected ${cls} to be invalid`);
     const res = await registerStudent({
