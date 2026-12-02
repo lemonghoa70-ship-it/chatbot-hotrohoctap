@@ -1584,6 +1584,34 @@ export async function handleRequest(req, res) {
         if (!student) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy học sinh.' });
         return sendJson(res, 200, { ok: true, profile: student, ...bundle });
       }
+      if (req.method === 'POST' && pathname === '/api/admin/cloud-students/progress-batch') {
+        const body = await readRequestBody(req);
+        const ids = Array.isArray(body.user_ids) ? body.user_ids.map(String) : [];
+        const [students, allExamAttempts] = await Promise.all([
+          adminListStudents(),
+          getAdminExamAttemptsReport(),
+        ]);
+        const targetSet = new Set(ids);
+        const selected = (ids.length ? students.filter((s) => targetSet.has(s.id)) : students).slice();
+        selected.sort((a, b) => {
+          const cmpCls = String(a.class_name || '').localeCompare(String(b.class_name || ''), 'vi', { numeric: true });
+          if (cmpCls !== 0) return cmpCls;
+          return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'vi');
+        });
+        const items = await Promise.all(
+          selected.map(async (stu) => {
+            const bundle = await loadUserCloudData(stu.id);
+            const examAttempts = allExamAttempts.filter((a) => a.studentId === stu.id);
+            return {
+              profile: stu,
+              activity_log: bundle.activity_log || [],
+              practice_results: bundle.practice_results || [],
+              exam_attempts: examAttempts,
+            };
+          })
+        );
+        return sendJson(res, 200, { ok: true, items });
+      }
       if (req.method === 'POST' && pathname === '/api/admin/cloud-students/create') {
         const body = await readRequestBody(req);
         const list = Array.isArray(body.students) ? body.students : [body];
