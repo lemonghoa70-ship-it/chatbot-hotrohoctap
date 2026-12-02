@@ -3,7 +3,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import {
-  SCHOOL_CLASSES,
+  SCHOOL_GRADES,
+  MAX_CLASS_NUMBER,
   getClassesForGrade,
   getAllSchoolClasses,
   isValidSchoolClass,
@@ -11,7 +12,8 @@ import {
 } from './schoolClasses.js';
 
 export {
-  SCHOOL_CLASSES,
+  SCHOOL_GRADES,
+  MAX_CLASS_NUMBER,
   getClassesForGrade,
   getAllSchoolClasses,
   isValidSchoolClass,
@@ -424,7 +426,7 @@ export async function registerStudent({ fullName, className, password, approved 
     return {
       ok: false,
       status: 400,
-      message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.',
+      message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/17, 7/1–7/17, 8/1–8/17, 9/1–9/17.',
     };
   }
 
@@ -643,7 +645,7 @@ export async function adminUpdateStudent(userId, patch) {
       return {
         ok: false,
         status: 400,
-        message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.',
+        message: 'Tên lớp không hợp lệ. Chỉ chấp nhận các lớp từ 6/1–6/17, 7/1–7/17, 8/1–8/17, 9/1–9/17.',
       };
     }
   }

@@ -1938,13 +1938,14 @@
     } catch {}
     let currentCurriculum = { grade: selectedGrade, chapters: [], quizzes: [] };
 
-    const SCHOOL_CLASSES = { 6: 15, 7: 17, 8: 14, 9: 16 };
+    const SCHOOL_GRADES = [6, 7, 8, 9];
+    const MAX_CLASS_NUMBER = 17;
 
     function getClassesForGrade(grade) {
       const g = Number(grade);
-      const count = SCHOOL_CLASSES[g] || 0;
+      if (!SCHOOL_GRADES.includes(g)) return [];
       const list = [];
-      for (let i = 1; i <= count; i++) list.push(`${g}/${i}`);
+      for (let i = 1; i <= MAX_CLASS_NUMBER; i++) list.push(`${g}/${i}`);
       return list;
     }
 
@@ -1954,7 +1955,7 @@
       if (!m) return false;
       const g = Number(m[1]);
       const num = Number(m[2]);
-      return Boolean(SCHOOL_CLASSES[g] && num >= 1 && num <= SCHOOL_CLASSES[g]);
+      return SCHOOL_GRADES.includes(g) && num >= 1 && num <= MAX_CLASS_NUMBER;
     }
 
     function parseGradeFromClassName(className) {
@@ -3766,7 +3767,7 @@
       if (!gSel) return;
       if (gSel.options.length === 0) {
         const allOpt = includeAllOption ? '<option value="">Tất cả khối</option>' : '';
-        gSel.innerHTML = allOpt + [6, 7, 8, 9].map(g => `<option value="${g}">Khối ${g}</option>`).join('');
+        gSel.innerHTML = allOpt + SCHOOL_GRADES.map(g => `<option value="${g}">Khối ${g}</option>`).join('');
       }
       if (!includeAllOption && [6, 7, 8, 9].includes(Number(defaultGrade))) {
         gSel.value = String(defaultGrade);

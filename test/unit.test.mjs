@@ -12,7 +12,8 @@ import {
   getClassActivityStats,
   adminUpdateStudent,
   adminDeleteStudent,
-  SCHOOL_CLASSES,
+  SCHOOL_GRADES,
+  MAX_CLASS_NUMBER,
   isValidSchoolClass,
   parseGradeFromClassName,
 } from '../authStore.js';
@@ -329,20 +330,21 @@ test('17. buildChatPromptPayload places buildScopeInstruction first and adds off
   assert.match(systemInstructionText, /equation/i);
 });
 
-test('18. parseGradeFromClassName & SCHOOL_CLASSES (THCS Hiệp Phước 2026-2027)', () => {
-  assert.deepEqual(SCHOOL_CLASSES, { 6: 15, 7: 17, 8: 14, 9: 16 });
+test('18. parseGradeFromClassName & SCHOOL_GRADES / MAX_CLASS_NUMBER (1..17)', () => {
+  assert.deepEqual(SCHOOL_GRADES, [6, 7, 8, 9]);
+  assert.equal(MAX_CLASS_NUMBER, 17);
   assert.equal(parseGradeFromClassName('6/12'), 6);
   assert.equal(parseGradeFromClassName('7/17'), 7);
-  assert.equal(parseGradeFromClassName('8/14'), 8);
-  assert.equal(parseGradeFromClassName('9/16'), 9);
-  assert.equal(isValidSchoolClass('6/12'), true);
+  assert.equal(parseGradeFromClassName('8/17'), 8);
+  assert.equal(parseGradeFromClassName('9/17'), 9);
+  assert.equal(isValidSchoolClass('6/17'), true);
   assert.equal(isValidSchoolClass('7/17'), true);
-  assert.equal(isValidSchoolClass('8/14'), true);
-  assert.equal(isValidSchoolClass('9/16'), true);
+  assert.equal(isValidSchoolClass('8/17'), true);
+  assert.equal(isValidSchoolClass('9/17'), true);
 });
 
-test('19. Invalid classes (6/16, 7/18, 8/15, 9/17, 10/1, 9A) are rejected on registration', async () => {
-  const invalidClasses = ['6/16', '7/18', '8/15', '9/17', '10/1', '9A'];
+test('19. Invalid classes (6/18, 7/18, 8/18, 9/18, 10/1, 9A) are rejected on registration', async () => {
+  const invalidClasses = ['6/18', '7/18', '8/18', '9/18', '10/1', '9A'];
   for (const cls of invalidClasses) {
     assert.equal(isValidSchoolClass(cls), false, `Expected ${cls} to be invalid`);
     const res = await registerStudent({

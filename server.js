@@ -1536,7 +1536,7 @@ export async function handleRequest(req, res) {
       const body = await readRequestBody(req);
       const cls = String(body.class_name || '').normalize('NFC').trim();
       if (!isValidSchoolClass(cls)) {
-        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/17, 7/1–7/17, 8/1–8/17, 9/1–9/17.' });
       }
       const r = await adminUpdateStudent(auth.userId, { class_name: cls });
       if (!r.ok) return sendJson(res, r.status || 400, { ok: false, message: r.message || 'Không thể cập nhật lớp.' });
@@ -1649,7 +1649,7 @@ export async function handleRequest(req, res) {
         return sendJson(res, 400, { ok: false, message: 'Vui lòng nhập đầy đủ Họ tên, Lớp và Mật khẩu.' });
       }
       if (!isValidSchoolClass(className)) {
-        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/17, 7/1–7/17, 8/1–8/17, 9/1–9/17.' });
       }
 
       const list = readStudentsStore();
@@ -1688,7 +1688,7 @@ export async function handleRequest(req, res) {
         return sendJson(res, 400, { ok: false, message: 'Vui lòng nhập đầy đủ Họ tên, Lớp và Mật khẩu.' });
       }
       if (!isValidSchoolClass(className)) {
-        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/15, 7/1–7/17, 8/1–8/14, 9/1–9/16.' });
+        return sendJson(res, 400, { ok: false, message: 'Tên lớp không hợp lệ. Chỉ chấp nhận lớp từ 6/1–6/17, 7/1–7/17, 8/1–8/17, 9/1–9/17.' });
       }
 
       const list = readStudentsStore();
