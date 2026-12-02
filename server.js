@@ -30,15 +30,78 @@ import {
   getClassActivityStats,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
-import {
-  buildGradeScopePrompt,
-  checkGradeGuard,
-  runWithGradeGuard,
-  parseGradeNumber,
-} from './gradeScope.js';
+import { createRequire } from 'module';
+import vm from 'vm';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const _cjsRequire = createRequire(import.meta.url);
+function loadCjsModule(filePath) {
+  const resolved = path.resolve(filePath);
+  const mod = { exports: {} };
+  const localReq = (id) => id.startsWith('.')
+    ? loadCjsModule(path.resolve(path.dirname(resolved), id.endsWith('.js') ? id : `${id}.js`))
+    : _cjsRequire(id);
+  vm.runInNewContext(fs.readFileSync(resolved, 'utf8'), {
+    module: mod,
+    exports: mod.exports,
+    require: localReq,
+    __filename: resolved,
+    __dirname: path.dirname(resolved),
+    console,
+    process,
+    Buffer,
+  });
+  return mod.exports;
+}
+
+const {
+  normGrade,
+  buildScopeInstruction,
+  glossaryFor,
+  checkGradeViolation,
+  buildRetryInstruction,
+} = loadCjsModule(path.join(__dirname, 'gradeScope.js'));
+
+function parseScopeGrade(gradeInput) {
+  const m = String(gradeInput || '').match(/([6-9])/);
+  return normGrade(m ? m[1] : 9);
+}
+
+function buildOfficialGlossaryLine(grade, text, lang) {
+  if (lang !== 'en' && lang !== 'bilingual' && lang !== 'bi') return '';
+  const terms = glossaryFor(parseScopeGrade(grade), text || '');
+  if (!terms.length) return '';
+  return `\nUse these official terms: ${terms.map((t) => `${t.en} = ${t.vi}`).join('; ')}.`;
+}
+
+async function runGradeScopeGuard({ grade, question = '', generateFn, endpoint = '/api/chat' }) {
+  const g = parseScopeGrade(grade);
+  const firstRes = await generateFn(null);
+  const check1 = checkGradeViolation(g, firstRes?.text || '', question);
+  if (check1.ok) {
+    return { ...firstRes, retried: false, violatedAfterRetry: false, violations: [] };
+  }
+  const retryInstruction = buildRetryInstruction(g, check1.violations);
+  const secondRes = await generateFn(retryInstruction);
+  const check2 = checkGradeViolation(g, secondRes?.text || '', question);
+  if (!check2.ok) {
+    const vNames = check2.violations.map((v) => `${v.name} (lớp ${v.grade})`).join('; ');
+    recordGeminiError({
+      endpoint,
+      status: 'GRADE_SCOPE_VIOLATION',
+      keyIndex: null,
+      message: `Lớp ${g} | Câu hỏi: ${String(question || '').slice(0, 120)} | Vi phạm: ${vNames}`,
+    });
+  }
+  return {
+    ...secondRes,
+    retried: true,
+    violatedAfterRetry: !check2.ok,
+    violations: check2.violations,
+  };
+}
 
 // 1. TỰ ĐỘNG ĐỌC BIẾN MÔI TRƯỜNG TỪ .env VÀ .env.local (.env.local ưu tiên hơn)
 export function loadEnv() {
@@ -696,8 +759,10 @@ export async function callGeminiApi({ imageBase64, mimeType = 'image/png', stude
 
   const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
   const isTutor = mode === 'tutor' || mode === 'Gia sư';
-  const gradeScopeRule = buildGradeScopePrompt({ grade, mode: isTutor ? 'tutor' : 'quick' });
-  const sysInstruction = `${buildSystemInstruction()}\n\n${gradeScopeRule}`;
+  const scopeLang = lang === 'bilingual' ? 'bi' : (lang || 'vi');
+  const scopeHeader = buildScopeInstruction(parseScopeGrade(grade), scopeLang);
+  const glossaryLine = buildOfficialGlossaryLine(grade, studentNote || '', lang);
+  const sysInstruction = `${scopeHeader}\n\n${buildSystemInstruction()}${glossaryLine}`;
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
   const useEnglish = lang === 'en' || lang === 'bilingual';
   const userPrompt = `
@@ -715,11 +780,12 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
 `.trim();
 
   const contents = normalizeContents([], userPrompt, { mimeType, data: cleanBase64 });
-  const guardOutcome = await runWithGradeGuard({
+  const guardOutcome = await runGradeScopeGuard({
     grade,
-    studentQuestion: studentNote || '',
-    generateFn: async (strictReminder) => {
-      const effectiveSys = strictReminder ? `${sysInstruction}\n\n${strictReminder}` : sysInstruction;
+    question: studentNote || '',
+    endpoint: '/api/grade',
+    generateFn: async (retryInstruction) => {
+      const effectiveSys = retryInstruction ? `${sysInstruction}\n\n${retryInstruction}` : sysInstruction;
       const { text } = await executeGeminiWithRotation({
         endpointName: '/api/grade',
         keys,
@@ -736,26 +802,18 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
       const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
       const parsedObj = JSON.parse(cleaned);
       const checkText = isTutor
-        ? [parsedObj.hint_level_1, parsedObj.hint_level_2].filter(Boolean).join('\n')
+        ? [parsedObj.first_error_step, parsedObj.error_reason, parsedObj.hint_level_1, parsedObj.hint_level_2].filter(Boolean).join('\n')
         : [parsedObj.error_reason, parsedObj.hint_level_1, parsedObj.hint_level_2, parsedObj.full_solution].filter(Boolean).join('\n');
       return { text: checkText, parsedObj };
-    },
-    onViolationLog: ({ grade: g, violations }) => {
-      recordGeminiError({
-        endpoint: '/api/grade',
-        status: 'GRADE_SCOPE_VIOLATION',
-        keyIndex: null,
-        message: `Lớp ${g}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${violations.join(', ')})`,
-      });
     },
   });
   const parsed = guardOutcome.parsedObj;
   if (guardOutcome.violatedAfterRetry) {
-    const noticeText = 'Cách giải này dùng kiến thức lớp trên.';
+    const noticeText = 'Lưu ý: cách giải này có dùng kiến thức lớp trên';
     if (isTutor && parsed.hint_level_1 && !String(parsed.hint_level_1).includes(noticeText)) {
-      parsed.hint_level_1 = `${parsed.hint_level_1}\n\n> ⚠️ ${noticeText}`;
+      parsed.hint_level_1 = `${parsed.hint_level_1}\n\n_${noticeText}_`;
     } else if (parsed.full_solution && !String(parsed.full_solution).includes(noticeText)) {
-      parsed.full_solution = `${parsed.full_solution}\n\n> ⚠️ ${noticeText}`;
+      parsed.full_solution = `${parsed.full_solution}\n\n_${noticeText}_`;
     }
   }
   const verified = applyLineVerificationToGrading(parsed);
@@ -894,7 +952,13 @@ export function buildChatPromptPayload({ message, history = [], context = {}, gr
     ? '\n\n' + buildEnglishPedagogyRules({ grade, pronoun, wrongAttempts, forceVietnameseHint, studentMessage: message })
     : '';
   const { rule: modeRule } = buildTutorStageInstruction({ mode, message, history, tutorHintCount });
-  const gradeScopeRule = buildGradeScopePrompt({ grade, mode: (mode === 'quick' || mode === 'Chấm nhanh') ? 'quick' : 'tutor' });
+  const scopeLang = lang === 'bilingual' ? 'bi' : (lang || 'vi');
+  const scopeHeader = buildScopeInstruction(parseScopeGrade(grade), scopeLang);
+  const glossaryLine = buildOfficialGlossaryLine(
+    grade,
+    `${message || ''} ${context?.ocr_summary || ''} ${context?.error_reason || ''}`,
+    lang
+  );
   const gradeCheck = detectRequiredGradeAndTopic({ text: message, selectedGrade: grade });
   const gradeNoticeRule = gradeCheck.isHigher
     ? `\nCẢNH BÁO LỚP CAO HƠN (BẮT BUỘC): Câu ĐẦU TIÊN của câu trả lời PHẢI viết chính xác: "${gradeCheck.firstSentence}" Sau đó mới hướng dẫn theo quy tắc bên dưới.`
@@ -902,9 +966,10 @@ export function buildChatPromptPayload({ message, history = [], context = {}, gr
       ? `\nLƯU Ý KIẾN THỨC LỚP DƯỚI: Hãy nói rõ bài này dùng kiến thức Toán ${gradeCheck.requiredGrade} (${gradeCheck.topicLabel}).`
       : '');
   const sysInstruction =
+    `${scopeHeader}\n\n` +
     buildSystemInstruction() +
-    `\n\n${gradeScopeRule}` +
     `\n\nBạn là ${teacherName}, giáo viên Toán THCS thân thiện, dạy theo SGK Toán ${grade} bộ Kết nối tri thức. Xưng "${pronoun}", gọi học sinh là "em".\n${modeRule}${gradeNoticeRule}` +
+    glossaryLine +
     englishRules;
   const contextText = context && (context.ocr_summary || context.first_error_step)
     ? `\n\nNGỮ CẢNH BÀI TOÁN VỪA CHẤM:\n- Đề & Bài làm: ${context.ocr_summary || ''}\n- Dòng sai: ${context.first_error_step || ''}\n- Nguyên nhân: ${context.error_reason || ''}`
@@ -920,12 +985,13 @@ export async function callGeminiChatWithMeta(opts) {
   const keys = opts.apiKey ? [opts.apiKey] : getApiKeys();
   if (keys.length === 0) throw new Error('MISSING_API_KEY');
   const { systemInstructionText, contents, gradeCheck } = buildChatPromptPayload(opts);
-  const guarded = await runWithGradeGuard({
+  const guarded = await runGradeScopeGuard({
     grade: opts.grade,
-    studentQuestion: opts.message || '',
-    generateFn: async (strictReminder) => {
-      const effectiveSys = strictReminder
-        ? `${systemInstructionText}\n\n${strictReminder}`
+    question: opts.message || '',
+    endpoint: '/api/chat',
+    generateFn: async (retryInstruction) => {
+      const effectiveSys = retryInstruction
+        ? `${systemInstructionText}\n\n${retryInstruction}`
         : systemInstructionText;
       return await executeGeminiWithRotation({
         endpointName: '/api/chat',
@@ -935,15 +1001,10 @@ export async function callGeminiChatWithMeta(opts) {
         generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
       });
     },
-    onViolationLog: ({ grade: g, violations }) => {
-      recordGeminiError({
-        endpoint: '/api/chat',
-        status: 'GRADE_SCOPE_VIOLATION',
-        keyIndex: null,
-        message: `Lớp ${g}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${violations.join(', ')})`,
-      });
-    },
   });
+  if (guarded.violatedAfterRetry && !String(guarded.text || '').includes('Lưu ý: cách giải này có dùng kiến thức lớp trên')) {
+    guarded.text = `${guarded.text}\n\n_Lưu ý: cách giải này có dùng kiến thức lớp trên_`;
+  }
   return { ...guarded, gradeCheck };
 }
 
@@ -1821,37 +1882,34 @@ export async function handleRequest(req, res) {
               streamedText += delta;
               res.write(`data: ${JSON.stringify({ delta })}\n\n`);
             });
-            const guard1 = checkGradeGuard({
-              reply: streamedText,
-              grade: chatOpts.grade,
-              studentQuestion: userMessage,
-            });
-            if (guard1.violated) {
+            const gNum = parseScopeGrade(chatOpts.grade);
+            const guard1 = checkGradeViolation(gNum, streamedText, userMessage);
+            if (!guard1.ok) {
               try {
                 const { systemInstructionText, contents } = buildChatPromptPayload(chatOpts);
-                const strictReminder =
-                  `CẢNH BÁO KIỂM TRA CHƯƠNG TRÌNH: Câu trả lời trước đã vi phạm giới hạn lớp ${parseGradeNumber(chatOpts.grade)} vì nhắc/dùng: ${guard1.violations.join(', ')}. ` +
-                  `Hãy viết lại HOÀN TOÀN câu trả lời chỉ dùng kiến thức Toán lớp ${parseGradeNumber(chatOpts.grade)} (SGK Kết nối tri thức), TUYỆT ĐỐI KHÔNG dùng ${guard1.violations.join(', ')}.`;
+                const retryInstruction = buildRetryInstruction(gNum, guard1.violations);
+                const glossaryRetry = buildOfficialGlossaryLine(
+                  chatOpts.grade,
+                  `${userMessage} ${streamedText}`,
+                  chatOpts.lang
+                );
                 const retryRes = await executeGeminiWithRotation({
                   endpointName: '/api/chat',
                   keys: chatOpts.apiKey ? [chatOpts.apiKey] : keys,
-                  systemInstructionText: `${systemInstructionText}\n\n${strictReminder}`,
+                  systemInstructionText: `${systemInstructionText}${glossaryRetry}\n\n${retryInstruction}`,
                   contents,
                   generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
                 });
-                const guard2 = checkGradeGuard({
-                  reply: retryRes.text,
-                  grade: chatOpts.grade,
-                  studentQuestion: userMessage,
-                });
+                const guard2 = checkGradeViolation(gNum, retryRes.text, userMessage);
                 let finalText = retryRes.text;
-                if (guard2.violated) {
-                  finalText += `\n\n> ⚠️ **Lưu ý chương trình:** Cách giải này dùng kiến thức lớp trên (${guard2.violations.join(', ')}).`;
+                if (!guard2.ok) {
+                  finalText += `\n\n_Lưu ý: cách giải này có dùng kiến thức lớp trên_`;
+                  const vNames = guard2.violations.map((v) => `${v.name} (lớp ${v.grade})`).join('; ');
                   recordGeminiError({
                     endpoint: '/api/chat',
                     status: 'GRADE_SCOPE_VIOLATION',
                     keyIndex: null,
-                    message: `Lớp ${parseGradeNumber(chatOpts.grade)}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${guard2.violations.join(', ')})`,
+                    message: `Lớp ${gNum} | Câu hỏi: ${String(userMessage || '').slice(0, 120)} | Vi phạm: ${vNames}`,
                   });
                 }
                 res.write(`data: ${JSON.stringify({ replaceText: finalText })}\n\n`);
