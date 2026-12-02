@@ -6195,15 +6195,28 @@
       if (action === 'pdf') {
         const root = document.getElementById('batch-report-print-root');
         if (!root) return;
-        root.className = 'fixed -left-[9999px] top-0 w-[794px] bg-white';
-        root.innerHTML = reportRows.map(r => buildBatchReportPageHtml(r, dateStr)).join('');
-        renderMathInContainer(root);
-        await new Promise(r => setTimeout(r, 150));
-        const pageEls = Array.from(root.querySelectorAll('.batch-report-page'));
-        const fname = await exporter.exportBatchPdf(pageEls, scopeToken, dateStr);
-        root.className = 'hidden';
-        root.innerHTML = '';
-        showToast(`Đã tải ${fname}`);
+        try {
+          root.className = '';
+          root.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;background:#ffffff;display:block;';
+          const fname = await exporter.exportBatchPdfSequential(
+            async (idx) => {
+              root.innerHTML = buildBatchReportPageHtml(reportRows[idx], dateStr);
+              renderMathInContainer(root);
+              await new Promise(r => setTimeout(r, 40));
+              return root.querySelector('.batch-report-page') || root;
+            },
+            reportRows.length,
+            scopeToken,
+            dateStr
+          );
+          showToast(`Đã tải ${fname}`);
+        } catch (err) {
+          showToast('Lỗi xuất PDF: ' + (err?.message || 'Không thể tạo file PDF.'));
+        } finally {
+          root.style.cssText = '';
+          root.className = 'hidden';
+          root.innerHTML = '';
+        }
         return;
       }
 

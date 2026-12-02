@@ -21,6 +21,7 @@ import {
   loginAdmin,
   registerStudent,
   loadUserCloudData,
+  loadBatchStudentReportData,
   syncUserCloudData,
   changeUserPassword,
   adminListStudents,
@@ -1598,18 +1599,17 @@ export async function handleRequest(req, res) {
           if (cmpCls !== 0) return cmpCls;
           return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'vi');
         });
-        const items = await Promise.all(
-          selected.map(async (stu) => {
-            const bundle = await loadUserCloudData(stu.id);
-            const examAttempts = allExamAttempts.filter((a) => a.studentId === stu.id);
-            return {
-              profile: stu,
-              activity_log: bundle.activity_log || [],
-              practice_results: bundle.practice_results || [],
-              exam_attempts: examAttempts,
-            };
-          })
-        );
+        const batchMap = await loadBatchStudentReportData(selected.map((s) => s.id));
+        const items = selected.map((stu) => {
+          const bundle = batchMap.get(stu.id) || { practice_results: [], activity_log: [] };
+          const examAttempts = allExamAttempts.filter((a) => a.studentId === stu.id);
+          return {
+            profile: stu,
+            activity_log: bundle.activity_log || [],
+            practice_results: bundle.practice_results || [],
+            exam_attempts: examAttempts,
+          };
+        });
         return sendJson(res, 200, { ok: true, items });
       }
       if (req.method === 'POST' && pathname === '/api/admin/cloud-students/create') {

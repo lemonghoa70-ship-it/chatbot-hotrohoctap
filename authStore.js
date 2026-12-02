@@ -481,6 +481,40 @@ export async function registerStudent({ fullName, className, password, approved 
 // ==========================================
 // CLOUD DATA SYNC (SETTINGS, MESSAGES, PRACTICE, ACTIVITY)
 // ==========================================
+export async function loadBatchStudentReportData(userIds = []) {
+  const ids = (Array.isArray(userIds) ? userIds : []).map((id) => String(id || '').trim()).filter(Boolean);
+  const byUser = new Map(ids.map((id) => [id, { practice_results: [], activity_log: [] }]));
+  if (ids.length === 0) return byUser;
+
+  if (isSupabaseConfigured()) {
+    const chunkSize = 25;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const inList = chunk.map((id) => encodeURIComponent(id)).join(',');
+      const [pRes, aRes] = await Promise.all([
+        supaFetch(`/rest/v1/practice_results?user_id=in.(${inList})&order=created_at.desc&select=*`),
+        supaFetch(`/rest/v1/activity_log?user_id=in.(${inList})&order=created_at.desc&select=*`),
+      ]);
+      for (const r of Array.isArray(pRes.data) ? pRes.data : []) {
+        if (byUser.has(r.user_id)) byUser.get(r.user_id).practice_results.push(r);
+      }
+      for (const a of Array.isArray(aRes.data) ? aRes.data : []) {
+        if (byUser.has(a.user_id)) byUser.get(a.user_id).activity_log.push(a);
+      }
+    }
+    return byUser;
+  }
+
+  const store = readLocalCloud();
+  for (const id of ids) {
+    byUser.set(id, {
+      practice_results: (store.practice_results?.[id] || []).slice(0, 30),
+      activity_log: (store.activity_log?.[id] || []).slice(0, 50),
+    });
+  }
+  return byUser;
+}
+
 export async function loadUserCloudData(userId) {
   if (isSupabaseConfigured()) {
     const [sRes, mRes, pRes, aRes] = await Promise.all([

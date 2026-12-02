@@ -44,8 +44,9 @@ export async function buildBatchPdfDocument(pageElements, scopeToken, dateStr, c
   const margin = 10;
   const maxW = pageWidth - margin * 2;
   const maxH = pageHeight - margin * 2;
+  const scale = pageElements.length > 15 ? 1.5 : 2;
   const doCapture = captureFn || ((el) => html2canvas(el, {
-    scale: 2,
+    scale,
     backgroundColor: '#ffffff',
     useCORS: true,
     logging: false,
@@ -54,15 +55,43 @@ export async function buildBatchPdfDocument(pageElements, scopeToken, dateStr, c
   for (let i = 0; i < pageElements.length; i++) {
     if (i > 0) pdf.addPage();
     const canvas = await doCapture(pageElements[i], i);
-    const imgData = canvas.toDataURL('image/png');
+    const useJpeg = pageElements.length > 15;
+    const imgData = canvas.toDataURL(useJpeg ? 'image/jpeg' : 'image/png', 0.92);
     const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
     const drawW = canvas.width * ratio;
     const drawH = canvas.height * ratio;
-    pdf.addImage(imgData, 'PNG', margin, margin, drawW, drawH);
+    pdf.addImage(imgData, useJpeg ? 'JPEG' : 'PNG', margin, margin, drawW, drawH);
   }
 
   const filename = `Phieu_ket_qua_${scopeToken}_${dateStr}.pdf`;
   return { pdf, filename };
+}
+
+export async function exportBatchPdfSequential(renderPageElFn, count, scopeToken, dateStr) {
+  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+  const margin = 10;
+  const maxW = 210 - margin * 2;
+  const maxH = 297 - margin * 2;
+  const scale = count > 15 ? 1.5 : 2;
+  const useJpeg = count > 15;
+
+  for (let i = 0; i < count; i++) {
+    if (i > 0) pdf.addPage();
+    const el = await renderPageElFn(i);
+    const canvas = await html2canvas(el, {
+      scale,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false,
+    });
+    const imgData = canvas.toDataURL(useJpeg ? 'image/jpeg' : 'image/png', 0.92);
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+    pdf.addImage(imgData, useJpeg ? 'JPEG' : 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio);
+  }
+
+  const filename = `Phieu_ket_qua_${scopeToken}_${dateStr}.pdf`;
+  pdf.save(filename);
+  return filename;
 }
 
 export async function exportBatchPdf(pageElements, scopeToken, dateStr) {
@@ -221,6 +250,7 @@ if (typeof window !== 'undefined') {
     formatDateDDMMYYYY,
     formatScopeFileToken,
     exportBatchPdf,
+    exportBatchPdfSequential,
     exportBatchWord,
     exportBatchExcel,
   };
