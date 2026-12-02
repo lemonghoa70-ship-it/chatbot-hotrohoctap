@@ -30,6 +30,12 @@ import {
   getClassActivityStats,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
+import {
+  buildGradeScopePrompt,
+  checkGradeGuard,
+  runWithGradeGuard,
+  parseGradeNumber,
+} from './gradeScope.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -689,11 +695,11 @@ export async function callGeminiApi({ imageBase64, mimeType = 'image/png', stude
   }
 
   const cleanBase64 = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
-  const sysInstruction = buildSystemInstruction();
+  const isTutor = mode === 'tutor' || mode === 'Gia sư';
+  const gradeScopeRule = buildGradeScopePrompt({ grade, mode: isTutor ? 'tutor' : 'quick' });
+  const sysInstruction = `${buildSystemInstruction()}\n\n${gradeScopeRule}`;
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
   const useEnglish = lang === 'en' || lang === 'bilingual';
-
-  const isTutor = mode === 'tutor' || mode === 'Gia sư';
   const userPrompt = `
 Hãy chấm bài làm viết tay trong ảnh đính kèm theo chương trình: ${grade} (SGK Kết nối tri thức với cuộc sống, GDPT 2018).
 QUAN TRỌNG: Chỉ sử dụng kiến thức và phương pháp của ${grade}, tuyệt đối không dùng kiến thức lớp trên.
@@ -709,21 +715,49 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
 `.trim();
 
   const contents = normalizeContents([], userPrompt, { mimeType, data: cleanBase64 });
-  const { text } = await executeGeminiWithRotation({
-    endpointName: '/api/grade',
-    keys,
-    systemInstructionText: sysInstruction,
-    contents,
-    generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 8192,
-      thinkingConfig: { thinkingBudget: 512 },
-      responseMimeType: 'application/json',
-      responseSchema: GRADING_RESPONSE_SCHEMA,
+  const guardOutcome = await runWithGradeGuard({
+    grade,
+    studentQuestion: studentNote || '',
+    generateFn: async (strictReminder) => {
+      const effectiveSys = strictReminder ? `${sysInstruction}\n\n${strictReminder}` : sysInstruction;
+      const { text } = await executeGeminiWithRotation({
+        endpointName: '/api/grade',
+        keys,
+        systemInstructionText: effectiveSys,
+        contents,
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingBudget: 512 },
+          responseMimeType: 'application/json',
+          responseSchema: GRADING_RESPONSE_SCHEMA,
+        },
+      });
+      const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsedObj = JSON.parse(cleaned);
+      const checkText = isTutor
+        ? [parsedObj.hint_level_1, parsedObj.hint_level_2].filter(Boolean).join('\n')
+        : [parsedObj.error_reason, parsedObj.hint_level_1, parsedObj.hint_level_2, parsedObj.full_solution].filter(Boolean).join('\n');
+      return { text: checkText, parsedObj };
+    },
+    onViolationLog: ({ grade: g, violations }) => {
+      recordGeminiError({
+        endpoint: '/api/grade',
+        status: 'GRADE_SCOPE_VIOLATION',
+        keyIndex: null,
+        message: `Lớp ${g}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${violations.join(', ')})`,
+      });
     },
   });
-  const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-  const parsed = JSON.parse(cleaned);
+  const parsed = guardOutcome.parsedObj;
+  if (guardOutcome.violatedAfterRetry) {
+    const noticeText = 'Cách giải này dùng kiến thức lớp trên.';
+    if (isTutor && parsed.hint_level_1 && !String(parsed.hint_level_1).includes(noticeText)) {
+      parsed.hint_level_1 = `${parsed.hint_level_1}\n\n> ⚠️ ${noticeText}`;
+    } else if (parsed.full_solution && !String(parsed.full_solution).includes(noticeText)) {
+      parsed.full_solution = `${parsed.full_solution}\n\n> ⚠️ ${noticeText}`;
+    }
+  }
   const verified = applyLineVerificationToGrading(parsed);
   const gradeCheck = detectRequiredGradeAndTopic({
     text: `${verified.ocr_summary || ''} ${studentNote || ''}`,
@@ -774,7 +808,7 @@ export function detectRequiredGradeAndTopic({ text = '', selectedGrade = 9 } = {
     {
       grade: 7,
       checks: [
-        { re: /căn bậc hai số học|số vô tỉ|số thực|\\sqrt\{\s*[0-9.,]+\s*\}|√\s*\(\s*[0-9.,]+\s*\)|√\s*[0-9.,]+/i, label: 'căn bậc hai số học / số thực' },
+        { re: /căn bậc hai(?:\s+số học|\s+của\s+[0-9.,]+)|số vô tỉ|số thực|\\sqrt\{\s*[0-9.,]+\s*\}|√\s*\(\s*[0-9.,]+\s*\)|√\s*[0-9.,]+/i, label: 'căn bậc hai số học / số thực' },
         { re: /số hữu tỉ/i, label: 'số hữu tỉ' },
         { re: /tỉ lệ thức|dãy tỉ số bằng nhau/i, label: 'tỉ lệ thức & dãy tỉ số bằng nhau' },
         { re: /biểu thức đại số|đa thức một biến/i, label: 'biểu thức đại số & đa thức một biến' },
@@ -860,6 +894,7 @@ export function buildChatPromptPayload({ message, history = [], context = {}, gr
     ? '\n\n' + buildEnglishPedagogyRules({ grade, pronoun, wrongAttempts, forceVietnameseHint, studentMessage: message })
     : '';
   const { rule: modeRule } = buildTutorStageInstruction({ mode, message, history, tutorHintCount });
+  const gradeScopeRule = buildGradeScopePrompt({ grade, mode: (mode === 'quick' || mode === 'Chấm nhanh') ? 'quick' : 'tutor' });
   const gradeCheck = detectRequiredGradeAndTopic({ text: message, selectedGrade: grade });
   const gradeNoticeRule = gradeCheck.isHigher
     ? `\nCẢNH BÁO LỚP CAO HƠN (BẮT BUỘC): Câu ĐẦU TIÊN của câu trả lời PHẢI viết chính xác: "${gradeCheck.firstSentence}" Sau đó mới hướng dẫn theo quy tắc bên dưới.`
@@ -868,6 +903,7 @@ export function buildChatPromptPayload({ message, history = [], context = {}, gr
       : '');
   const sysInstruction =
     buildSystemInstruction() +
+    `\n\n${gradeScopeRule}` +
     `\n\nBạn là ${teacherName}, giáo viên Toán THCS thân thiện, dạy theo SGK Toán ${grade} bộ Kết nối tri thức. Xưng "${pronoun}", gọi học sinh là "em".\n${modeRule}${gradeNoticeRule}` +
     englishRules;
   const contextText = context && (context.ocr_summary || context.first_error_step)
@@ -884,14 +920,31 @@ export async function callGeminiChatWithMeta(opts) {
   const keys = opts.apiKey ? [opts.apiKey] : getApiKeys();
   if (keys.length === 0) throw new Error('MISSING_API_KEY');
   const { systemInstructionText, contents, gradeCheck } = buildChatPromptPayload(opts);
-  const res = await executeGeminiWithRotation({
-    endpointName: '/api/chat',
-    keys,
-    systemInstructionText,
-    contents,
-    generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
+  const guarded = await runWithGradeGuard({
+    grade: opts.grade,
+    studentQuestion: opts.message || '',
+    generateFn: async (strictReminder) => {
+      const effectiveSys = strictReminder
+        ? `${systemInstructionText}\n\n${strictReminder}`
+        : systemInstructionText;
+      return await executeGeminiWithRotation({
+        endpointName: '/api/chat',
+        keys,
+        systemInstructionText: effectiveSys,
+        contents,
+        generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
+      });
+    },
+    onViolationLog: ({ grade: g, violations }) => {
+      recordGeminiError({
+        endpoint: '/api/chat',
+        status: 'GRADE_SCOPE_VIOLATION',
+        keyIndex: null,
+        message: `Lớp ${g}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${violations.join(', ')})`,
+      });
+    },
   });
-  return { ...res, gradeCheck };
+  return { ...guarded, gradeCheck };
 }
 
 export async function callGeminiChat(opts) {
@@ -1763,9 +1816,47 @@ export async function handleRequest(req, res) {
           });
           res.write(': connected\n\n');
           try {
+            let streamedText = '';
             const meta = await callGeminiChatStream(chatOpts, (delta) => {
+              streamedText += delta;
               res.write(`data: ${JSON.stringify({ delta })}\n\n`);
             });
+            const guard1 = checkGradeGuard({
+              reply: streamedText,
+              grade: chatOpts.grade,
+              studentQuestion: userMessage,
+            });
+            if (guard1.violated) {
+              try {
+                const { systemInstructionText, contents } = buildChatPromptPayload(chatOpts);
+                const strictReminder =
+                  `CẢNH BÁO KIỂM TRA CHƯƠNG TRÌNH: Câu trả lời trước đã vi phạm giới hạn lớp ${parseGradeNumber(chatOpts.grade)} vì nhắc/dùng: ${guard1.violations.join(', ')}. ` +
+                  `Hãy viết lại HOÀN TOÀN câu trả lời chỉ dùng kiến thức Toán lớp ${parseGradeNumber(chatOpts.grade)} (SGK Kết nối tri thức), TUYỆT ĐỐI KHÔNG dùng ${guard1.violations.join(', ')}.`;
+                const retryRes = await executeGeminiWithRotation({
+                  endpointName: '/api/chat',
+                  keys: chatOpts.apiKey ? [chatOpts.apiKey] : keys,
+                  systemInstructionText: `${systemInstructionText}\n\n${strictReminder}`,
+                  contents,
+                  generationConfig: { temperature: 0.35, maxOutputTokens: 8192 },
+                });
+                const guard2 = checkGradeGuard({
+                  reply: retryRes.text,
+                  grade: chatOpts.grade,
+                  studentQuestion: userMessage,
+                });
+                let finalText = retryRes.text;
+                if (guard2.violated) {
+                  finalText += `\n\n> ⚠️ **Lưu ý chương trình:** Cách giải này dùng kiến thức lớp trên (${guard2.violations.join(', ')}).`;
+                  recordGeminiError({
+                    endpoint: '/api/chat',
+                    status: 'GRADE_SCOPE_VIOLATION',
+                    keyIndex: null,
+                    message: `Lớp ${parseGradeNumber(chatOpts.grade)}: AI vẫn dùng kiến thức lớp trên sau khi thử lại (${guard2.violations.join(', ')})`,
+                  });
+                }
+                res.write(`data: ${JSON.stringify({ replaceText: finalText })}\n\n`);
+              } catch {}
+            }
             res.write(`data: ${JSON.stringify({
               done: true,
               finishReason: meta.finishReason,

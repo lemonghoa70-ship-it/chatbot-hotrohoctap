@@ -24,6 +24,12 @@ import {
   buildChatPromptPayload,
 } from '../server.js';
 import {
+  GRADE_SCOPE,
+  buildGradeScopePrompt,
+  checkGradeGuard,
+  runWithGradeGuard,
+} from '../gradeScope.js';
+import {
   normalizeOcrNewlines,
   verifyExpressionLines,
   verifyOcrText,
@@ -312,4 +318,125 @@ test('index.html main script parses cleanly without syntax errors', () => {
   assert.ok(scripts.length > 0, 'Expected inline <script> in index.html');
   const mainJs = scripts[scripts.length - 1].replace(/^<script>|<\/script>$/g, '');
   assert.doesNotThrow(() => new Function(mainJs));
+});
+
+test('17. Grade 6 scope: 3x + 5 = 20 uses arithmetic rule and forbids equations', () => {
+  const { systemInstructionText } = buildChatPromptPayload({
+    message: 'Tìm x biết 3x + 5 = 20',
+    grade: 'Toán 6',
+    mode: 'tutor',
+  });
+  assert.match(systemInstructionText, /Học sinh đang học lớp 6/i);
+  assert.match(systemInstructionText, /KHÔNG lập phương trình/i);
+  assert.match(systemInstructionText, /Tuyệt đối không dùng:.*phương trình/i);
+});
+
+test('18. Grade 6 scope: căn bậc hai của 16 warns Grade 7 and forbids sqrt', () => {
+  const { systemInstructionText, gradeCheck } = buildChatPromptPayload({
+    message: 'Tính căn bậc hai của 16',
+    grade: 'Toán 6',
+    mode: 'tutor',
+  });
+  assert.equal(gradeCheck.isHigher, true);
+  assert.equal(gradeCheck.requiredGrade, 7);
+  assert.match(systemInstructionText, /Nội dung này em sẽ học ở lớp X, chương Y/i);
+  assert.match(systemInstructionText, /căn bậc hai \(Lớp 7/i);
+});
+
+test('19. Grade 7 scope: chia tiền 2:3:5 allows tỉ lệ thức & dãy tỉ số bằng nhau, forbids phương trình bậc nhất', () => {
+  const prompt = buildGradeScopePrompt({ grade: 7, mode: 'tutor' });
+  assert.match(prompt, /tỉ lệ thức, dãy tỉ số bằng nhau/i);
+  assert.match(prompt, /KHÔNG lập phương trình kiểu lớp 8/i);
+  assert.match(prompt, /Tuyệt đối không dùng:.*phương trình bậc nhất một ẩn \(Lớp 8/i);
+});
+
+test('20. Grade 7 scope: cạnh huyền 3, 4 forbids Pythagore (Lớp 8)', () => {
+  const prompt = buildGradeScopePrompt({ grade: 'Toán 7', mode: 'tutor' });
+  assert.match(prompt, /Tuyệt đối không dùng:.*định lí Pythagore \(Lớp 8/i);
+  const guard = checkGradeGuard({
+    grade: 7,
+    studentQuestion: 'Tam giác vuông có hai cạnh góc vuông 3 và 4, tính cạnh huyền',
+    reply: 'Áp dụng định lí Pythagore ta có c² = 3² + 4² = 25 nên c = 5.',
+  });
+  assert.equal(guard.violated, true);
+  assert.ok(guard.violations.some((v) => /Pythagore/i.test(v)));
+});
+
+test('21. Grade 8 scope: x² - 5x + 6 = 0 allows nhân tử, forbids Δ and Vi-ét (Lớp 9)', () => {
+  const prompt = buildGradeScopePrompt({ grade: 8, mode: 'quick' });
+  assert.match(prompt, /phân tích đa thức thành nhân tử/i);
+  assert.match(prompt, /Tuyệt đối không dùng:.*công thức nghiệm Δ, hệ thức Vi-ét \(Lớp 9/i);
+  const guard = checkGradeGuard({
+    grade: 8,
+    studentQuestion: 'Giải x² - 5x + 6 = 0',
+    reply: 'Tính biệt thức \\Delta = (-5)^2 - 4(1)(6) = 1 > 0 rồi dùng hệ thức Vi-ét.',
+  });
+  assert.equal(guard.violated, true);
+});
+
+test('22. Grade 8 scope: bài toán 2 ẩn forbids hệ hai phương trình (Lớp 9)', () => {
+  const prompt = buildGradeScopePrompt({ grade: 'Toán 8', mode: 'tutor' });
+  assert.match(prompt, /giải bài toán bằng cách lập phương trình bậc nhất một ẩn \(1 ẩn\)/i);
+  assert.match(prompt, /Tuyệt đối không dùng:.*hệ hai phương trình bậc nhất hai ẩn \(Lớp 9/i);
+});
+
+test('23. Grade 9 scope: x² - 5x + 6 = 0 allows Δ & Vi-ét, forbids THPT terms', () => {
+  const prompt = buildGradeScopePrompt({ grade: 9, mode: 'quick' });
+  assert.match(prompt, /công thức nghiệm Δ, hệ thức Vi-ét/i);
+  assert.match(prompt, /Tuyệt đối không dùng:.*đạo hàm/i);
+  assert.ok(GRADE_SCOPE[9].allowed.some((a) => /Vi-ét/.test(a)));
+  const okGuard = checkGradeGuard({
+    grade: 9,
+    studentQuestion: 'Giải x² - 5x + 6 = 0',
+    reply: 'Ta có Δ = 25 - 24 = 1 > 0, phương trình có hai nghiệm x1 = 2, x2 = 3.',
+  });
+  assert.equal(okGuard.violated, false);
+});
+
+test('24. runWithGradeGuard detects Pythagore in Grade 7, retries once, and logs if still violated', async () => {
+  let calls = 0;
+  const fixedOutcome = await runWithGradeGuard({
+    grade: 7,
+    studentQuestion: 'Tính cạnh tam giác vuông cạnh 3 và 4',
+    generateFn: async (strictReminder) => {
+      calls += 1;
+      if (!strictReminder) {
+        return 'Áp dụng định lí Pythagore ta tính được cạnh huyền bằng 5.';
+      }
+      return 'Nội dung này em sẽ học ở lớp 8, chương IX (Định lí Pythagore).';
+    },
+  });
+  // Lần 2 vẫn nhắc "Định lí Pythagore" để giải thích chương trình -> kiểm tra case vẫn vi phạm hoặc case sạch:
+  assert.equal(calls, 2);
+  assert.equal(fixedOutcome.retried, true);
+
+  let logged = null;
+  const cleanRetry = await runWithGradeGuard({
+    grade: 7,
+    studentQuestion: 'Tính cạnh tam giác vuông',
+    generateFn: async (strictReminder) =>
+      strictReminder
+        ? 'Nội dung này em sẽ học ở lớp 8, chương IX nhé.'
+        : 'Dùng định lí Pythagore ta có kết quả.',
+    onViolationLog: (info) => {
+      logged = info;
+    },
+  });
+  assert.equal(cleanRetry.retried, true);
+  assert.equal(cleanRetry.violatedAfterRetry, false);
+  assert.equal(logged, null);
+
+  let logged2 = null;
+  const stillBad = await runWithGradeGuard({
+    grade: 7,
+    studentQuestion: 'Tính cạnh tam giác vuông',
+    generateFn: async () => 'Vẫn dùng định lí Pythagore ở đây.',
+    onViolationLog: (info) => {
+      logged2 = info;
+    },
+  });
+  assert.equal(stillBad.retried, true);
+  assert.equal(stillBad.violatedAfterRetry, true);
+  assert.match(stillBad.text, /Cách giải này dùng kiến thức lớp trên/);
+  assert.ok(logged2 && logged2.grade === 7);
 });

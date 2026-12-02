@@ -1916,6 +1916,17 @@
     } catch {}
     let currentCurriculum = { grade: selectedGrade, chapters: [], quizzes: [] };
 
+    function getEffectiveStudentGrade() {
+      try {
+        const p = typeof getAuthProfile === 'function' ? getAuthProfile() : null;
+        if (p && p.role === 'student' && p.class_name) {
+          const m = String(p.class_name).trim().match(/^([6-9])\b/);
+          if (m) return Number(m[1]);
+        }
+      } catch {}
+      return [6, 7, 8, 9].includes(Number(selectedGrade)) ? Number(selectedGrade) : 9;
+    }
+
     async function setSelectedGrade(gradeNum, userInitiated = false) {
       selectedGrade = [6, 7, 8, 9].includes(Number(gradeNum)) ? Number(gradeNum) : 9;
       document.documentElement.setAttribute('data-grade', String(selectedGrade));
@@ -2069,7 +2080,7 @@
           body: JSON.stringify({
             message: prompt,
             history: [],
-            grade: `Toán ${selectedGrade}`,
+            grade: `Toán ${getEffectiveStudentGrade()}`,
             lang: currentLang,
             mode: 'tutor',
             teacher_gender: teacherGender,
@@ -2827,7 +2838,7 @@
                 sample_id: sentSampleId,
                 student_note: text,
                 mode: feedbackMode,
-                grade: `Toán ${selectedGrade}`,
+                grade: `Toán ${getEffectiveStudentGrade()}`,
                 lang: currentLang,
                 teacher_gender: teacherGender,
                 api_key: apiKeyOverride || undefined
@@ -2869,7 +2880,7 @@
                 message: userDisplay,
                 history: chatConversationHistory.slice(-12),
                 context: lastGradingResult || {},
-                grade: `Toán ${selectedGrade}`,
+                grade: `Toán ${getEffectiveStudentGrade()}`,
                 lang: currentLang,
                 mode: feedbackMode,
                 wrong_attempts: consecutiveWrongAttempts,
@@ -2912,6 +2923,10 @@
                   if (ev.delta) {
                     gotAnyDelta = true;
                     fullReply += ev.delta;
+                    streamMsg.update(fullReply, true);
+                  } else if (ev.replaceText !== undefined) {
+                    gotAnyDelta = true;
+                    fullReply = String(ev.replaceText);
                     streamMsg.update(fullReply, true);
                   } else if (ev.done) {
                     if (ev.suggested_grade) suggestedGrade = Number(ev.suggested_grade);
@@ -3061,7 +3076,7 @@
             message: userMsg,
             history: chatConversationHistory,
             context: lastGradingResult || {},
-            grade: `Toán ${selectedGrade}`,
+            grade: `Toán ${getEffectiveStudentGrade()}`,
             lang: currentLang,
             wrong_attempts: consecutiveWrongAttempts,
             force_vi_hint: true,
@@ -5001,9 +5016,9 @@
           body: JSON.stringify({
             image: essayImageSrc,
             mime_type: essayMimeType,
-            student_note: note || 'Chấm bài tự luận Toán 9 mục 3',
+            student_note: note || 'Chấm bài tự luận mục 3',
             mode: feedbackMode,
-            grade: `Toán ${selectedGrade}`,
+            grade: `Toán ${getEffectiveStudentGrade()}`,
             teacher_gender: teacherGender,
             api_key: apiKeyOverride || undefined
           })
