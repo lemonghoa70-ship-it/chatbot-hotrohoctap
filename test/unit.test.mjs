@@ -744,3 +744,57 @@ test('25. Exam mode: overdue attempt auto-submits on next check and immediately 
     await deleteExamById(examId);
   }
 });
+
+test('26. Batch export: PDF & Word page count equals selected student count and filenames match template', async () => {
+  const {
+    formatScopeFileToken,
+    formatDateDDMMYYYY,
+    buildBatchPdfDocument,
+    buildBatchWordDocument,
+  } = await import('../src/exportReports.js');
+  const { Packer } = await import('docx');
+
+  const dateStr = formatDateDDMMYYYY(new Date(2026, 11, 2)); // 02-12-2026
+  assert.equal(dateStr, '02-12-2026');
+  assert.equal(formatScopeFileToken('8', '8/4'), '8-4');
+  assert.equal(formatScopeFileToken('8', ''), 'Khoi-8');
+
+  const students = [
+    { profile: { full_name: 'Nguyễn An', class_name: '8/1' }, qCount: 2, imgCount: 1, qzCount: 3, avgScore: 8.5, examScores: [{ title: 'Đề 1', score: 8, total: 10 }], autoComment: 'Tốt' },
+    { profile: { full_name: 'Trần Bình', class_name: '8/4' }, qCount: 1, imgCount: 0, qzCount: 2, avgScore: 7.0, examScores: [{ title: 'Đề 1', score: 7, total: 10 }], autoComment: 'Khá' },
+    { profile: { full_name: 'Lê Chi', class_name: '8/4' }, qCount: 4, imgCount: 2, qzCount: 5, avgScore: 9.0, examScores: [{ title: 'Đề 1', score: 9, total: 10 }], autoComment: 'Giỏi' },
+  ];
+
+  // 1) PDF: 3 học sinh -> đúng 3 trang A4, tên file Phieu_ket_qua_8-4_02-12-2026.pdf
+  const tinyPng1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const fakeCanvas = { width: 100, height: 140, toDataURL: () => tinyPng1x1 };
+  const { pdf, filename: pdfName } = await buildBatchPdfDocument(students, '8-4', dateStr, async () => fakeCanvas);
+  assert.equal(pdfName, 'Phieu_ket_qua_8-4_02-12-2026.pdf');
+  assert.equal(pdf.getNumberOfPages(), students.length);
+
+  // 2) Word (.docx): 3 học sinh -> 2 dấu ngắt trang (3 trang), tên file Phieu_ket_qua_Khoi-8_02-12-2026.docx
+  const { doc, filename: docxName } = buildBatchWordDocument(students, 'Khoi-8', dateStr);
+  assert.equal(docxName, 'Phieu_ket_qua_Khoi-8_02-12-2026.docx');
+  const buf = await Packer.toBuffer(doc);
+  assert.ok(buf.length > 0);
+  // Đọc trực tiếp word/document.xml từ buffer .docx (PKZIP) bằng zlib có sẵn của Node
+  const zlib = await import('node:zlib');
+  let docXml = '';
+  let off = 0;
+  while (off + 30 < buf.length && buf.readUInt32LE(off) === 0x04034b50) {
+    const compMethod = buf.readUInt16LE(off + 8);
+    const compSize = buf.readUInt32LE(off + 18);
+    const nameLen = buf.readUInt16LE(off + 26);
+    const extraLen = buf.readUInt16LE(off + 28);
+    const fname = buf.toString('utf8', off + 30, off + 30 + nameLen);
+    const dataStart = off + 30 + nameLen + extraLen;
+    if (fname === 'word/document.xml') {
+      const slice = buf.subarray(dataStart, dataStart + compSize);
+      docXml = (compMethod === 8 ? zlib.inflateRawSync(slice) : slice).toString('utf8');
+      break;
+    }
+    off = dataStart + compSize;
+  }
+  const pageBreaks = (docXml.match(/<w:pageBreakBefore\/>/g) || []).length;
+  assert.equal(pageBreaks, students.length - 1);
+});

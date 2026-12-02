@@ -37,23 +37,23 @@ export function formatScopeFileToken(filterGrade, filterClass) {
   return 'Tat-ca';
 }
 
-export async function exportBatchPdf(pageElements, scopeToken, dateStr) {
+export async function buildBatchPdfDocument(pageElements, scopeToken, dateStr, captureFn = null) {
   const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 10;
   const maxW = pageWidth - margin * 2;
   const maxH = pageHeight - margin * 2;
+  const doCapture = captureFn || ((el) => html2canvas(el, {
+    scale: 2,
+    backgroundColor: '#ffffff',
+    useCORS: true,
+    logging: false,
+  }));
 
   for (let i = 0; i < pageElements.length; i++) {
     if (i > 0) pdf.addPage();
-    const el = pageElements[i];
-    const canvas = await html2canvas(el, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      useCORS: true,
-      logging: false,
-    });
+    const canvas = await doCapture(pageElements[i], i);
     const imgData = canvas.toDataURL('image/png');
     const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
     const drawW = canvas.width * ratio;
@@ -62,11 +62,16 @@ export async function exportBatchPdf(pageElements, scopeToken, dateStr) {
   }
 
   const filename = `Phieu_ket_qua_${scopeToken}_${dateStr}.pdf`;
+  return { pdf, filename };
+}
+
+export async function exportBatchPdf(pageElements, scopeToken, dateStr) {
+  const { pdf, filename } = await buildBatchPdfDocument(pageElements, scopeToken, dateStr);
   pdf.save(filename);
   return filename;
 }
 
-export async function exportBatchWord(reportRows, scopeToken, dateStr) {
+export function buildBatchWordDocument(reportRows, scopeToken, dateStr) {
   const children = [];
 
   reportRows.forEach((row, idx) => {
@@ -162,8 +167,13 @@ export async function exportBatchWord(reportRows, scopeToken, dateStr) {
   const doc = new Document({
     sections: [{ properties: {}, children }],
   });
-  const blob = await Packer.toBlob(doc);
   const filename = `Phieu_ket_qua_${scopeToken}_${dateStr}.docx`;
+  return { doc, filename };
+}
+
+export async function exportBatchWord(reportRows, scopeToken, dateStr) {
+  const { doc, filename } = buildBatchWordDocument(reportRows, scopeToken, dateStr);
+  const blob = await Packer.toBlob(doc);
   triggerBlobDownload(blob, filename);
   return filename;
 }
