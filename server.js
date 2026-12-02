@@ -31,6 +31,16 @@ import {
   isValidSchoolClass,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
+import {
+  createExam,
+  listExamsForClient,
+  deleteExamById,
+  startExamAttempt,
+  getActiveExamAttemptForStudent,
+  recordExamLeave,
+  submitExamAttempt,
+  getAdminExamAttemptsReport,
+} from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
 
@@ -1823,9 +1833,84 @@ export async function handleRequest(req, res) {
       }
     }
 
+    // API CHẾ ĐỘ LÀM BÀI KIỂM TRA CHỐNG GIAN LẬN
+    if (req.method === 'GET' && pathname === '/api/exams') {
+      const parsedUrl = url.parse(req.url, true);
+      const gradeFilter = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+      return sendJson(res, 200, { ok: true, exams: listExamsForClient(gradeFilter) });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/exams/active') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 200, { ok: true, active: null });
+      return sendJson(res, 200, { ok: true, active: getActiveExamAttemptForStudent(auth.userId) });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/exams/start') {
+      const auth = await authenticateRequest(req);
+      const body = await readRequestBody(req);
+      const studentId = auth?.userId || body.student_id || '';
+      const studentName = auth?.profile?.full_name || body.student_name || '';
+      const className = auth?.profile?.class_name || body.class_name || '';
+      const r = startExamAttempt({ examId: body.exam_id, studentId, studentName, className });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/exams/leave') {
+      const auth = await authenticateRequest(req);
+      const body = await readRequestBody(req);
+      const r = recordExamLeave({ attemptId: body.attempt_id, studentId: auth?.userId || body.student_id });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/exams/submit') {
+      const auth = await authenticateRequest(req);
+      const body = await readRequestBody(req);
+      const r = submitExamAttempt({
+        attemptId: body.attempt_id,
+        studentId: auth?.userId || body.student_id,
+        answers: body.answers || {},
+        autoSubmitted: Boolean(body.auto_submitted),
+      });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    if (pathname.startsWith('/api/admin/exams')) {
+      const auth = await authenticateRequest(req);
+      if (!auth || auth.profile?.role !== 'admin') {
+        return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/create') {
+        const body = await readRequestBody(req);
+        const r = createExam(body);
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/delete') {
+        const body = await readRequestBody(req);
+        return sendJson(res, 200, deleteExamById(body.id));
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/attempts') {
+        return sendJson(res, 200, { ok: true, attempts: getAdminExamAttemptsReport() });
+      }
+    }
+
     // API: POST /api/grade (Chấm bài qua ảnh)
     if (req.method === 'POST' && (pathname === '/api/grade' || pathname === '/api/analyze')) {
       const body = await readRequestBody(req);
+      const authGrade = await authenticateRequest(req);
+      const sidGrade = authGrade?.userId || body.student_id;
+      if (sidGrade && getActiveExamAttemptForStudent(sidGrade)) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'EXAM_IN_PROGRESS',
+          message_vi: 'Em đang làm bài kiểm tra, Chấm nhanh & Gia sư tạm khóa cho đến khi em nộp bài!',
+          message_en: 'Quick Grade & AI Tutor are locked while your exam is in progress!',
+        });
+      }
 
       // Thử gọi Gemini Multimodal API thực tế nếu có API Key và ảnh
       const effectiveKey = body.api_key || (keys.length > 0 ? keys[0] : null);
@@ -1869,6 +1954,16 @@ export async function handleRequest(req, res) {
     // API: POST /api/chat (Hỏi đáp tiếp theo ngữ cảnh)
     if (req.method === 'POST' && pathname === '/api/chat') {
       const body = await readRequestBody(req);
+      const authChat = await authenticateRequest(req);
+      const sidChat = authChat?.userId || body.student_id;
+      if (sidChat && getActiveExamAttemptForStudent(sidChat)) {
+        return sendJson(res, 403, {
+          ok: false,
+          error: 'EXAM_IN_PROGRESS',
+          message_vi: 'Em đang làm bài kiểm tra, Thầy/Cô AI & Gia sư 3 mức tạm khóa cho đến khi em nộp bài!',
+          message_en: 'AI Teacher & 3-level Tutor are locked while your exam is in progress!',
+        });
+      }
       const userMessage = body.message || '';
       const effectiveKey = body.api_key || (keys.length > 0 ? keys[0] : null);
 

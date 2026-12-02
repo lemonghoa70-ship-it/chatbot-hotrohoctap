@@ -27,7 +27,17 @@ import {
   isSimpleArithmeticQuery,
   detectRequiredGradeAndTopic,
   buildChatPromptPayload,
+  handleRequest,
 } from '../server.js';
+import {
+  createExam,
+  deleteExamById,
+  startExamAttempt,
+  getActiveExamAttemptForStudent,
+  recordExamLeave,
+  submitExamAttempt,
+  getAdminExamAttemptsReport,
+} from '../examMode.js';
 import {
   normalizeOcrNewlines,
   verifyExpressionLines,
@@ -455,5 +465,151 @@ test('21. getEffectiveStudentGrade() in index.html & legacy account login ("9A",
   } finally {
     if (prevRaw !== null) fs.writeFileSync(cloudPath, prevRaw);
     else if (fs.existsSync(cloudPath)) fs.unlinkSync(cloudPath);
+  }
+});
+
+test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/chat & /api/grade until submit, enforces singleAttempt', async () => {
+  const created = createExam({
+    title: 'Đề kiểm tra 15 phút Toán 8',
+    grade: 8,
+    durationMinutes: 15,
+    singleAttempt: true,
+    questions: [
+      { id: 'q1', prompt: '2 + 3 = ?', options: ['4', '5', '6', '7'], correctIndex: 1 },
+      { id: 'q2', prompt: '3 * 4 = ?', options: ['10', '11', '12', '13'], correctIndex: 2 },
+      { id: 'q3', prompt: '10 - 4 = ?', options: ['5', '6', '7', '8'], correctIndex: 1 },
+    ],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+  const sid = `hs_exam_test_${Date.now()}`;
+
+  try {
+    const t0 = Date.now();
+    const start1 = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 });
+    assert.equal(start1.ok, true);
+    assert.equal(start1.resumed, false);
+    // Không lộ đáp án xuống trình duyệt
+    for (const q of start1.attempt.questions) {
+      assert.equal('correctIndex' in q, false);
+      assert.equal('explanation' in q, false);
+      for (const o of q.options) assert.equal('correct' in o, false);
+    }
+
+    // Tải lại trang sau 30 giây: giữ nguyên seed và expiresAt, không cộng thêm giờ
+    const startReload = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 + 30_000 });
+    assert.equal(startReload.resumed, true);
+    assert.equal(startReload.attempt.seed, start1.attempt.seed);
+    assert.equal(startReload.attempt.expiresAt, start1.attempt.expiresAt);
+
+    // Khóa /api/chat và /api/grade ở máy chủ khi đang làm bài
+    assert.ok(getActiveExamAttemptForStudent(sid));
+    const mockRes = () => {
+      const out = { status: 0, body: '' };
+      return {
+        writeHead(code) { out.status = code; },
+        end(chunk) { out.body = String(chunk || ''); },
+        out,
+      };
+    };
+    const { Readable } = await import('node:stream');
+    const makeReq = (urlPath, payload) => {
+      const r = Readable.from([JSON.stringify(payload)]);
+      r.method = 'POST';
+      r.url = urlPath;
+      r.headers = { 'content-type': 'application/json' };
+      return r;
+    };
+
+    const resChat = mockRes();
+    await handleRequest(makeReq('/api/chat', { student_id: sid, message: 'Giải giúp em bài này' }), resChat);
+    assert.equal(resChat.out.status, 403);
+    assert.equal(JSON.parse(resChat.out.body).error, 'EXAM_IN_PROGRESS');
+
+    const resGrade = mockRes();
+    await handleRequest(makeReq('/api/grade', { student_id: sid, image: 'abc' }), resGrade);
+    assert.equal(resGrade.out.status, 403);
+    assert.equal(JSON.parse(resGrade.out.body).error, 'EXAM_IN_PROGRESS');
+
+    // Ghi nhận rời trang nhẹ nhàng, không đánh rớt
+    const lv1 = recordExamLeave({ attemptId: start1.attempt.attemptId, studentId: sid });
+    assert.equal(lv1.ok, true);
+    assert.equal(lv1.leaveCount, 1);
+
+    // Nộp bài với đáp án đúng từ view đã đảo -> máy chủ chấm đúng 3/3 và mở khóa AI
+    const answerMap = {};
+    const expectedLabels = { q1: '5', q2: '12', q3: '6' };
+    for (const q of start1.attempt.questions) {
+      const matchOpt = q.options.find((o) => o.label === expectedLabels[q.qId]);
+      answerMap[q.qId] = matchOpt.displayOptionIndex;
+    }
+    const sub = submitExamAttempt({
+      attemptId: start1.attempt.attemptId,
+      studentId: sid,
+      answers: answerMap,
+      nowMs: t0 + 60_000,
+    });
+    assert.equal(sub.ok, true);
+    assert.equal(sub.result.score, 3);
+    assert.equal(sub.result.total, 3);
+    assert.equal(getActiveExamAttemptForStudent(sid), null);
+
+    // Chỉ làm 1 lần -> từ chối lượt 2
+    const retryStart = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4' });
+    assert.equal(retryStart.ok, false);
+    assert.equal(retryStart.status, 409);
+  } finally {
+    deleteExamById(examId);
+  }
+});
+
+test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leaves, and identical wrong answers', () => {
+  const created = createExam({
+    title: 'Đề kiểm tra giám sát',
+    grade: 9,
+    durationMinutes: 10,
+    singleAttempt: false,
+    questions: [
+      { id: 'q1', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 },
+      { id: 'q2', prompt: '2+2=?', options: ['3', '4', '5', '6'], correctIndex: 1 },
+      { id: 'q3', prompt: '3+3=?', options: ['5', '6', '7', '8'], correctIndex: 1 },
+    ],
+  });
+  const examId = created.exam.id;
+  const sidA = `hs_flag_a_${Date.now()}`;
+  const sidB = `hs_flag_b_${Date.now()}`;
+  const t0 = Date.now();
+
+  try {
+    // Học sinh A: làm quá nhanh (5s) + rời trang 3 lần + chọn sai giống B
+    const aStart = startExamAttempt({ examId, studentId: sidA, studentName: 'Học sinh A', className: '9/1', nowMs: t0 });
+    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    const aWrong = {};
+    for (const q of aStart.attempt.questions) {
+      aWrong[q.qId] = q.options.find((o) => o.label === (q.qId === 'q1' ? '1' : q.qId === 'q2' ? '3' : '5')).displayOptionIndex;
+    }
+    submitExamAttempt({ attemptId: aStart.attempt.attemptId, studentId: sidA, answers: aWrong, nowMs: t0 + 5_000 });
+
+    // Học sinh B: làm bình thường (60s), 0 lần rời trang, nhưng chọn chuỗi đáp án sai giống hệt A
+    const bStart = startExamAttempt({ examId, studentId: sidB, studentName: 'Học sinh B', className: '9/2', nowMs: t0 });
+    const bWrong = {};
+    for (const q of bStart.attempt.questions) {
+      bWrong[q.qId] = q.options.find((o) => o.label === (q.qId === 'q1' ? '1' : q.qId === 'q2' ? '3' : '5')).displayOptionIndex;
+    }
+    submitExamAttempt({ attemptId: bStart.attempt.attemptId, studentId: sidB, answers: bWrong, nowMs: t0 + 60_000 });
+
+    const report = getAdminExamAttemptsReport();
+    const rowA = report.find((r) => r.studentId === sidA);
+    const rowB = report.find((r) => r.studentId === sidB);
+    assert.ok(rowA && rowA.needsReview);
+    assert.ok(rowA.reviewReasons.some((s) => /quá nhanh/i.test(s)));
+    assert.ok(rowA.reviewReasons.some((s) => /Rời trang 3/i.test(s)));
+    assert.ok(rowA.reviewReasons.some((s) => /giống hệt/i.test(s)));
+    assert.ok(rowB && rowB.needsReview);
+    assert.ok(rowB.reviewReasons.some((s) => /giống hệt/i.test(s)));
+  } finally {
+    deleteExamById(examId);
   }
 });
