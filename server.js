@@ -1892,29 +1892,29 @@ export async function handleRequest(req, res) {
         if (reqGrade && reqGrade !== scope.grade) {
           return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
         }
-        return sendJson(res, 200, { ok: true, exams: listExamsForClient(scope.grade) });
+        return sendJson(res, 200, { ok: true, exams: await listExamsForClient(scope.grade) });
       }
-      return sendJson(res, 200, { ok: true, exams: listExamsForClient(reqGrade) });
+      return sendJson(res, 200, { ok: true, exams: await listExamsForClient(reqGrade) });
     }
 
     if (req.method === 'GET' && pathname === '/api/exams/active') {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(res, 200, { ok: true, active: null });
-      return sendJson(res, 200, { ok: true, active: getActiveExamAttemptForStudent(auth.userId) });
+      return sendJson(res, 200, { ok: true, active: await getActiveExamAttemptForStudent(auth.userId) });
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/start') {
       const auth = await authenticateRequest(req);
       const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
-      const examMeta = getExamMetaById(body.exam_id);
+      const examMeta = await getExamMetaById(body.exam_id);
       if (scope.restricted && examMeta && (scope.invalidClass || Number(examMeta.grade) !== scope.grade)) {
         return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
       }
       const studentId = auth?.userId || body.student_id || '';
       const studentName = auth?.profile?.full_name || body.student_name || '';
       const className = auth?.profile?.class_name || body.class_name || '';
-      const r = startExamAttempt({ examId: body.exam_id, studentId, studentName, className });
+      const r = await startExamAttempt({ examId: body.exam_id, studentId, studentName, className });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
     }
@@ -1922,7 +1922,7 @@ export async function handleRequest(req, res) {
     if (req.method === 'POST' && pathname === '/api/exams/leave') {
       const auth = await authenticateRequest(req);
       const body = await readRequestBody(req);
-      const r = recordExamLeave({ attemptId: body.attempt_id, studentId: auth?.userId || body.student_id });
+      const r = await recordExamLeave({ attemptId: body.attempt_id, studentId: auth?.userId || body.student_id });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
     }
@@ -1931,11 +1931,11 @@ export async function handleRequest(req, res) {
       const auth = await authenticateRequest(req);
       const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
-      const activeAtt = auth ? getActiveExamAttemptForStudent(auth.userId) : null;
+      const activeAtt = auth ? await getActiveExamAttemptForStudent(auth.userId) : null;
       if (scope.restricted && activeAtt && (scope.invalidClass || Number(activeAtt.grade) !== scope.grade)) {
         return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
       }
-      const r = submitExamAttempt({
+      const r = await submitExamAttempt({
         attemptId: body.attempt_id,
         studentId: auth?.userId || body.student_id,
         answers: body.answers || {},
@@ -1952,16 +1952,16 @@ export async function handleRequest(req, res) {
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/create') {
         const body = await readRequestBody(req);
-        const r = createExam(body);
+        const r = await createExam(body);
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/delete') {
         const body = await readRequestBody(req);
-        return sendJson(res, 200, deleteExamById(body.id));
+        return sendJson(res, 200, await deleteExamById(body.id));
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/attempts') {
-        return sendJson(res, 200, { ok: true, attempts: getAdminExamAttemptsReport() });
+        return sendJson(res, 200, { ok: true, attempts: await getAdminExamAttemptsReport() });
       }
     }
 
@@ -1970,7 +1970,7 @@ export async function handleRequest(req, res) {
       const body = await readRequestBody(req);
       const authGrade = await authenticateRequest(req);
       const sidGrade = authGrade?.userId || body.student_id;
-      if (sidGrade && getActiveExamAttemptForStudent(sidGrade)) {
+      if (sidGrade && (await getActiveExamAttemptForStudent(sidGrade))) {
         return sendJson(res, 403, {
           ok: false,
           error: 'EXAM_IN_PROGRESS',
@@ -2023,7 +2023,7 @@ export async function handleRequest(req, res) {
       const body = await readRequestBody(req);
       const authChat = await authenticateRequest(req);
       const sidChat = authChat?.userId || body.student_id;
-      if (sidChat && getActiveExamAttemptForStudent(sidChat)) {
+      if (sidChat && (await getActiveExamAttemptForStudent(sidChat))) {
         return sendJson(res, 403, {
           ok: false,
           error: 'EXAM_IN_PROGRESS',

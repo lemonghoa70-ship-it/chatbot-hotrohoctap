@@ -1,5 +1,7 @@
 /**
  * Chế độ "Làm bài kiểm tra" chống gian lận:
+ * - Lưu trữ bền vững trên Supabase (bảng exams & exam_attempts) khi có SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY
+ *   (bắt buộc cho Vercel serverless), fallback sang file JSON cục bộ khi chạy dev/test offline.
  * - Đáp án chỉ lưu ở máy chủ; máy chủ chấm điểm.
  * - Đảo thứ tự câu hỏi & phương án theo seed lưu cùng bài làm.
  * - Ghi giờ bắt đầu, thời gian làm, tự nộp khi hết giờ, tải lại trang không cộng thêm giờ.
@@ -17,6 +19,36 @@ const __dirname = path.dirname(__filename);
 
 let memExamsStore = null;
 let memAttemptsStore = null;
+
+function isSupabaseExamConfigured() {
+  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function getExamStorageMode() {
+  return isSupabaseExamConfigured() ? 'supabase' : 'local';
+}
+
+async function supaExamFetch(restPath, { method = 'GET', headers = {}, body } = {}) {
+  const baseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+  const resp = await fetch(`${baseUrl}${restPath}`, {
+    method,
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await resp.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!resp.ok) {
+    throw new Error(`Supabase exam error (${resp.status}): ${typeof data === 'string' ? data : JSON.stringify(data)}`);
+  }
+  return data;
+}
 
 function getStorePath(filename) {
   const localDir = path.join(__dirname, 'data');
@@ -68,9 +100,190 @@ function writeAttemptsStore(list) {
   } catch {}
 }
 
-/**
- * Bộ sinh số giả ngẫu nhiên xác định theo seed (Mulberry32).
- */
+function mapExamRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    grade: Number(row.grade),
+    durationMinutes: Number(row.duration_minutes ?? row.durationMinutes ?? 15),
+    singleAttempt: Boolean(row.single_attempt ?? row.singleAttempt),
+    questions: Array.isArray(row.questions) ? row.questions : [],
+    createdAt: row.created_at || row.createdAt,
+  };
+}
+
+function mapAttemptRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    examId: row.exam_id ?? row.examId,
+    studentId: row.student_id ?? row.studentId,
+    studentName: row.student_name ?? row.studentName ?? '',
+    className: row.class_name ?? row.className ?? '',
+    seed: Number(row.seed),
+    startedAt: Number(row.started_at ?? row.startedAt),
+    expiresAt: Number(row.expires_at ?? row.expiresAt),
+    submittedAt: row.submitted_at != null ? Number(row.submitted_at) : (row.submittedAt ?? null),
+    durationSeconds: Number(row.duration_seconds ?? row.durationSeconds ?? 0),
+    leaveCount: Number(row.leave_count ?? row.leaveCount ?? 0),
+    answers: row.answers || {},
+    status: row.status,
+    score: Number(row.score ?? 0),
+    total: Number(row.total ?? 0),
+    wrongSignature: row.wrong_signature ?? row.wrongSignature ?? '',
+    autoSubmitted: Boolean(row.auto_submitted ?? row.autoSubmitted),
+  };
+}
+
+async function dbListExams() {
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch('/rest/v1/exams?select=*&order=created_at.desc');
+    return Array.isArray(rows) ? rows.map(mapExamRow) : [];
+  }
+  return readExamsStore();
+}
+
+async function dbGetExamById(examId) {
+  if (!examId) return null;
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch(`/rest/v1/exams?id=eq.${encodeURIComponent(examId)}&select=*&limit=1`);
+    return Array.isArray(rows) && rows[0] ? mapExamRow(rows[0]) : null;
+  }
+  return readExamsStore().find((e) => e.id === examId) || null;
+}
+
+async function dbSaveExam(exam) {
+  if (isSupabaseExamConfigured()) {
+    await supaExamFetch('/rest/v1/exams', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: {
+        id: exam.id,
+        title: exam.title,
+        grade: exam.grade,
+        duration_minutes: exam.durationMinutes,
+        single_attempt: exam.singleAttempt,
+        questions: exam.questions,
+        created_at: exam.createdAt,
+      },
+    });
+    return;
+  }
+  const list = readExamsStore();
+  list.unshift(exam);
+  writeExamsStore(list);
+}
+
+async function dbDeleteExam(examId) {
+  if (isSupabaseExamConfigured()) {
+    await supaExamFetch(`/rest/v1/exams?id=eq.${encodeURIComponent(examId)}`, { method: 'DELETE' });
+    return;
+  }
+  writeExamsStore(readExamsStore().filter((e) => e.id !== examId));
+}
+
+async function dbFindAttemptById(attemptId) {
+  if (!attemptId) return null;
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch(`/rest/v1/exam_attempts?id=eq.${encodeURIComponent(attemptId)}&select=*&limit=1`);
+    return Array.isArray(rows) && rows[0] ? mapAttemptRow(rows[0]) : null;
+  }
+  return readAttemptsStore().find((a) => a.id === attemptId) || null;
+}
+
+async function dbFindActiveAttempt(studentId, examId = null) {
+  if (!studentId) return null;
+  if (isSupabaseExamConfigured()) {
+    let q = `/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(studentId)}&status=eq.in_progress&order=started_at.desc&limit=1`;
+    if (examId) q += `&exam_id=eq.${encodeURIComponent(examId)}`;
+    const rows = await supaExamFetch(q);
+    return Array.isArray(rows) && rows[0] ? mapAttemptRow(rows[0]) : null;
+  }
+  return readAttemptsStore().find(
+    (a) => a.studentId === studentId && a.status === 'in_progress' && (!examId || a.examId === examId)
+  ) || null;
+}
+
+async function dbFindSubmittedAttempt(studentId, examId) {
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch(
+      `/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(studentId)}&exam_id=eq.${encodeURIComponent(examId)}&status=eq.submitted&limit=1`
+    );
+    return Array.isArray(rows) && rows[0] ? mapAttemptRow(rows[0]) : null;
+  }
+  return readAttemptsStore().find(
+    (a) => a.studentId === studentId && a.examId === examId && a.status === 'submitted'
+  ) || null;
+}
+
+async function dbInsertAttempt(attempt) {
+  if (isSupabaseExamConfigured()) {
+    await supaExamFetch('/rest/v1/exam_attempts', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: {
+        id: attempt.id,
+        exam_id: attempt.examId,
+        student_id: attempt.studentId,
+        student_name: attempt.studentName,
+        class_name: attempt.className,
+        seed: attempt.seed,
+        started_at: attempt.startedAt,
+        expires_at: attempt.expiresAt,
+        submitted_at: attempt.submittedAt,
+        duration_seconds: attempt.durationSeconds,
+        leave_count: attempt.leaveCount,
+        answers: attempt.answers,
+        status: attempt.status,
+        score: attempt.score,
+        total: attempt.total,
+        wrong_signature: attempt.wrongSignature,
+        auto_submitted: attempt.autoSubmitted,
+      },
+    });
+    return;
+  }
+  const attempts = readAttemptsStore();
+  attempts.unshift(attempt);
+  writeAttemptsStore(attempts);
+}
+
+async function dbUpdateAttempt(attemptId, patch) {
+  if (isSupabaseExamConfigured()) {
+    const supaPatch = {};
+    if ('leaveCount' in patch) supaPatch.leave_count = patch.leaveCount;
+    if ('answers' in patch) supaPatch.answers = patch.answers;
+    if ('submittedAt' in patch) supaPatch.submitted_at = patch.submittedAt;
+    if ('durationSeconds' in patch) supaPatch.duration_seconds = patch.durationSeconds;
+    if ('score' in patch) supaPatch.score = patch.score;
+    if ('total' in patch) supaPatch.total = patch.total;
+    if ('wrongSignature' in patch) supaPatch.wrong_signature = patch.wrongSignature;
+    if ('status' in patch) supaPatch.status = patch.status;
+    if ('autoSubmitted' in patch) supaPatch.auto_submitted = patch.autoSubmitted;
+    await supaExamFetch(`/rest/v1/exam_attempts?id=eq.${encodeURIComponent(attemptId)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: supaPatch,
+    });
+    return;
+  }
+  const attempts = readAttemptsStore();
+  const target = attempts.find((a) => a.id === attemptId);
+  if (target) {
+    Object.assign(target, patch);
+    writeAttemptsStore(attempts);
+  }
+}
+
+async function dbListSubmittedAttempts() {
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch('/rest/v1/exam_attempts?status=eq.submitted&order=submitted_at.desc&select=*');
+    return Array.isArray(rows) ? rows.map(mapAttemptRow) : [];
+  }
+  return readAttemptsStore().filter((a) => a.status === 'submitted');
+}
+
 function mulberry32(seedNum) {
   let a = seedNum >>> 0;
   return function () {
@@ -103,10 +316,19 @@ export function buildShuffledMapping(exam, seedNum) {
   return { questionOrder, optionOrders };
 }
 
-/**
- * Tạo đề kiểm tra mới (đáp án chỉ lưu trên máy chủ).
- */
-export function createExam({
+export function sanitizeExamMeta(exam) {
+  return {
+    id: exam.id,
+    title: exam.title,
+    grade: exam.grade,
+    durationMinutes: exam.durationMinutes,
+    singleAttempt: Boolean(exam.singleAttempt),
+    questionCount: (exam.questions || []).length,
+    createdAt: exam.createdAt,
+  };
+}
+
+export async function createExam({
   title,
   grade = 9,
   durationMinutes = 15,
@@ -138,42 +360,27 @@ export function createExam({
     createdAt: new Date().toISOString(),
   };
 
-  const list = readExamsStore();
-  list.unshift(exam);
-  writeExamsStore(list);
+  await dbSaveExam(exam);
   return { ok: true, exam: sanitizeExamMeta(exam) };
 }
 
-export function sanitizeExamMeta(exam) {
-  return {
-    id: exam.id,
-    title: exam.title,
-    grade: exam.grade,
-    durationMinutes: exam.durationMinutes,
-    singleAttempt: Boolean(exam.singleAttempt),
-    questionCount: (exam.questions || []).length,
-    createdAt: exam.createdAt,
-  };
-}
-
-export function listExamsForClient(grade = null) {
-  const list = readExamsStore();
+export async function listExamsForClient(grade = null) {
+  const list = await dbListExams();
   const filtered = grade ? list.filter((e) => Number(e.grade) === Number(grade)) : list;
   return filtered.map(sanitizeExamMeta);
 }
 
-export function getExamMetaById(examId) {
-  const exam = readExamsStore().find((e) => e.id === examId);
+export async function getExamMetaById(examId) {
+  const exam = await dbGetExamById(examId);
   return exam ? sanitizeExamMeta(exam) : null;
 }
 
-export function deleteExamById(examId) {
-  const list = readExamsStore().filter((e) => e.id !== examId);
-  writeExamsStore(list);
+export async function deleteExamById(examId) {
+  await dbDeleteExam(examId);
   return { ok: true };
 }
 
-function buildStudentExamView(exam, attempt) {
+function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
   const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
   const questions = questionOrder.map((origQi, displayIdx) => {
     const q = exam.questions[origQi];
@@ -182,7 +389,6 @@ function buildStudentExamView(exam, attempt) {
       displayIndex: displayIdx,
       qId: q.id,
       prompt: q.prompt,
-      // TUYỆT ĐỐI KHÔNG gửi correctIndex hay explanation xuống trình duyệt
       options: optOrder.map((origOi, displayOi) => ({
         displayOptionIndex: displayOi,
         label: q.options[origOi],
@@ -190,8 +396,7 @@ function buildStudentExamView(exam, attempt) {
     };
   });
 
-  const now = Date.now();
-  const remainingSeconds = Math.max(0, Math.floor((attempt.expiresAt - now) / 1000));
+  const remainingSeconds = Math.max(0, Math.floor((attempt.expiresAt - nowMs) / 1000));
 
   return {
     attemptId: attempt.id,
@@ -209,23 +414,15 @@ function buildStudentExamView(exam, attempt) {
   };
 }
 
-/**
- * Bắt đầu hoặc khôi phục bài làm đang dở (tải lại trang không cộng thêm giờ).
- */
-export function startExamAttempt({ examId, studentId, studentName = '', className = '', nowMs = Date.now() }) {
-  const exam = readExamsStore().find((e) => e.id === examId);
+export async function startExamAttempt({ examId, studentId, studentName = '', className = '', nowMs = Date.now() }) {
+  const exam = await dbGetExamById(examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
   if (!studentId) return { ok: false, status: 401, message: 'Vui lòng đăng nhập để làm bài kiểm tra.' };
 
-  const attempts = readAttemptsStore();
-
-  // Kiểm tra bài làm đang dở -> khôi phục nguyên giờ cũ & seed cũ
-  const active = attempts.find(
-    (a) => a.examId === examId && a.studentId === studentId && a.status === 'in_progress'
-  );
+  const active = await dbFindActiveAttempt(studentId, examId);
   if (active) {
     if (nowMs >= active.expiresAt) {
-      const graded = submitExamAttempt({
+      const graded = await submitExamAttempt({
         attemptId: active.id,
         studentId,
         answers: active.answers || {},
@@ -234,14 +431,11 @@ export function startExamAttempt({ examId, studentId, studentName = '', classNam
       });
       return { ok: true, expiredAndSubmitted: true, result: graded.result };
     }
-    return { ok: true, resumed: true, attempt: buildStudentExamView(exam, active) };
+    return { ok: true, resumed: true, attempt: buildStudentExamView(exam, active, nowMs) };
   }
 
-  // Kiểm tra "chỉ làm 1 lần"
   if (exam.singleAttempt) {
-    const alreadySubmitted = attempts.find(
-      (a) => a.examId === examId && a.studentId === studentId && a.status === 'submitted'
-    );
+    const alreadySubmitted = await dbFindSubmittedAttempt(studentId, examId);
     if (alreadySubmitted) {
       return {
         ok: false,
@@ -273,22 +467,16 @@ export function startExamAttempt({ examId, studentId, studentName = '', classNam
     autoSubmitted: false,
   };
 
-  attempts.unshift(attempt);
-  writeAttemptsStore(attempts);
-  return { ok: true, resumed: false, attempt: buildStudentExamView(exam, attempt) };
+  await dbInsertAttempt(attempt);
+  return { ok: true, resumed: false, attempt: buildStudentExamView(exam, attempt, nowMs) };
 }
 
-/**
- * Kiểm tra học sinh có đang làm bài kiểm tra chưa nộp hay không (dùng để khóa AI).
- * Nếu bài đã hết giờ, tự động nộp luôn để không khóa oan sau khi hết giờ.
- */
-export function getActiveExamAttemptForStudent(studentId, nowMs = Date.now()) {
+export async function getActiveExamAttemptForStudent(studentId, nowMs = Date.now()) {
   if (!studentId) return null;
-  const attempts = readAttemptsStore();
-  const active = attempts.find((a) => a.studentId === studentId && a.status === 'in_progress');
+  const active = await dbFindActiveAttempt(studentId, null);
   if (!active) return null;
   if (nowMs >= active.expiresAt) {
-    submitExamAttempt({
+    await submitExamAttempt({
       attemptId: active.id,
       studentId,
       answers: active.answers || {},
@@ -297,34 +485,38 @@ export function getActiveExamAttemptForStudent(studentId, nowMs = Date.now()) {
     });
     return null;
   }
-  const exam = readExamsStore().find((e) => e.id === active.examId);
+  const exam = await dbGetExamById(active.examId);
   if (!exam) return null;
-  return buildStudentExamView(exam, active);
+  return buildStudentExamView(exam, active, nowMs);
 }
 
-/**
- * Ghi nhận 1 lần rời trang (visibilitychange/blur).
- */
-export function recordExamLeave({ attemptId, studentId }) {
-  const attempts = readAttemptsStore();
-  const attempt = attempts.find((a) => a.id === attemptId && (!studentId || a.studentId === studentId));
-  if (!attempt || attempt.status !== 'in_progress') {
+export async function recordExamLeave({ attemptId, studentId, nowMs = Date.now() }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt || (studentId && attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm đang mở.' };
   }
-  attempt.leaveCount = (attempt.leaveCount || 0) + 1;
-  writeAttemptsStore(attempts);
-  return { ok: true, leaveCount: attempt.leaveCount };
+  if (nowMs >= attempt.expiresAt) {
+    const graded = await submitExamAttempt({
+      attemptId: attempt.id,
+      studentId: attempt.studentId,
+      answers: attempt.answers || {},
+      autoSubmitted: true,
+      nowMs: attempt.expiresAt,
+    });
+    return { ok: false, status: 409, expiredAndSubmitted: true, result: graded.result };
+  }
+  const nextCount = (attempt.leaveCount || 0) + 1;
+  await dbUpdateAttempt(attempt.id, { leaveCount: nextCount });
+  return { ok: true, leaveCount: nextCount };
 }
 
-/**
- * Nộp bài và chấm điểm trên máy chủ.
- */
-export function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, nowMs = Date.now() }) {
-  const attempts = readAttemptsStore();
-  const attempt = attempts.find((a) => a.id === attemptId && (!studentId || a.studentId === studentId));
-  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, nowMs = Date.now() }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt || (studentId && attempt.studentId !== studentId)) {
+    return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  }
 
-  const exam = readExamsStore().find((e) => e.id === attempt.examId);
+  const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
 
   if (attempt.status === 'submitted') {
@@ -383,16 +575,18 @@ export function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubm
     });
   }
 
-  attempt.answers = answers;
-  attempt.submittedAt = nowMs;
-  attempt.durationSeconds = durationSeconds;
-  attempt.score = correctCount;
-  attempt.total = exam.questions.length;
-  attempt.wrongSignature = wrongPairs.sort().join('|');
-  attempt.status = 'submitted';
-  attempt.autoSubmitted = Boolean(autoSubmitted || isExpired);
+  const patch = {
+    answers,
+    submittedAt: nowMs,
+    durationSeconds,
+    score: correctCount,
+    total: exam.questions.length,
+    wrongSignature: wrongPairs.sort().join('|'),
+    status: 'submitted',
+    autoSubmitted: Boolean(autoSubmitted || isExpired),
+  };
 
-  writeAttemptsStore(attempts);
+  await dbUpdateAttempt(attempt.id, patch);
 
   return {
     ok: true,
@@ -400,28 +594,20 @@ export function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubm
       attemptId: attempt.id,
       examId: exam.id,
       examTitle: exam.title,
-      score: attempt.score,
-      total: attempt.total,
-      durationSeconds: attempt.durationSeconds,
+      score: patch.score,
+      total: patch.total,
+      durationSeconds: patch.durationSeconds,
       leaveCount: attempt.leaveCount || 0,
-      autoSubmitted: attempt.autoSubmitted,
+      autoSubmitted: patch.autoSubmitted,
       review,
     },
   };
 }
 
-/**
- * Báo cáo bài kiểm tra cho trang quản trị kèm cờ "Cần xem lại":
- * - Làm quá nhanh (< max(15s, số_câu * 5s))
- * - Rời trang >= 3 lần
- * - Hai bài khác học sinh có chuỗi đáp án sai giống hệt nhau
- */
-export function getAdminExamAttemptsReport() {
-  const exams = readExamsStore();
+export async function getAdminExamAttemptsReport() {
+  const [exams, submitted] = await Promise.all([dbListExams(), dbListSubmittedAttempts()]);
   const examMap = new Map(exams.map((e) => [e.id, e]));
-  const submitted = readAttemptsStore().filter((a) => a.status === 'submitted');
 
-  // Đếm các chữ ký đáp án sai xuất hiện ở >= 2 học sinh khác nhau trong cùng đề
   const sigUsersMap = new Map();
   for (const a of submitted) {
     if (!a.wrongSignature) continue;

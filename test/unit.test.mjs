@@ -470,7 +470,7 @@ test('21. getEffectiveStudentGrade() in index.html & legacy account login ("9A",
 });
 
 test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/chat & /api/grade until submit, enforces singleAttempt', async () => {
-  const created = createExam({
+  const created = await createExam({
     title: 'Đề kiểm tra 15 phút Toán 8',
     grade: 8,
     durationMinutes: 15,
@@ -487,7 +487,7 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
 
   try {
     const t0 = Date.now();
-    const start1 = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 });
+    const start1 = await startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 });
     assert.equal(start1.ok, true);
     assert.equal(start1.resumed, false);
     // Không lộ đáp án xuống trình duyệt
@@ -498,13 +498,13 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
     }
 
     // Tải lại trang sau 30 giây: giữ nguyên seed và expiresAt, không cộng thêm giờ
-    const startReload = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 + 30_000 });
+    const startReload = await startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4', nowMs: t0 + 30_000 });
     assert.equal(startReload.resumed, true);
     assert.equal(startReload.attempt.seed, start1.attempt.seed);
     assert.equal(startReload.attempt.expiresAt, start1.attempt.expiresAt);
 
     // Khóa /api/chat và /api/grade ở máy chủ khi đang làm bài
-    assert.ok(getActiveExamAttemptForStudent(sid));
+    assert.ok(await getActiveExamAttemptForStudent(sid));
     const mockRes = () => {
       const out = { status: 0, body: '' };
       return {
@@ -533,7 +533,7 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
     assert.equal(JSON.parse(resGrade.out.body).error, 'EXAM_IN_PROGRESS');
 
     // Ghi nhận rời trang nhẹ nhàng, không đánh rớt
-    const lv1 = recordExamLeave({ attemptId: start1.attempt.attemptId, studentId: sid });
+    const lv1 = await recordExamLeave({ attemptId: start1.attempt.attemptId, studentId: sid });
     assert.equal(lv1.ok, true);
     assert.equal(lv1.leaveCount, 1);
 
@@ -544,7 +544,7 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
       const matchOpt = q.options.find((o) => o.label === expectedLabels[q.qId]);
       answerMap[q.qId] = matchOpt.displayOptionIndex;
     }
-    const sub = submitExamAttempt({
+    const sub = await submitExamAttempt({
       attemptId: start1.attempt.attemptId,
       studentId: sid,
       answers: answerMap,
@@ -553,19 +553,19 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
     assert.equal(sub.ok, true);
     assert.equal(sub.result.score, 3);
     assert.equal(sub.result.total, 3);
-    assert.equal(getActiveExamAttemptForStudent(sid), null);
+    assert.equal(await getActiveExamAttemptForStudent(sid), null);
 
     // Chỉ làm 1 lần -> từ chối lượt 2
-    const retryStart = startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4' });
+    const retryStart = await startExamAttempt({ examId, studentId: sid, studentName: 'Nguyễn An', className: '8/4' });
     assert.equal(retryStart.ok, false);
     assert.equal(retryStart.status, 409);
   } finally {
-    deleteExamById(examId);
+    await deleteExamById(examId);
   }
 });
 
-test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leaves, and identical wrong answers', () => {
-  const created = createExam({
+test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leaves, and identical wrong answers', async () => {
+  const created = await createExam({
     title: 'Đề kiểm tra giám sát',
     grade: 9,
     durationMinutes: 10,
@@ -583,25 +583,25 @@ test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leav
 
   try {
     // Học sinh A: làm quá nhanh (5s) + rời trang 3 lần + chọn sai giống B
-    const aStart = startExamAttempt({ examId, studentId: sidA, studentName: 'Học sinh A', className: '9/1', nowMs: t0 });
-    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
-    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
-    recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    const aStart = await startExamAttempt({ examId, studentId: sidA, studentName: 'Học sinh A', className: '9/1', nowMs: t0 });
+    await recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    await recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
+    await recordExamLeave({ attemptId: aStart.attempt.attemptId, studentId: sidA });
     const aWrong = {};
     for (const q of aStart.attempt.questions) {
       aWrong[q.qId] = q.options.find((o) => o.label === (q.qId === 'q1' ? '1' : q.qId === 'q2' ? '3' : '5')).displayOptionIndex;
     }
-    submitExamAttempt({ attemptId: aStart.attempt.attemptId, studentId: sidA, answers: aWrong, nowMs: t0 + 5_000 });
+    await submitExamAttempt({ attemptId: aStart.attempt.attemptId, studentId: sidA, answers: aWrong, nowMs: t0 + 5_000 });
 
     // Học sinh B: làm bình thường (60s), 0 lần rời trang, nhưng chọn chuỗi đáp án sai giống hệt A
-    const bStart = startExamAttempt({ examId, studentId: sidB, studentName: 'Học sinh B', className: '9/2', nowMs: t0 });
+    const bStart = await startExamAttempt({ examId, studentId: sidB, studentName: 'Học sinh B', className: '9/2', nowMs: t0 });
     const bWrong = {};
     for (const q of bStart.attempt.questions) {
       bWrong[q.qId] = q.options.find((o) => o.label === (q.qId === 'q1' ? '1' : q.qId === 'q2' ? '3' : '5')).displayOptionIndex;
     }
-    submitExamAttempt({ attemptId: bStart.attempt.attemptId, studentId: sidB, answers: bWrong, nowMs: t0 + 60_000 });
+    await submitExamAttempt({ attemptId: bStart.attempt.attemptId, studentId: sidB, answers: bWrong, nowMs: t0 + 60_000 });
 
-    const report = getAdminExamAttemptsReport();
+    const report = await getAdminExamAttemptsReport();
     const rowA = report.find((r) => r.studentId === sidA);
     const rowB = report.find((r) => r.studentId === sidB);
     assert.ok(rowA && rowA.needsReview);
@@ -611,7 +611,7 @@ test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leav
     assert.ok(rowB && rowB.needsReview);
     assert.ok(rowB.reviewReasons.some((s) => /giống hệt/i.test(s)));
   } finally {
-    deleteExamById(examId);
+    await deleteExamById(examId);
   }
 });
 
@@ -634,8 +634,8 @@ test('24. Grade isolation: student 8/4 only receives Grade 8 & gets 403 on Grade
 
   const lec8 = await createLecture({ title: 'Bài giảng Lớp 8 test', grade: '8', content: 'Nội dung lớp 8' });
   const lec9 = await createLecture({ title: 'Bài giảng Lớp 9 test', grade: '9', content: 'Nội dung lớp 9' });
-  const ex8 = createExam({ title: 'Đề Lớp 8 test', grade: 8, durationMinutes: 10, questions: [{ prompt: '1+1=?', options: ['1', '2'], correctIndex: 1 }] });
-  const ex9 = createExam({ title: 'Đề Lớp 9 test', grade: 9, durationMinutes: 10, questions: [{ prompt: '2+2=?', options: ['3', '4'], correctIndex: 1 }] });
+  const ex8 = await createExam({ title: 'Đề Lớp 8 test', grade: 8, durationMinutes: 10, questions: [{ prompt: '1+1=?', options: ['1', '2'], correctIndex: 1 }] });
+  const ex9 = await createExam({ title: 'Đề Lớp 9 test', grade: 9, durationMinutes: 10, questions: [{ prompt: '2+2=?', options: ['3', '4'], correctIndex: 1 }] });
 
   const reg = await registerStudent({
     fullName: `Học Sinh Tám Bốn ${Date.now()}`,
@@ -691,10 +691,56 @@ test('24. Grade isolation: student 8/4 only receives Grade 8 & gets 403 on Grade
   } finally {
     await deleteLecture(lec8.lecture.id);
     await deleteLecture(lec9.lecture.id);
-    deleteExamById(ex8.exam.id);
-    deleteExamById(ex9.exam.id);
+    await deleteExamById(ex8.exam.id);
+    await deleteExamById(ex9.exam.id);
     if (reg.profile?.id) await adminDeleteStudent(reg.profile.id);
     if (prevAdminPw === undefined) delete process.env.ADMIN_PASSWORD;
     else process.env.ADMIN_PASSWORD = prevAdminPw;
+  }
+});
+
+test('25. Exam mode: overdue attempt auto-submits on next check and immediately unlocks AI (/api/chat)', async () => {
+  const created = await createExam({
+    title: 'Đề hết giờ tự nộp',
+    grade: 7,
+    durationMinutes: 1,
+    singleAttempt: false,
+    questions: [{ id: 'q1', prompt: '5+5=?', options: ['9', '10'], correctIndex: 1 }],
+  });
+  const examId = created.exam.id;
+  const sid = `hs_timeout_${Date.now()}`;
+  const pastStart = Date.now() - 120_000; // Bắt đầu cách đây 2 phút (đã quá hạn 1 phút)
+
+  try {
+    const started = await startExamAttempt({
+      examId,
+      studentId: sid,
+      studentName: 'Học sinh Quá Giờ',
+      className: '7/1',
+      nowMs: pastStart,
+    });
+    assert.equal(started.ok, true);
+
+    // Yêu cầu tiếp theo kiểm tra trạng thái -> tự động nộp & mở khóa AI (trả về null)
+    const activeAfterTimeout = await getActiveExamAttemptForStudent(sid);
+    assert.equal(activeAfterTimeout, null);
+
+    // Đã tự nộp -> báo cáo admin ghi nhận autoSubmitted = true
+    const report = await getAdminExamAttemptsReport();
+    const row = report.find((r) => r.studentId === sid);
+    assert.ok(row);
+    assert.equal(row.autoSubmitted, true);
+
+    // AI không còn trả 403 EXAM_IN_PROGRESS
+    const { Readable } = await import('node:stream');
+    const req = Readable.from([JSON.stringify({ student_id: sid, message: 'Hỏi bài sau khi hết giờ' })]);
+    req.method = 'POST';
+    req.url = '/api/chat';
+    req.headers = { 'content-type': 'application/json' };
+    let status = 0;
+    await handleRequest(req, { writeHead(c) { status = c; }, end() {} });
+    assert.notEqual(status, 403);
+  } finally {
+    await deleteExamById(examId);
   }
 });

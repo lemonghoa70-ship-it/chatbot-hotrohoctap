@@ -137,3 +137,54 @@ create policy "lectures_public_read" on public.lectures for select using (true);
 
 drop policy if exists "practices_public_read" on public.practices;
 create policy "practices_public_read" on public.practices for select using (true);
+
+-- ==========================================
+-- BẢNG ĐỀ KIỂM TRA CHỐNG GIAN LẬN (exams) & LƯỢT THI (exam_attempts)
+-- Đáp án chỉ lưu ở bảng exams; server dùng SUPABASE_SERVICE_ROLE_KEY để đọc/chấm.
+-- ==========================================
+create table if not exists public.exams (
+  id text primary key,
+  title text not null,
+  grade integer not null check (grade between 6 and 9),
+  duration_minutes integer not null default 15,
+  single_attempt boolean not null default false,
+  questions jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.exam_attempts (
+  id text primary key,
+  exam_id text not null references public.exams(id) on delete cascade,
+  student_id text not null,
+  student_name text not null default '',
+  class_name text not null default '',
+  seed bigint not null,
+  started_at bigint not null,
+  expires_at bigint not null,
+  submitted_at bigint,
+  duration_seconds integer not null default 0,
+  leave_count integer not null default 0,
+  answers jsonb not null default '{}'::jsonb,
+  status text not null default 'in_progress' check (status in ('in_progress', 'submitted')),
+  score integer not null default 0,
+  total integer not null default 0,
+  wrong_signature text not null default '',
+  auto_submitted boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_exam_attempts_student_status on public.exam_attempts (student_id, status);
+create index if not exists idx_exam_attempts_exam_id on public.exam_attempts (exam_id);
+
+alter table public.exams enable row level security;
+alter table public.exam_attempts enable row level security;
+
+drop policy if exists "exams_service_only" on public.exams;
+create policy "exams_service_only" on public.exams for all using (public.is_admin());
+
+drop policy if exists "exam_attempts_self_or_admin" on public.exam_attempts;
+create policy "exam_attempts_self_or_admin" on public.exam_attempts for select using (auth.uid()::text = student_id or public.is_admin());
+
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on public.exams to anon, authenticated, service_role;
+grant select, insert, update, delete on public.exam_attempts to anon, authenticated, service_role;
