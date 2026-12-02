@@ -29,11 +29,13 @@ import {
   getPublicDashboardStats,
   getClassActivityStats,
   isValidSchoolClass,
+  parseGradeFromClassName,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
   createExam,
   listExamsForClient,
+  getExamMetaById,
   deleteExamById,
   startExamAttempt,
   getActiveExamAttemptForStudent,
@@ -1767,10 +1769,38 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, { ok: true, student });
     }
 
+    // Helper: xác định phạm vi khối lớp cho học sinh đã đăng nhập (không áp dụng cho khách & admin)
+    function resolveStudentGradeScope(auth) {
+      if (!auth || auth.profile?.role !== 'student') {
+        return { restricted: false, grade: null, invalidClass: false };
+      }
+      const g = parseGradeFromClassName(auth.profile.class_name);
+      if (!g) {
+        return { restricted: true, grade: null, invalidClass: true };
+      }
+      return { restricted: true, grade: g, invalidClass: false };
+    }
+
     // API: GET /api/lectures (Danh sách Bài giảng Phần 1)
     if (req.method === 'GET' && pathname === '/api/lectures') {
       try {
-        const lectures = await listLectures();
+        const auth = await authenticateRequest(req);
+        const scope = resolveStudentGradeScope(auth);
+        const parsedUrl = url.parse(req.url, true);
+        const reqGrade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+        if (scope.restricted) {
+          if (scope.invalidClass) {
+            return sendJson(res, 200, { ok: true, lectures: [], require_class_update: true, storage: getContentStorageMode() });
+          }
+          if (reqGrade && reqGrade !== scope.grade) {
+            return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+          }
+        }
+        let lectures = await listLectures();
+        const targetGrade = scope.restricted ? scope.grade : reqGrade;
+        if (targetGrade) {
+          lectures = lectures.filter((l) => !l.grade || l.grade === 'all' || Number(l.grade) === targetGrade);
+        }
         return sendJson(res, 200, { ok: true, lectures, storage: getContentStorageMode() });
       } catch (err) {
         return sendJson(res, 500, { ok: false, message: err.message });
@@ -1803,7 +1833,23 @@ export async function handleRequest(req, res) {
     // API: GET /api/practices (Danh sách đề tự luyện HTML mục 3)
     if (req.method === 'GET' && pathname === '/api/practices') {
       try {
-        const practices = await listPractices();
+        const auth = await authenticateRequest(req);
+        const scope = resolveStudentGradeScope(auth);
+        const parsedUrl = url.parse(req.url, true);
+        const reqGrade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+        if (scope.restricted) {
+          if (scope.invalidClass) {
+            return sendJson(res, 200, { ok: true, practices: [], require_class_update: true, storage: getContentStorageMode() });
+          }
+          if (reqGrade && reqGrade !== scope.grade) {
+            return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+          }
+        }
+        let practices = await listPractices();
+        const targetGrade = scope.restricted ? scope.grade : reqGrade;
+        if (targetGrade) {
+          practices = practices.filter((p) => !p.grade || p.grade === 'all' || Number(p.grade) === targetGrade);
+        }
         return sendJson(res, 200, { ok: true, practices, storage: getContentStorageMode() });
       } catch (err) {
         return sendJson(res, 500, { ok: false, message: err.message });
@@ -1835,9 +1881,20 @@ export async function handleRequest(req, res) {
 
     // API CHẾ ĐỘ LÀM BÀI KIỂM TRA CHỐNG GIAN LẬN
     if (req.method === 'GET' && pathname === '/api/exams') {
+      const auth = await authenticateRequest(req);
+      const scope = resolveStudentGradeScope(auth);
       const parsedUrl = url.parse(req.url, true);
-      const gradeFilter = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
-      return sendJson(res, 200, { ok: true, exams: listExamsForClient(gradeFilter) });
+      const reqGrade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+      if (scope.restricted) {
+        if (scope.invalidClass) {
+          return sendJson(res, 200, { ok: true, exams: [], require_class_update: true });
+        }
+        if (reqGrade && reqGrade !== scope.grade) {
+          return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+        }
+        return sendJson(res, 200, { ok: true, exams: listExamsForClient(scope.grade) });
+      }
+      return sendJson(res, 200, { ok: true, exams: listExamsForClient(reqGrade) });
     }
 
     if (req.method === 'GET' && pathname === '/api/exams/active') {
@@ -1848,7 +1905,12 @@ export async function handleRequest(req, res) {
 
     if (req.method === 'POST' && pathname === '/api/exams/start') {
       const auth = await authenticateRequest(req);
+      const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
+      const examMeta = getExamMetaById(body.exam_id);
+      if (scope.restricted && examMeta && (scope.invalidClass || Number(examMeta.grade) !== scope.grade)) {
+        return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+      }
       const studentId = auth?.userId || body.student_id || '';
       const studentName = auth?.profile?.full_name || body.student_name || '';
       const className = auth?.profile?.class_name || body.class_name || '';
@@ -1867,7 +1929,12 @@ export async function handleRequest(req, res) {
 
     if (req.method === 'POST' && pathname === '/api/exams/submit') {
       const auth = await authenticateRequest(req);
+      const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
+      const activeAtt = auth ? getActiveExamAttemptForStudent(auth.userId) : null;
+      if (scope.restricted && activeAtt && (scope.invalidClass || Number(activeAtt.grade) !== scope.grade)) {
+        return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+      }
       const r = submitExamAttempt({
         attemptId: body.attempt_id,
         studentId: auth?.userId || body.student_id,

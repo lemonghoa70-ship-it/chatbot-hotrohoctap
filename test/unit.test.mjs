@@ -9,6 +9,7 @@ import {
   getSecurityStatus,
   registerStudent,
   loginStudent,
+  loginAdmin,
   syncUserCloudData,
   getClassActivityStats,
   adminUpdateStudent,
@@ -611,5 +612,89 @@ test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leav
     assert.ok(rowB.reviewReasons.some((s) => /giống hệt/i.test(s)));
   } finally {
     deleteExamById(examId);
+  }
+});
+
+test('24. Grade isolation: student 8/4 only receives Grade 8 & gets 403 on Grade 9; guest and admin can access all grades 6-9', async () => {
+  const { Readable } = await import('node:stream');
+  const callApi = async (method, urlPath, token = '', body = null) => {
+    const req = Readable.from(body ? [JSON.stringify(body)] : []);
+    req.method = method;
+    req.url = urlPath;
+    req.headers = { 'content-type': 'application/json' };
+    if (token) req.headers.authorization = `Bearer ${token}`;
+    const out = { status: 0, body: '' };
+    const res = {
+      writeHead(code) { out.status = code; },
+      end(chunk) { out.body = String(chunk || ''); },
+    };
+    await handleRequest(req, res);
+    return { status: out.status, data: JSON.parse(out.body || '{}') };
+  };
+
+  const lec8 = await createLecture({ title: 'Bài giảng Lớp 8 test', grade: '8', content: 'Nội dung lớp 8' });
+  const lec9 = await createLecture({ title: 'Bài giảng Lớp 9 test', grade: '9', content: 'Nội dung lớp 9' });
+  const ex8 = createExam({ title: 'Đề Lớp 8 test', grade: 8, durationMinutes: 10, questions: [{ prompt: '1+1=?', options: ['1', '2'], correctIndex: 1 }] });
+  const ex9 = createExam({ title: 'Đề Lớp 9 test', grade: 9, durationMinutes: 10, questions: [{ prompt: '2+2=?', options: ['3', '4'], correctIndex: 1 }] });
+
+  const reg = await registerStudent({
+    fullName: `Học Sinh Tám Bốn ${Date.now()}`,
+    className: '8/4',
+    password: 'password123',
+    approved: true,
+  });
+  assert.equal(reg.ok, true);
+  const stuLogin = await loginStudent({ fullName: reg.profile.full_name, className: '8/4', password: 'password123' });
+  assert.equal(stuLogin.ok, true);
+  const stuToken = stuLogin.token;
+
+  const prevAdminPw = process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PASSWORD = 'test_admin_pw_123';
+  const admLogin = await loginAdmin({ email: 'admin', password: 'test_admin_pw_123' });
+  assert.equal(admLogin.ok, true);
+  const admToken = admLogin.token;
+
+  try {
+    // 1) Học sinh 8/4 chỉ nhận bài giảng & đề lớp 8
+    const stuLecs = await callApi('GET', '/api/lectures', stuToken);
+    assert.equal(stuLecs.status, 200);
+    assert.ok(stuLecs.data.lectures.some((l) => l.id === lec8.lecture.id));
+    assert.equal(stuLecs.data.lectures.some((l) => l.id === lec9.lecture.id), false);
+
+    const stuExams = await callApi('GET', '/api/exams', stuToken);
+    assert.equal(stuExams.status, 200);
+    assert.ok(stuExams.data.exams.some((e) => e.id === ex8.exam.id));
+    assert.equal(stuExams.data.exams.some((e) => e.id === ex9.exam.id), false);
+
+    // 2) Học sinh 8/4 gọi API lấy bài/đề lớp 9 -> bị từ chối 403
+    const stuGet9 = await callApi('GET', '/api/exams?grade=9', stuToken);
+    assert.equal(stuGet9.status, 403);
+    assert.match(stuGet9.data.message, /không thuộc khối lớp của em/i);
+
+    const stuStart9 = await callApi('POST', '/api/exams/start', stuToken, { exam_id: ex9.exam.id });
+    assert.equal(stuStart9.status, 403);
+    assert.match(stuStart9.data.message, /không thuộc khối lớp của em/i);
+
+    // 3) Khách chưa đăng nhập vẫn xem được cả lớp 6–9 (lớp 8 & lớp 9)
+    const guest8 = await callApi('GET', '/api/exams?grade=8');
+    const guest9 = await callApi('GET', '/api/exams?grade=9');
+    assert.equal(guest8.status, 200);
+    assert.equal(guest9.status, 200);
+    assert.ok(guest8.data.exams.some((e) => e.id === ex8.exam.id));
+    assert.ok(guest9.data.exams.some((e) => e.id === ex9.exam.id));
+
+    // 4) Tài khoản quản trị xem được mọi khối
+    const admAll = await callApi('GET', '/api/exams', admToken);
+    assert.equal(admAll.status, 200);
+    assert.ok(admAll.data.exams.some((e) => e.id === ex8.exam.id));
+    assert.ok(admAll.data.exams.some((e) => e.id === ex9.exam.id));
+  } finally {
+    await deleteLecture(lec8.lecture.id);
+    await deleteLecture(lec9.lecture.id);
+    deleteExamById(ex8.exam.id);
+    deleteExamById(ex9.exam.id);
+    if (reg.profile?.id) await adminDeleteStudent(reg.profile.id);
+    if (prevAdminPw === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevAdminPw;
   }
 });

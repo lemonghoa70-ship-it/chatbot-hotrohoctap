@@ -162,6 +162,11 @@ export function listExamsForClient(grade = null) {
   return filtered.map(sanitizeExamMeta);
 }
 
+export function getExamMetaById(examId) {
+  const exam = readExamsStore().find((e) => e.id === examId);
+  return exam ? sanitizeExamMeta(exam) : null;
+}
+
 export function deleteExamById(examId) {
   const list = readExamsStore().filter((e) => e.id !== examId);
   writeExamsStore(list);

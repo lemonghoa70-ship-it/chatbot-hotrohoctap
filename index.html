@@ -350,13 +350,16 @@
 
         <!-- Bộ chọn lớp THCS -->
         <div class="flex flex-wrap items-center gap-2 max-w-full">
-          <span data-i18n="labelGrade" class="text-[11px] font-semibold text-slate-600 hidden sm:inline">Chọn lớp:</span>
-          <div class="inline-flex flex-wrap items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 max-w-full" role="group" aria-label="Chọn lớp">
-            <button type="button" onclick="setSelectedGrade(6, true)" id="grade-btn-6" data-i18n="grade6" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 6</button>
-            <button type="button" onclick="setSelectedGrade(7, true)" id="grade-btn-7" data-i18n="grade7" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 7</button>
-            <button type="button" onclick="setSelectedGrade(8, true)" id="grade-btn-8" data-i18n="grade8" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 8</button>
-            <button type="button" onclick="setSelectedGrade(9, true)" id="grade-btn-9" data-i18n="grade9" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-semibold rounded-lg grade-accent-bg shadow-2xs transition">Lớp 9</button>
+          <div id="grade-switcher-group" class="flex flex-wrap items-center gap-2 max-w-full">
+            <span data-i18n="labelGrade" class="text-[11px] font-semibold text-slate-600 hidden sm:inline">Chọn lớp:</span>
+            <div class="inline-flex flex-wrap items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 max-w-full" role="group" aria-label="Chọn lớp">
+              <button type="button" onclick="setSelectedGrade(6, true)" id="grade-btn-6" data-i18n="grade6" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 6</button>
+              <button type="button" onclick="setSelectedGrade(7, true)" id="grade-btn-7" data-i18n="grade7" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 7</button>
+              <button type="button" onclick="setSelectedGrade(8, true)" id="grade-btn-8" data-i18n="grade8" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-700 transition">Lớp 8</button>
+              <button type="button" onclick="setSelectedGrade(9, true)" id="grade-btn-9" data-i18n="grade9" class="btn-bounce grade-pill-btn px-2.5 py-1 text-xs font-semibold rounded-lg grade-accent-bg shadow-2xs transition">Lớp 9</button>
+            </div>
           </div>
+          <span id="student-fixed-grade-badge" class="hidden px-3 py-1 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800"></span>
         </div>
       </div>
     </div>
@@ -519,6 +522,15 @@
       </div>
 
       <!-- THANH CHUYỂN 2 PHẦN CHÍNH: BÀI GIẢNG & BÀI ÔN TẬP -->
+      <div id="legacy-class-fix-banner" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5 shadow-xs">
+        <div class="text-xs sm:text-sm font-bold text-amber-950">⚠️ Tài khoản của em chưa đúng định dạng lớp. Em hãy chọn lại lớp để xem bài giảng và đề ôn tập của khối mình nhé!</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="banner-fix-grade" onchange="populateClassOptionsForGrade('banner-fix-grade','banner-fix-class')" class="rounded-xl border border-amber-300 px-3 py-1.5 text-xs bg-white font-semibold"></select>
+          <select id="banner-fix-class" class="rounded-xl border border-amber-300 px-3 py-1.5 text-xs bg-white font-semibold"></select>
+          <button type="button" onclick="saveBannerUpdatedClass()" class="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">Xác nhận lớp</button>
+        </div>
+      </div>
+
       <section class="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Hai phần học tập chính">
         <button type="button" id="section-btn-lecture" onclick="switchAppSection('lecture')" class="text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3">
           <div class="min-w-0">
@@ -2059,7 +2071,15 @@
     }
 
     async function setSelectedGrade(gradeNum, userInitiated = false) {
-      selectedGrade = [6, 7, 8, 9].includes(Number(gradeNum)) ? Number(gradeNum) : 9;
+      let targetGrade = [6, 7, 8, 9].includes(Number(gradeNum)) ? Number(gradeNum) : 9;
+      try {
+        const p = typeof getAuthProfile === 'function' ? getAuthProfile() : null;
+        if (p && p.role === 'student') {
+          const accGrade = parseGradeFromClassName(p.class_name);
+          if (accGrade) targetGrade = accGrade;
+        }
+      } catch {}
+      selectedGrade = targetGrade;
       document.documentElement.setAttribute('data-grade', String(selectedGrade));
       try {
         localStorage.setItem(LOCAL_KEY_SELECTED_GRADE, String(selectedGrade));
@@ -4160,8 +4180,9 @@
       const isAdmin = data.profile?.role === 'admin';
       isAdminAuthenticated = isAdmin;
       updateAdminAuthUI();
+      syncStudentGradeLockUI();
       if (isAdmin) { loadCloudAdminStudents(); loadAdminExamData(); }
-      else { syncActiveExamSession(); }
+      else { syncActiveExamSession(); loadLecturesList(); loadPracticesList(); loadExamsList(); }
       renderStudentStatsUI(data);
       resetInactivityTimer();
     }
@@ -4254,6 +4275,7 @@
       clearImage();
       closeLogoutConfirmModal();
       updateAdminAuthUI();
+      syncStudentGradeLockUI();
       renderStudentStatsUI();
       switchMainTab('chat');
       showToast(currentLang === 'vi' ? 'Đã đăng xuất. Hẹn gặp lại em!' : 'Logged out. See you again!');
@@ -4643,7 +4665,11 @@
         document.getElementById('pr-class').textContent = className;
         document.getElementById('pr-class-update-box')?.classList.add('hidden');
         const g = parseGradeFromClassName(className);
-        if (g) setSelectedGrade(g, false);
+        if (g) await setSelectedGrade(g, false);
+        syncStudentGradeLockUI();
+        loadLecturesList();
+        loadPracticesList();
+        loadExamsList();
         showToast(`Đã cập nhật lớp thành ${className}!`);
       } catch {
         showToast('Không thể kết nối máy chủ.');
@@ -4853,7 +4879,7 @@
 
     async function loadLecturesList() {
       try {
-        const res = await fetch('/api/lectures');
+        const res = await fetch('/api/lectures', { headers: getAuthHeaders() });
         const data = await res.json();
         cachedLectures = Array.isArray(data.lectures) ? data.lectures : [];
       } catch {
@@ -4992,7 +5018,7 @@
     async function loadPracticesList() {
       let combined = [...getLocalPractices()];
       try {
-        const res = await fetch('/api/practices');
+        const res = await fetch('/api/practices', { headers: getAuthHeaders() });
         const data = await res.json();
         if (res.ok && Array.isArray(data.practices)) {
           data.practices.forEach(srv => {
@@ -5614,6 +5640,74 @@
     let examTimerInterval = null;
     let lastExamLeaveAt = 0;
 
+    function syncStudentGradeLockUI() {
+      const profile = typeof getAuthProfile === 'function' ? getAuthProfile() : null;
+      const switcher = document.getElementById('grade-switcher-group');
+      const fixedBadge = document.getElementById('student-fixed-grade-badge');
+      const fixBanner = document.getElementById('legacy-class-fix-banner');
+      const pracWrapper = document.getElementById('practice-list-wrapper');
+
+      if (!profile || profile.role !== 'student') {
+        switcher?.classList.remove('hidden');
+        fixedBadge?.classList.add('hidden');
+        fixBanner?.classList.add('hidden');
+        pracWrapper?.classList.remove('hidden');
+        return;
+      }
+
+      const accGrade = parseGradeFromClassName(profile.class_name);
+      switcher?.classList.add('hidden');
+      if (fixedBadge) {
+        fixedBadge.textContent = accGrade
+          ? `Toán ${accGrade} – Lớp ${profile.class_name}`
+          : `Lớp ${profile.class_name || '?'} (cần cập nhật)`;
+        fixedBadge.classList.remove('hidden');
+      }
+      if (!accGrade) {
+        fixBanner?.classList.remove('hidden');
+        pracWrapper?.classList.add('hidden');
+        initTwoStepClassSelect('banner-fix-grade', 'banner-fix-class', selectedGrade || 9, false);
+      } else {
+        fixBanner?.classList.add('hidden');
+        pracWrapper?.classList.remove('hidden');
+      }
+    }
+
+    async function saveBannerUpdatedClass() {
+      const className = document.getElementById('banner-fix-class')?.value;
+      if (!isValidSchoolClass(className)) {
+        showToast('Vui lòng chọn lớp hợp lệ.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/account/update-class', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ class_name: className })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Không cập nhật được lớp.');
+          return;
+        }
+        const profile = getAuthProfile();
+        if (profile) {
+          profile.class_name = className;
+          localStorage.setItem(LOCAL_KEY_AUTH_PROFILE, JSON.stringify(profile));
+          applyAuthProfileUI(profile);
+        }
+        const g = parseGradeFromClassName(className);
+        if (g) await setSelectedGrade(g, false);
+        syncStudentGradeLockUI();
+        loadLecturesList();
+        loadPracticesList();
+        loadExamsList();
+        showToast(`Đã cập nhật lớp thành ${className}!`);
+      } catch {
+        showToast('Không thể kết nối máy chủ.');
+      }
+    }
+
     function syncExamAiLockUI() {
       const locked = Boolean(activeExamAttempt);
       document.getElementById('exam-ai-lock-banner')?.classList.toggle('hidden', !locked);
@@ -5632,7 +5726,7 @@
 
     async function loadExamsList() {
       try {
-        const res = await fetch('/api/exams');
+        const res = await fetch('/api/exams', { headers: getAuthHeaders() });
         const data = await res.json();
         cachedExams = Array.isArray(data.exams) ? data.exams : [];
       } catch {
@@ -5919,6 +6013,7 @@
         } catch {}
       }
       updateAdminAuthUI();
+      syncStudentGradeLockUI();
       renderStudentStatsUI();
       animateStatsCountUp();
       loadPublicDashboardStats();
