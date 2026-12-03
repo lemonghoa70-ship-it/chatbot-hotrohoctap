@@ -874,3 +874,38 @@ test('28. Presentation mode: strips pedagogical notes, enforces >=32px/48px clam
   assert.equal(cleaned.includes('Ghi chú sư phạm'), false);
   assert.equal(cleaned.includes('Nội dung chính'), true);
 });
+
+test('29. Presentation mode for uploaded HTML lecture (Bài 14): hides sidebar/header/CSV/GV notes, scales >=32px/48px, bridges Slide tiếp theo & keys', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /id="pres-iframe-stage"/);
+  assert.match(html, /id="pres-html-iframe"/);
+
+  const fnMatch = html.match(/function buildHtmlLecturePresentationSrcdoc\(rawHtml, initialScale = 1\) \{[\s\S]*?return out;\r?\n    \}/);
+  assert.ok(fnMatch, 'Expected buildHtmlLecturePresentationSrcdoc in index.html');
+  const buildFn = new Function(`${fnMatch[0]}\nreturn buildHtmlLecturePresentationSrcdoc;`)();
+
+  const bai14Sample = `<!DOCTYPE html><html><head><title>Bài 14. Cung và dây của một đường tròn</title></head><body>
+    <header class="topbar"><button>Chế độ</button><button>Xuất CSV</button></header>
+    <aside class="sidebar">HĐ 1 ... Slide 1 ... Slide 25</aside>
+    <main class="slide-stage">
+      <div class="slide active">
+        <h1>Bài 14. Cung và dây của một đường tròn</h1>
+        <p>Định lí: Trong một đường tròn, hai cung bị chắn bởi hai dây song song thì bằng nhau.</p>
+        <div class="teacher-note">Ghi chú sư phạm: GV cho HS đo trên hình</div>
+      </div>
+      <button id="next-btn">Slide tiếp theo</button>
+    </main>
+  </body></html>`;
+
+  const srcdoc = buildFn(bai14Sample, 1.2);
+  assert.match(srcdoc, /id="pres-injected-style"/);
+  assert.match(srcdoc, /id="pres-injected-bridge"/);
+  assert.match(srcdoc, /--pres-scale:\s*1\.2/);
+  assert.match(srcdoc, /font-size:\s*clamp\(48px,/);
+  assert.match(srcdoc, /font-size:\s*clamp\(32px,/);
+  assert.match(srcdoc, /\.teacher-note/);
+  assert.match(srcdoc, /slide tiếp theo/);
+  assert.match(srcdoc, /pres-exit/);
+  assert.match(srcdoc, /pres-next/);
+  assert.match(srcdoc, /pres-prev/);
+});

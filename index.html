@@ -1417,6 +1417,9 @@
       <h1 id="pres-slide-title" class="pres-title w-full"></h1>
       <div id="pres-slide-body" class="pres-body w-full space-y-4"></div>
     </div>
+    <div id="pres-iframe-stage" class="hidden flex-1 w-full overflow-hidden">
+      <iframe id="pres-html-iframe" sandbox="allow-scripts allow-same-origin allow-forms" class="w-full h-full border-0 bg-white"></iframe>
+    </div>
     <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-500 shrink-0 pt-2 border-t border-slate-200">
       <div class="flex items-center gap-2" onclick="event.stopPropagation()">
         <button type="button" onclick="prevPresentationSlide()" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-800">← Trước</button>
@@ -6324,8 +6327,137 @@
     let presSlides = [];
     let presIndex = 0;
     let presActive = false;
+    let presIsHtmlIframe = false;
     let presTimerInterval = null;
     let presSlideStartedAt = 0;
+
+    function buildHtmlLecturePresentationSrcdoc(rawHtml, initialScale = 1) {
+      const injectedCss = `
+<style id="pres-injected-style">
+  :root { --pres-scale: ${Number(initialScale) || 1}; }
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+  aside, nav, header,
+  [class*="sidebar"], [id*="sidebar"],
+  [class*="slide-list"], [id*="slide-list"],
+  [class*="toc"], [class*="outline"], [class*="left-panel"],
+  [class*="topbar"], [class*="toolbar"], [class*="header"],
+  [class*="export"], button[onclick*="csv" i], button[onclick*="export" i],
+  .teacher-note, .pedagogical-note, .gv-note,
+  [class*="teacher-note"], [class*="pedagog"], [data-teacher-note], [data-gv-note] {
+    display: none !important;
+  }
+  main, [class*="slide-stage"], [class*="slide-content"], [class*="main-content"], .slide.active {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100vh !important;
+    margin: 0 !important;
+    padding: 24px 40px !important;
+    background: #ffffff !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  h1, h2, .slide-title {
+    font-size: clamp(48px, calc(3.2vw * var(--pres-scale, 1)), 76px) !important;
+    line-height: 1.15 !important;
+    font-weight: 800 !important;
+    color: #020617 !important;
+  }
+  p, li, td, th, .slide-body, .slide-text {
+    font-size: clamp(32px, calc(2.0vw * var(--pres-scale, 1)), 46px) !important;
+    line-height: 1.38 !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+  }
+  .katex { font-size: 1.25em !important; }
+  svg {
+    max-width: 100% !important;
+    max-height: 44vh !important;
+    width: auto !important;
+    height: auto !important;
+  }
+</style>`;
+
+      const injectedJs = `
+<script id="pres-injected-bridge">
+(function() {
+  function hideChromeAndNotes() {
+    document.querySelectorAll('button, a, div, section, aside').forEach(function(el) {
+      var txt = (el.textContent || '').trim();
+      if (el.tagName === 'BUTTON' && /xuất csv|chế độ|trình chiếu/i.test(txt) && txt.length < 40) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+      if (/^(?:ghi chú sư phạm|ghi chú gv|lưu ý giáo viên|lưu ý \\(gv\\)|pedagogical note)/i.test(txt) && el.children.length <= 4) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+      if (/^HĐ\\s*1\\b/i.test(txt) && /Slide\\s*1\\b/i.test(txt) && el.offsetWidth > 0 && el.offsetWidth < 420 && el.offsetHeight > 250) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  }
+  function findNavButton(dir) {
+    var re = dir === 'next' ? /slide tiếp theo|tiếp theo|tiếp\\s*→|next/i : /slide trước|←\\s*trước|quay lại|prev/i;
+    var btns = Array.from(document.querySelectorAll('button, [role="button"], a'));
+    var hit = btns.find(function(b) { return re.test((b.textContent || '').trim()); });
+    if (hit) return hit;
+    return document.querySelector(dir === 'next' ? '#next-btn, .next-btn, [data-action="next"]' : '#prev-btn, .prev-btn, [data-action="prev"]');
+  }
+  function syncCounter() {
+    var m = (document.body.innerText || '').match(/(\\d+)\\s*\\/\\s*(\\d+)/);
+    if (m) {
+      window.parent.postMessage({ type: 'pres-counter', text: m[1] + ' / ' + m[2] }, '*');
+    }
+  }
+  function triggerNav(dir) {
+    var btn = findNavButton(dir);
+    if (btn) { btn.click(); }
+    else {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: dir === 'next' ? 'ArrowRight' : 'ArrowLeft', bubbles: true }));
+    }
+    setTimeout(function() { hideChromeAndNotes(); syncCounter(); }, 40);
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev.data || {};
+    if (d.type === 'pres-next') triggerNav('next');
+    else if (d.type === 'pres-prev') triggerNav('prev');
+    else if (d.type === 'pres-scale') document.documentElement.style.setProperty('--pres-scale', String(d.scale || 1));
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') {
+      e.preventDefault(); triggerNav('next');
+      window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault(); triggerNav('prev');
+      window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'pres-exit' }, '*');
+    }
+  });
+  document.addEventListener('click', function(e) {
+    if (e.target && e.target.closest('button, a, input, select, textarea, label')) return;
+    triggerNav('next');
+    window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+  });
+  window.addEventListener('DOMContentLoaded', function() { hideChromeAndNotes(); syncCounter(); });
+  setTimeout(function() { hideChromeAndNotes(); syncCounter(); }, 120);
+})();
+<\\/script>`;
+
+      let out = String(rawHtml || '');
+      if (/<\/head>/i.test(out)) out = out.replace(/<\/head>/i, `${injectedCss}\n</head>`);
+      else out = `${injectedCss}\n${out}`;
+      if (/<\/body>/i.test(out)) out = out.replace(/<\/body>/i, `${injectedJs}\n</body>`);
+      else out = `${out}\n${injectedJs}`;
+      return out;
+    }
 
     function stripPedagogicalNotes(raw) {
       let s = String(raw || '');
@@ -6384,6 +6516,12 @@
     function applyPresentationFontScale() {
       const ov = document.getElementById('presentation-overlay');
       if (ov) ov.style.setProperty('--pres-scale', String(presFontScale));
+      if (presIsHtmlIframe) {
+        const frame = document.getElementById('pres-html-iframe');
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: 'pres-scale', scale: presFontScale }, '*');
+        }
+      }
     }
 
     function adjustPresentationFontScale(delta) {
@@ -6424,6 +6562,11 @@
 
     function nextPresentationSlide() {
       if (!presActive) return;
+      if (presIsHtmlIframe) {
+        document.getElementById('pres-html-iframe')?.contentWindow?.postMessage({ type: 'pres-next' }, '*');
+        startPresentationActivityTimer();
+        return;
+      }
       if (presIndex < presSlides.length - 1) {
         presIndex += 1;
         renderPresentationSlide();
@@ -6432,6 +6575,11 @@
 
     function prevPresentationSlide() {
       if (!presActive) return;
+      if (presIsHtmlIframe) {
+        document.getElementById('pres-html-iframe')?.contentWindow?.postMessage({ type: 'pres-prev' }, '*');
+        startPresentationActivityTimer();
+        return;
+      }
       if (presIndex > 0) {
         presIndex -= 1;
         renderPresentationSlide();
@@ -6471,29 +6619,59 @@
         return;
       }
 
-      presSlides = parseLectureIntoSlides(lectureData);
       presIndex = 0;
       presActive = true;
+      presIsHtmlIframe = Boolean(lectureData.htmlContent);
       const ov = document.getElementById('presentation-overlay');
       const badge = document.getElementById('pres-lesson-badge');
+      const slideStage = document.getElementById('pres-slide-stage');
+      const iframeStage = document.getElementById('pres-iframe-stage');
+      const iframeEl = document.getElementById('pres-html-iframe');
       if (badge) badge.textContent = `Toán ${selectedGrade} · ${lectureData.title}`;
       applyPresentationFontScale();
+      if (presIsHtmlIframe && iframeEl) {
+        slideStage?.classList.add('hidden');
+        iframeStage?.classList.remove('hidden');
+        iframeEl.srcdoc = buildHtmlLecturePresentationSrcdoc(lectureData.htmlContent, presFontScale);
+        const cntEl = document.getElementById('pres-slide-counter');
+        if (cntEl) cntEl.textContent = 'HTML Slide';
+        startPresentationActivityTimer();
+      } else {
+        iframeStage?.classList.add('hidden');
+        slideStage?.classList.remove('hidden');
+        if (iframeEl) iframeEl.srcdoc = '';
+        presSlides = parseLectureIntoSlides(lectureData);
+        renderPresentationSlide();
+      }
       if (ov) {
         ov.classList.remove('hidden');
         if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {});
         else if (ov.webkitRequestFullscreen) ov.webkitRequestFullscreen();
       }
-      renderPresentationSlide();
     }
 
     function closePresentationMode() {
       if (!presActive) return;
       presActive = false;
+      presIsHtmlIframe = false;
       if (presTimerInterval) clearInterval(presTimerInterval);
+      const iframeEl = document.getElementById('pres-html-iframe');
+      if (iframeEl) iframeEl.srcdoc = '';
       document.getElementById('presentation-overlay')?.classList.add('hidden');
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
     }
+
+    window.addEventListener('message', (ev) => {
+      if (!presActive) return;
+      const d = ev.data || {};
+      if (d.type === 'pres-exit') closePresentationMode();
+      else if (d.type === 'pres-timer-reset') startPresentationActivityTimer();
+      else if (d.type === 'pres-counter' && d.text) {
+        const cntEl = document.getElementById('pres-slide-counter');
+        if (cntEl) cntEl.textContent = d.text;
+      }
+    });
 
     document.addEventListener('fullscreenchange', () => {
       if (presActive && !document.fullscreenElement && !document.webkitFullscreenElement) {
