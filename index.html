@@ -6331,6 +6331,12 @@
     let presTimerInterval = null;
     let presSlideStartedAt = 0;
 
+    function computeProjectorFitScale(vw, vh, sw, sh, userScale = 1) {
+      if (!vw || !vh || !sw || !sh) return Number(userScale) || 1;
+      const fit = Math.min((vw * 0.94) / sw, (vh * 0.9) / sh);
+      return Math.max(0.5, Math.round(fit * (Number(userScale) || 1) * 1000) / 1000);
+    }
+
     function buildHtmlLecturePresentationSrcdoc(rawHtml, initialScale = 1) {
       const injectedCss = `
 <style id="pres-injected-style">
@@ -6340,9 +6346,12 @@
     color: #0f172a !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
+    width: 100vw !important;
+    height: 100vh !important;
     overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
   }
   aside, nav, header,
   [class*="sidebar"], [id*="sidebar"],
@@ -6354,32 +6363,31 @@
   [class*="teacher-note"], [class*="pedagog"], [data-teacher-note], [data-gv-note] {
     display: none !important;
   }
-  main, [class*="slide-stage"], [class*="slide-content"], [class*="main-content"], .slide.active {
-    width: 100% !important;
-    max-width: 100% !important;
-    height: 100vh !important;
-    margin: 0 !important;
-    padding: 24px 40px !important;
+  .pres-stage-target {
+    width: 820px !important;
+    max-width: 820px !important;
+    margin: 0 auto !important;
+    padding: 24px 32px !important;
     background: #ffffff !important;
-    overflow: hidden !important;
     box-sizing: border-box !important;
+    transform-origin: center center !important;
   }
-  h1, h2, .slide-title {
-    font-size: clamp(48px, calc(3.2vw * var(--pres-scale, 1)), 76px) !important;
-    line-height: 1.15 !important;
+  .pres-stage-target h1, .pres-stage-target h2, .pres-stage-target .slide-title {
+    font-size: 42px !important;
+    line-height: 1.18 !important;
     font-weight: 800 !important;
     color: #020617 !important;
   }
-  p, li, td, th, .slide-body, .slide-text {
-    font-size: clamp(32px, calc(2.0vw * var(--pres-scale, 1)), 46px) !important;
+  .pres-stage-target p, .pres-stage-target li, .pres-stage-target td, .pres-stage-target th, .pres-stage-target .slide-body, .pres-stage-target .slide-text {
+    font-size: 28px !important;
     line-height: 1.38 !important;
     font-weight: 600 !important;
     color: #0f172a !important;
   }
-  .katex { font-size: 1.25em !important; }
-  svg {
+  .pres-stage-target .katex { font-size: 1.25em !important; }
+  .pres-stage-target svg {
     max-width: 100% !important;
-    max-height: 44vh !important;
+    max-height: 300px !important;
     width: auto !important;
     height: auto !important;
   }
@@ -6388,19 +6396,37 @@
       const injectedJs = `
 <script id="pres-injected-bridge">
 (function() {
+  var userScale = ${Number(initialScale) || 1};
   function hideChromeAndNotes() {
     document.querySelectorAll('button, a, div, section, aside').forEach(function(el) {
       var txt = (el.textContent || '').trim();
-      if (el.tagName === 'BUTTON' && /xuất csv|chế độ|trình chiếu/i.test(txt) && txt.length < 40) {
+      if (el.tagName === 'BUTTON' && /xuất csv|chế độ|trình chiếu|chạy giờ/i.test(txt) && txt.length < 40) {
         el.style.setProperty('display', 'none', 'important');
       }
-      if (/^(?:ghi chú sư phạm|ghi chú gv|lưu ý giáo viên|lưu ý \\(gv\\)|pedagogical note)/i.test(txt) && el.children.length <= 4) {
+      if (/^(?:ghi chú sư phạm|ghi chú gv|lưu ý giáo viên|lưu ý \\(gv\\)|pedagogical note)/i.test(txt) && el.children.length <= 6) {
         el.style.setProperty('display', 'none', 'important');
       }
-      if (/^HĐ\\s*1\\b/i.test(txt) && /Slide\\s*1\\b/i.test(txt) && el.offsetWidth > 0 && el.offsetWidth < 420 && el.offsetHeight > 250) {
+      if (/HĐ\\s*1\\b/i.test(txt) && /Slide\\s*1\\b/i.test(txt) && el.offsetWidth > 0 && el.offsetWidth < 460 && el.offsetHeight > 200) {
         el.style.setProperty('display', 'none', 'important');
       }
     });
+  }
+  function getStageEl() {
+    return document.querySelector('main, [class*="slide-stage"], [class*="slide-content"], [class*="main-content"], .slide.active, #slide-container, article') || document.body;
+  }
+  function fitSlideToScreen() {
+    var stage = getStageEl();
+    if (!stage) return;
+    stage.classList.add('pres-stage-target');
+    stage.style.transform = 'none';
+    var sw = Math.max(stage.scrollWidth || 0, stage.offsetWidth || 0, 820);
+    var sh = Math.max(stage.scrollHeight || 0, stage.offsetHeight || 0, 420);
+    var vw = window.innerWidth || 1366;
+    var vh = window.innerHeight || 768;
+    var fit = Math.min((vw * 0.94) / sw, (vh * 0.9) / sh);
+    var ratio = Math.max(0.5, Math.round(fit * userScale * 1000) / 1000);
+    stage.style.transformOrigin = 'center center';
+    stage.style.transform = 'scale(' + ratio + ')';
   }
   function findNavButton(dir) {
     var re = dir === 'next' ? /slide tiếp theo|tiếp theo|tiếp\\s*→|next/i : /slide trước|←\\s*trước|quay lại|prev/i;
@@ -6421,14 +6447,15 @@
     else {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: dir === 'next' ? 'ArrowRight' : 'ArrowLeft', bubbles: true }));
     }
-    setTimeout(function() { hideChromeAndNotes(); syncCounter(); }, 40);
+    setTimeout(function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); }, 40);
   }
   window.addEventListener('message', function(ev) {
     var d = ev.data || {};
     if (d.type === 'pres-next') triggerNav('next');
     else if (d.type === 'pres-prev') triggerNav('prev');
-    else if (d.type === 'pres-scale') document.documentElement.style.setProperty('--pres-scale', String(d.scale || 1));
+    else if (d.type === 'pres-scale') { userScale = Number(d.scale) || 1; fitSlideToScreen(); }
   });
+  window.addEventListener('resize', fitSlideToScreen);
   document.addEventListener('keydown', function(e) {
     if (e.key === 'ArrowRight' || e.key === ' ') {
       e.preventDefault(); triggerNav('next');
@@ -6446,8 +6473,9 @@
     triggerNav('next');
     window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
   });
-  window.addEventListener('DOMContentLoaded', function() { hideChromeAndNotes(); syncCounter(); });
-  setTimeout(function() { hideChromeAndNotes(); syncCounter(); }, 120);
+  window.addEventListener('DOMContentLoaded', function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); });
+  window.addEventListener('load', function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); });
+  setTimeout(function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); }, 150);
 })();
 <\\/script>`;
 

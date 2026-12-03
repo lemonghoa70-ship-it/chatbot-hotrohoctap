@@ -901,11 +901,24 @@ test('29. Presentation mode for uploaded HTML lecture (Bài 14): hides sidebar/h
   assert.match(srcdoc, /id="pres-injected-style"/);
   assert.match(srcdoc, /id="pres-injected-bridge"/);
   assert.match(srcdoc, /--pres-scale:\s*1\.2/);
-  assert.match(srcdoc, /font-size:\s*clamp\(48px,/);
-  assert.match(srcdoc, /font-size:\s*clamp\(32px,/);
+  assert.match(srcdoc, /style\.transform\s*=\s*'scale\('/);
+  assert.match(srcdoc, /font-size:\s*42px\s*!important/);
+  assert.match(srcdoc, /font-size:\s*28px\s*!important/);
   assert.match(srcdoc, /\.teacher-note/);
+  assert.match(srcdoc, /chạy giờ/);
   assert.match(srcdoc, /slide tiếp theo/);
   assert.match(srcdoc, /pres-exit/);
   assert.match(srcdoc, /pres-next/);
   assert.match(srcdoc, /pres-prev/);
+
+  // Kiểm tra trên 1920x1080 và 1366x768: cỡ chữ hiển thị tương đương >= 40px (nội dung) và >= 60px (tiêu đề)
+  const fitMatch = html.match(/function computeProjectorFitScale\(vw, vh, sw, sh, userScale = 1\) \{[\s\S]*?\n    \}/);
+  assert.ok(fitMatch, 'Expected computeProjectorFitScale in index.html');
+  const fitFn = new Function(`${fitMatch[0]}\nreturn computeProjectorFitScale;`)();
+  const ratio1080 = fitFn(1920, 1080, 820, 460, 1);
+  const ratio768 = fitFn(1366, 768, 820, 460, 1);
+  assert.ok(28 * ratio1080 >= 40, `1920x1080 body=${28 * ratio1080}`);
+  assert.ok(42 * ratio1080 >= 60, `1920x1080 title=${42 * ratio1080}`);
+  assert.ok(28 * ratio768 >= 40, `1366x768 body=${28 * ratio768}`);
+  assert.ok(42 * ratio768 >= 60, `1366x768 title=${42 * ratio768}`);
 });
