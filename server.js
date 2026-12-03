@@ -40,8 +40,10 @@ import {
   deleteExamById,
   startExamAttempt,
   getActiveExamAttemptForStudent,
+  advanceExamQuestion,
   recordExamLeave,
   submitExamAttempt,
+  getExamReviewAfterClose,
   getAdminExamAttemptsReport,
 } from './examMode.js';
 import { createRequire } from 'module';
@@ -1951,6 +1953,31 @@ export async function handleRequest(req, res) {
       const auth = await authenticateRequest(req);
       const body = await readRequestBody(req);
       const r = await recordExamLeave({ attemptId: body.attempt_id, studentId: auth?.userId || body.student_id });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/exams/advance') {
+      const auth = await authenticateRequest(req);
+      const body = await readRequestBody(req);
+      const r = await advanceExamQuestion({
+        attemptId: body.attempt_id,
+        studentId: auth?.userId || body.student_id,
+        questionId: body.question_id,
+        chosenOptionIndex: body.chosen_option_index,
+        direction: body.direction || 'next',
+      });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/exams/review') {
+      const auth = await authenticateRequest(req);
+      const attemptId = String(parsedUrl.query?.attempt_id || '').trim();
+      const r = await getExamReviewAfterClose({
+        attemptId,
+        studentId: auth?.userId || parsedUrl.query?.student_id || '',
+      });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
     }

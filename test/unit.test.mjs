@@ -35,8 +35,10 @@ import {
   deleteExamById,
   startExamAttempt,
   getActiveExamAttemptForStudent,
+  advanceExamQuestion,
   recordExamLeave,
   submitExamAttempt,
+  getExamReviewAfterClose,
   getAdminExamAttemptsReport,
 } from '../examMode.js';
 import {
@@ -921,4 +923,99 @@ test('29. Presentation mode for uploaded HTML lecture (Bài 14): hides sidebar/h
   assert.ok(42 * ratio1080 >= 60, `1920x1080 title=${42 * ratio1080}`);
   assert.ok(28 * ratio768 >= 40, `1366x768 body=${28 * ratio768}`);
   assert.ok(42 * ratio768 >= 60, `1366x768 title=${42 * ratio768}`);
+});
+
+test('30. Anti-cheat upgrade: parameterized questions, watermark, closesAt answer lock, one-by-one noBacktrack', async () => {
+  const { materializeQuestion } = await import('../examMode.js');
+  const now = Date.now();
+  const closesAt = now + 3600_000; // Đóng đề sau 1 giờ
+
+  const created = await createExam({
+    title: 'Đề tham số & từng câu',
+    grade: 9,
+    durationMinutes: 15,
+    singleAttempt: true,
+    oneByOne: true,
+    perQuestionSeconds: 60,
+    noBacktrack: true,
+    closesAt,
+    questions: [
+      { id: 'q1', type: 'param_quadratic', promptTemplate: 'Giải phương trình x^2 - {s}x + {p} = 0', minRoot: -6, maxRoot: 6 },
+      { id: 'q2', type: 'param_quadratic', promptTemplate: 'Tìm nghiệm của x^2 - {s}x + {p} = 0', minRoot: 1, maxRoot: 9 },
+    ],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+  const sid1 = `hs_p1_${now}`;
+  const sid2 = `hs_p2_${now}`;
+
+  try {
+    // 1) Hai học sinh có bộ số khác nhau và oneByOne chỉ trả 1 câu mỗi lần
+    const s1 = await startExamAttempt({ examId, studentId: sid1, studentName: 'Nguyễn Minh', className: '9/1', nowMs: now });
+    const s2 = await startExamAttempt({ examId, studentId: sid2, studentName: 'Trần Hoa', className: '9/2', nowMs: now });
+    assert.equal(s1.attempt.questions.length, 1);
+    assert.equal(s2.attempt.questions.length, 1);
+    assert.notEqual(s1.attempt.seed, s2.attempt.seed);
+
+    // Kiểm tra 2 bộ số khác nhau theo seed
+    const m1 = materializeQuestion({ type: 'param_quadratic', promptTemplate: 'Giải phương trình x^2 - {s}x + {p} = 0', minRoot: -6, maxRoot: 6 }, s1.attempt.seed, 0);
+    const m2 = materializeQuestion({ type: 'param_quadratic', promptTemplate: 'Giải phương trình x^2 - {s}x + {p} = 0', minRoot: -6, maxRoot: 6 }, s2.attempt.seed, 0);
+    assert.notEqual(m1.prompt, m2.prompt);
+
+    // 2) Không quay lại câu trước khi bật noBacktrack
+    const q1 = s1.attempt.questions[0];
+    const advNext = await advanceExamQuestion({
+      attemptId: s1.attempt.attemptId,
+      studentId: sid1,
+      questionId: q1.qId,
+      chosenOptionIndex: 0,
+      direction: 'next',
+      nowMs: now + 5000,
+    });
+    assert.equal(advNext.ok, true);
+    assert.equal(advNext.attempt.currentQuestionIndex, 1);
+
+    const advPrev = await advanceExamQuestion({
+      attemptId: s1.attempt.attemptId,
+      studentId: sid1,
+      direction: 'prev',
+      nowMs: now + 6000,
+    });
+    assert.equal(advPrev.ok, false);
+    assert.equal(advPrev.status, 403);
+
+    // 3) Nộp bài trước closesAt -> đáp án/lời giải KHÔNG trả về
+    const sub1 = await submitExamAttempt({
+      attemptId: s1.attempt.attemptId,
+      studentId: sid1,
+      answers: {},
+      nowMs: now + 10_000,
+    });
+    assert.equal(sub1.ok, true);
+    assert.equal(sub1.result.reviewLocked, true);
+    assert.equal(sub1.result.review, null);
+
+    const revBefore = await getExamReviewAfterClose({ attemptId: s1.attempt.attemptId, studentId: sid1, nowMs: now + 20_000 });
+    assert.equal(revBefore.ok, false);
+    assert.equal(revBefore.status, 403);
+
+    // Sau giờ đóng đề -> mở đáp án
+    const revAfter = await getExamReviewAfterClose({ attemptId: s1.attempt.attemptId, studentId: sid1, nowMs: closesAt + 1000 });
+    assert.equal(revAfter.ok, true);
+    assert.equal(revAfter.review.length, 2);
+
+    // 4) Hình mờ chứa họ tên học sinh, lớp, giờ:phút; vùng đề chặn bôi đen/sao chép
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const wmMatch = html.match(/function buildExamWatermarkText\(profile, now = new Date\(\)\) \{[\s\S]*?\n    \}/);
+    assert.ok(wmMatch);
+    const wmFn = new Function(`${wmMatch[0]}\nreturn buildExamWatermarkText;`)();
+    const wmText = wmFn({ full_name: 'Nguyễn Minh', class_name: '9/1' }, new Date(2026, 11, 3, 19, 50));
+    assert.equal(wmText, 'Nguyễn Minh – 9/1 – 19:50');
+    assert.match(html, /id="exam-watermark-layer"/);
+    assert.match(html, /fill-opacity="0\.10"/);
+    assert.match(html, /oncopy="return false;"/);
+    assert.equal(/chống chụp/i.test(html), false);
+  } finally {
+    await deleteExamById(examId);
+  }
 });

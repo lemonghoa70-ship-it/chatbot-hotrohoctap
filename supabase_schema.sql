@@ -148,6 +148,10 @@ create table if not exists public.exams (
   grade integer not null check (grade between 6 and 9),
   duration_minutes integer not null default 15,
   single_attempt boolean not null default false,
+  one_by_one boolean not null default false,
+  per_question_seconds integer not null default 0,
+  no_backtrack boolean not null default false,
+  closes_at bigint,
   questions jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
@@ -161,6 +165,8 @@ create table if not exists public.exam_attempts (
   seed bigint not null,
   started_at bigint not null,
   expires_at bigint not null,
+  current_question_index integer not null default 0,
+  question_started_at bigint,
   submitted_at bigint,
   duration_seconds integer not null default 0,
   leave_count integer not null default 0,
@@ -172,6 +178,13 @@ create table if not exists public.exam_attempts (
   auto_submitted boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.exams add column if not exists one_by_one boolean not null default false;
+alter table public.exams add column if not exists per_question_seconds integer not null default 0;
+alter table public.exams add column if not exists no_backtrack boolean not null default false;
+alter table public.exams add column if not exists closes_at bigint;
+alter table public.exam_attempts add column if not exists current_question_index integer not null default 0;
+alter table public.exam_attempts add column if not exists question_started_at bigint;
 
 create index if not exists idx_exam_attempts_student_status on public.exam_attempts (student_id, status);
 create index if not exists idx_exam_attempts_exam_id on public.exam_attempts (exam_id);
