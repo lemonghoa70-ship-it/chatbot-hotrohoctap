@@ -33,6 +33,42 @@
       .batch-report-page { page-break-after: always; break-after: page; }
       .batch-report-page:last-child { page-break-after: auto; break-after: auto; }
     }
+    /* Chế độ trình chiếu máy chiếu (nền sáng, chữ đậm, tương phản cao, tự co giãn vừa 1 màn hình) */
+    #presentation-overlay {
+      --pres-scale: 1;
+      background: #ffffff;
+      color: #020617;
+    }
+    #presentation-overlay .pres-title {
+      font-size: clamp(48px, calc(3.2vw * var(--pres-scale, 1)), 76px);
+      line-height: 1.15;
+      font-weight: 800;
+      color: #020617;
+    }
+    #presentation-overlay .pres-body {
+      font-size: clamp(32px, calc(2.1vw * var(--pres-scale, 1)), 48px);
+      line-height: 1.42;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    #presentation-overlay .pres-body .katex {
+      font-size: 1.25em !important;
+    }
+    #presentation-overlay .pres-body svg {
+      max-width: 100%;
+      max-height: 44vh;
+      width: auto;
+      height: auto;
+      margin: 0.5rem auto;
+      display: block;
+    }
+    #presentation-overlay .teacher-note,
+    #presentation-overlay .pedagogical-note,
+    #presentation-overlay .gv-note,
+    #presentation-overlay [data-teacher-note],
+    #presentation-overlay [data-gv-note] {
+      display: none !important;
+    }
     :root {
       --color-primary: #2563EB;
       --color-accent: #F97316;
@@ -710,7 +746,10 @@
             <h2 id="theory-view-title" class="text-lg font-extrabold text-slate-900">Ôn tập lý thuyết Toán 9</h2>
             <p class="text-xs text-slate-500">Tổng hợp trọng tâm theo bộ sách <strong>Kết nối tri thức với cuộc sống</strong></p>
           </div>
-          <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
+            <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          </div>
         </div>
 
         <div id="admin-lecture-upload-box" class="hidden bg-blue-50/70 rounded-2xl border border-blue-200 p-4 sm:p-5 space-y-3">
@@ -765,7 +804,10 @@
             <h2 id="practice-view-title" class="text-lg font-extrabold text-slate-900">Tự luyện Toán 9 theo cấu trúc Công văn 7991</h2>
             <p class="text-xs text-slate-500">Gồm 3 dạng chuẩn: Trắc nghiệm nhiều lựa chọn · Đúng/Sai · Tự luận trả lời ngắn</p>
           </div>
-          <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
+            <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          </div>
         </div>
 
         <div id="admin-practice-inline-box" class="hidden bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 sm:p-5 space-y-3">
@@ -923,7 +965,10 @@
             <h2 class="text-lg font-extrabold text-slate-900">Thống kê học tập Toán THCS — THCS Hiệp Phước</h2>
             <p class="text-xs text-slate-500">Theo dõi tiến độ luyện tập và các chuyên đề cần cải thiện</p>
           </div>
-          <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
+            <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          </div>
         </div>
 
         <div class="bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-4">
@@ -997,7 +1042,10 @@
             <button type="button" id="glossary-flashcard-toggle" onclick="toggleGlossaryFlashcardMode()" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-semibold transition">
               🃏 Luyện tập (Flashcard)
             </button>
+            <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
             <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          </div>
           </div>
         </div>
 
@@ -1041,7 +1089,10 @@
             <h2 class="text-lg font-extrabold text-slate-900">Thông tin & Bảo mật Hệ thống</h2>
             <p class="text-xs text-slate-500">Giáo viên AI Toán THCS · Trường THCS Hiệp Phước</p>
           </div>
-          <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
+            <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1350,6 +1401,31 @@
   </div>
   <!-- VÙNG IN / XUẤT PDF A4 HÀNG LOẠT -->
   <div id="batch-report-print-root" class="hidden"></div>
+
+  <!-- CHẾ ĐỘ TRÌNH CHIẾU BÀI GIẢNG (MÁY CHIẾU / FULLSCREEN) -->
+  <div id="presentation-overlay" class="fixed inset-0 z-[90] hidden bg-white text-slate-950 flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none">
+    <div class="flex items-center justify-between gap-3 shrink-0">
+      <div id="pres-lesson-badge" class="text-sm sm:text-base font-bold text-blue-900 bg-blue-50 border border-blue-200 px-3 py-1 rounded-xl truncate max-w-[60vw]"></div>
+      <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+        <button type="button" id="pres-font-dec" onclick="adjustPresentationFontScale(-0.1)" class="px-2.5 py-1 rounded-lg border-2 border-slate-300 bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold" title="Giảm cỡ chữ">A−</button>
+        <button type="button" id="pres-font-inc" onclick="adjustPresentationFontScale(0.1)" class="px-2.5 py-1 rounded-lg border-2 border-slate-300 bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold" title="Tăng cỡ chữ">A+</button>
+        <span id="pres-activity-timer" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-900 text-xs sm:text-sm font-mono font-bold">⏱ 00:00</span>
+        <button type="button" id="pres-exit-btn" onclick="closePresentationMode()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-bold">Esc · Thoát</button>
+      </div>
+    </div>
+    <div id="pres-slide-stage" onclick="nextPresentationSlide()" class="flex-1 flex flex-col justify-center items-start gap-5 px-4 sm:px-10 overflow-hidden cursor-pointer">
+      <h1 id="pres-slide-title" class="pres-title w-full"></h1>
+      <div id="pres-slide-body" class="pres-body w-full space-y-4"></div>
+    </div>
+    <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-500 shrink-0 pt-2 border-t border-slate-200">
+      <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+        <button type="button" onclick="prevPresentationSlide()" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-800">← Trước</button>
+        <button type="button" onclick="nextPresentationSlide()" class="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-800">Tiếp →</button>
+        <span class="hidden sm:inline text-slate-400 font-medium">Phím ← / →, Space hoặc bấm chuột để chuyển slide</span>
+      </div>
+      <span id="pres-slide-counter" class="font-mono text-slate-800">1 / 1</span>
+    </div>
+  </div>
 
   <!-- MODAL ĐĂNG NHẬP / ĐĂNG KÝ TÀI KHOẢN (HỌC SINH / GIÁO VIÊN / DÙNG THỬ) -->
   <div id="student-register-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -4951,9 +5027,13 @@
         const bodyHtml = l.htmlContent
           ? `<div class="mt-2 p-3 rounded-xl bg-white border border-blue-100 flex flex-wrap items-center justify-between gap-2">
                <span class="text-xs text-slate-600">🖥️ Bài giảng &amp; bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)</span>
-               <button type="button" onclick="openFullscreenRunner('lecture', '${l.id}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">🖥️ Vào học / Làm bài toàn màn hình</button>
+               <div class="flex flex-wrap items-center gap-2">
+                 <button type="button" onclick="openPresentationMode('lecture', '${l.id}')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu</button>
+                 <button type="button" onclick="openFullscreenRunner('lecture', '${l.id}')" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">🖥️ Vào học / Làm bài toàn màn hình</button>
+               </div>
              </div>`
-          : `<div class="prose-ai text-xs sm:text-sm text-slate-700 leading-relaxed mt-2">${formatMathAndMarkdown(l.content || '', false)}</div>`;
+          : `<div class="prose-ai text-xs sm:text-sm text-slate-700 leading-relaxed mt-2">${formatMathAndMarkdown(l.content || '', false)}</div>
+             <div class="mt-2 flex justify-end"><button type="button" onclick="openPresentationMode('lecture', '${l.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">📽️ Trình chiếu</button></div>`;
         return `
           <div class="p-4 rounded-xl border border-blue-100 bg-blue-50/30 space-y-2">
             <div class="flex items-start justify-between gap-2">
@@ -6231,6 +6311,217 @@
         showToast(`Đã tải ${fname}`);
       }
     }
+
+    // ==========================================
+    // CHẾ ĐỘ TRÌNH CHIẾU BÀI GIẢNG (PHẦN 1)
+    // ==========================================
+    const LOCAL_KEY_PRES_FONT_SCALE = 'trogiang_pres_font_scale_v1';
+    let presFontScale = 1;
+    try {
+      const savedScale = parseFloat(localStorage.getItem(LOCAL_KEY_PRES_FONT_SCALE) || '1');
+      if (savedScale >= 0.7 && savedScale <= 1.8) presFontScale = savedScale;
+    } catch {}
+    let presSlides = [];
+    let presIndex = 0;
+    let presActive = false;
+    let presTimerInterval = null;
+    let presSlideStartedAt = 0;
+
+    function stripPedagogicalNotes(raw) {
+      let s = String(raw || '');
+      // Loại bỏ các khối HTML ghi chú sư phạm / GV
+      s = s.replace(/<([a-z0-9]+)\b[^>]*(?:class=["'][^"']*(?:teacher-note|pedagogical-note|gv-note)[^"']*["']|data-teacher-note|data-gv-note)[^>]*>[\s\S]*?<\/\1>/gi, '');
+      // Loại bỏ các dòng/đoạn text ghi chú sư phạm (GV)
+      s = s.replace(/(?:^|\n)\s*(?:\*\*|__)?(?:Ghi chú sư phạm|Ghi chú GV|Lưu ý giáo viên|Lưu ý \(GV\)|Pedagogical note)[^\n]*(?:\*\*|__)?[:：]?[^\n]*/gi, '');
+      return s.trim();
+    }
+
+    function parseLectureIntoSlides({ title = 'Bài giảng', content = '', htmlContent = '' } = {}) {
+      const cleanTitle = String(title || 'Bài giảng').trim();
+      const slides = [];
+
+      if (htmlContent) {
+        const cleanedHtml = stripPedagogicalNotes(htmlContent);
+        const doc = new DOMParser().parseFromString(cleanedHtml, 'text/html');
+        doc.querySelectorAll('.teacher-note, .pedagogical-note, .gv-note, [data-teacher-note], [data-gv-note], script, style').forEach(el => el.remove());
+        const sectionEls = doc.querySelectorAll('.slide, section, article');
+        if (sectionEls.length > 0) {
+          sectionEls.forEach((sec, idx) => {
+            const h = sec.querySelector('h1, h2, h3');
+            const slideTitle = h ? h.textContent.trim() : `${cleanTitle} (${idx + 1})`;
+            if (h) h.remove();
+            const bodyHtml = sec.innerHTML.trim();
+            if (slideTitle || bodyHtml) slides.push({ title: slideTitle, html: bodyHtml });
+          });
+        } else {
+          const bodyHtml = doc.body ? doc.body.innerHTML.trim() : cleanedHtml;
+          const chunks = bodyHtml.split(/<hr\s*\/?>/i).map(c => c.trim()).filter(Boolean);
+          chunks.forEach((chunk, idx) => {
+            slides.push({ title: chunks.length > 1 ? `${cleanTitle} (${idx + 1}/${chunks.length})` : cleanTitle, html: chunk });
+          });
+        }
+      } else if (content) {
+        const cleanedText = stripPedagogicalNotes(content);
+        const parts = cleanedText.split(/\n\s*---+\s*\n/).map(p => p.trim()).filter(Boolean);
+        parts.forEach((part, idx) => {
+          const lines = part.split('\n');
+          let sTitle = parts.length > 1 ? `${cleanTitle} (${idx + 1}/${parts.length})` : cleanTitle;
+          let bodyText = part;
+          if (/^#{1,3}\s+/.test(lines[0])) {
+            sTitle = lines[0].replace(/^#{1,3}\s+/, '').trim();
+            bodyText = lines.slice(1).join('\n').trim();
+          }
+          slides.push({ title: sTitle, html: formatMathAndMarkdown(bodyText, false) });
+        });
+      }
+
+      if (!slides.length) {
+        slides.push({ title: cleanTitle, html: '<p>Nội dung bài giảng đang được cập nhật.</p>' });
+      }
+      return slides;
+    }
+
+    function applyPresentationFontScale() {
+      const ov = document.getElementById('presentation-overlay');
+      if (ov) ov.style.setProperty('--pres-scale', String(presFontScale));
+    }
+
+    function adjustPresentationFontScale(delta) {
+      presFontScale = Math.round(Math.min(1.6, Math.max(0.75, presFontScale + delta)) * 100) / 100;
+      try { localStorage.setItem(LOCAL_KEY_PRES_FONT_SCALE, String(presFontScale)); } catch {}
+      applyPresentationFontScale();
+    }
+
+    function startPresentationActivityTimer() {
+      if (presTimerInterval) clearInterval(presTimerInterval);
+      presSlideStartedAt = Date.now();
+      const el = document.getElementById('pres-activity-timer');
+      const tick = () => {
+        if (!presActive || !el) return;
+        const sec = Math.max(0, Math.floor((Date.now() - presSlideStartedAt) / 1000));
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        el.textContent = `⏱ ${mm}:${ss}`;
+      };
+      tick();
+      presTimerInterval = setInterval(tick, 1000);
+    }
+
+    function renderPresentationSlide() {
+      if (!presSlides.length) return;
+      const cur = presSlides[presIndex] || presSlides[0];
+      const titleEl = document.getElementById('pres-slide-title');
+      const bodyEl = document.getElementById('pres-slide-body');
+      const cntEl = document.getElementById('pres-slide-counter');
+      if (titleEl) titleEl.textContent = cur.title || '';
+      if (bodyEl) {
+        bodyEl.innerHTML = cur.html || '';
+        renderMathInContainer(bodyEl);
+      }
+      if (cntEl) cntEl.textContent = `${presIndex + 1} / ${presSlides.length}`;
+      startPresentationActivityTimer();
+    }
+
+    function nextPresentationSlide() {
+      if (!presActive) return;
+      if (presIndex < presSlides.length - 1) {
+        presIndex += 1;
+        renderPresentationSlide();
+      }
+    }
+
+    function prevPresentationSlide() {
+      if (!presActive) return;
+      if (presIndex > 0) {
+        presIndex -= 1;
+        renderPresentationSlide();
+      }
+    }
+
+    function openPresentationMode(sourceType = 'auto', itemId = '') {
+      let lectureData = null;
+      if (sourceType === 'lecture' && itemId) {
+        const found = cachedLectures.find(l => l.id === itemId);
+        if (found) lectureData = { title: found.title, content: found.content || '', htmlContent: found.htmlContent || '' };
+      } else if (sourceType === 'curriculum' && activeInteractiveLesson) {
+        lectureData = {
+          title: currentLang === 'vi' ? activeInteractiveLesson.title : (activeInteractiveLesson.title_en || activeInteractiveLesson.title),
+          content: currentLang === 'vi' ? (activeInteractiveLesson.summary || '') : (activeInteractiveLesson.summary_en || activeInteractiveLesson.summary || ''),
+        };
+      } else {
+        const visibleLec = cachedLectures.find(l => !l.grade || l.grade === 'all' || String(l.grade) === String(selectedGrade));
+        if (activeInteractiveLesson) {
+          lectureData = {
+            title: currentLang === 'vi' ? activeInteractiveLesson.title : (activeInteractiveLesson.title_en || activeInteractiveLesson.title),
+            content: currentLang === 'vi' ? (activeInteractiveLesson.summary || '') : (activeInteractiveLesson.summary_en || activeInteractiveLesson.summary || ''),
+          };
+        } else if (visibleLec) {
+          lectureData = { title: visibleLec.title, content: visibleLec.content || '', htmlContent: visibleLec.htmlContent || '' };
+        } else {
+          const chapters = currentCurriculum?.chapters || [];
+          const firstTopic = chapters[0]?.topics?.[0];
+          if (firstTopic) {
+            lectureData = { title: firstTopic.title, content: firstTopic.summary || '' };
+          }
+        }
+      }
+
+      if (!lectureData) {
+        showToast('Chưa có bài giảng nào để trình chiếu.');
+        return;
+      }
+
+      presSlides = parseLectureIntoSlides(lectureData);
+      presIndex = 0;
+      presActive = true;
+      const ov = document.getElementById('presentation-overlay');
+      const badge = document.getElementById('pres-lesson-badge');
+      if (badge) badge.textContent = `Toán ${selectedGrade} · ${lectureData.title}`;
+      applyPresentationFontScale();
+      if (ov) {
+        ov.classList.remove('hidden');
+        if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {});
+        else if (ov.webkitRequestFullscreen) ov.webkitRequestFullscreen();
+      }
+      renderPresentationSlide();
+    }
+
+    function closePresentationMode() {
+      if (!presActive) return;
+      presActive = false;
+      if (presTimerInterval) clearInterval(presTimerInterval);
+      document.getElementById('presentation-overlay')?.classList.add('hidden');
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (presActive && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        closePresentationMode();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F5') {
+        const theoryEl = document.getElementById('view-theory');
+        if (theoryEl && !theoryEl.classList.contains('hidden')) {
+          e.preventDefault();
+          openPresentationMode();
+        }
+        return;
+      }
+      if (!presActive) return;
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        nextPresentationSlide();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        prevPresentationSlide();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closePresentationMode();
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', async () => {
       syncSoundUI();

@@ -846,3 +846,31 @@ test('27. Admin class filter: exact "9/8" excludes "9/18", grade change resets c
   assert.equal(`Phieu_ket_qua_${tok98}_${dateStr}.docx`, 'Phieu_ket_qua_9-8_02-12-2026.docx');
   assert.equal(`Tong_hop_${tok98}_${dateStr}.xlsx`, 'Tong_hop_9-8_02-12-2026.xlsx');
 });
+
+test('28. Presentation mode: strips pedagogical notes, enforces >=32px/48px clamp, A+/A- persistence, F5/Arrow/Esc controls', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /id="presentation-overlay"/);
+  assert.match(html, /id="theory-present-btn"[^>]*>📽️ Trình chiếu \(F5\)/);
+  assert.match(html, /font-size:\s*clamp\(48px,/);
+  assert.match(html, /font-size:\s*clamp\(32px,/);
+  assert.match(html, /#presentation-overlay \.pres-body \.katex/);
+  assert.match(html, /id="pres-font-dec"[^>]*>A−/);
+  assert.match(html, /id="pres-font-inc"[^>]*>A\+/);
+  assert.match(html, /trogiang_pres_font_scale_v1/);
+  assert.match(html, /id="pres-activity-timer"/);
+  assert.match(html, /id="pres-slide-counter"/);
+  assert.match(html, /e\.key === 'F5'/);
+  assert.match(html, /e\.key === 'ArrowRight' \|\| e\.key === ' '/);
+  assert.match(html, /e\.key === 'ArrowLeft'/);
+  assert.match(html, /e\.key === 'Escape'/);
+
+  // Trích và chạy stripPedagogicalNotes
+  const fnMatch = html.match(/function stripPedagogicalNotes\(raw\) \{[\s\S]*?\n    \}/);
+  assert.ok(fnMatch, 'Expected stripPedagogicalNotes in index.html');
+  const stripFn = new Function(`${fnMatch[0]}\nreturn stripPedagogicalNotes;`)();
+  const inputHtml = '<h2>Định lí</h2><div class="teacher-note">Gợi ý riêng cho GV</div><p>Nội dung chính: $a^2+b^2=c^2$</p>\nGhi chú sư phạm: Nhắc HS vẽ hình cẩn thận';
+  const cleaned = stripFn(inputHtml);
+  assert.equal(cleaned.includes('Gợi ý riêng cho GV'), false);
+  assert.equal(cleaned.includes('Ghi chú sư phạm'), false);
+  assert.equal(cleaned.includes('Nội dung chính'), true);
+});
