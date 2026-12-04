@@ -1928,7 +1928,7 @@ export async function handleRequest(req, res) {
         if (reqGrade && reqGrade !== scope.grade) {
           return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
         }
-        return sendJson(res, 200, { ok: true, exams: await listExamsForClient(scope.grade) });
+        return sendJson(res, 200, { ok: true, exams: await listExamsForClient(scope.grade, auth?.profile?.class_name || '') });
       }
       return sendJson(res, 200, { ok: true, exams: await listExamsForClient(reqGrade) });
     }

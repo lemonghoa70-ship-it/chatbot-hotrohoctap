@@ -114,6 +114,10 @@ function mapExamRow(row) {
     noBacktrack: Boolean(row.no_backtrack ?? row.noBacktrack),
     maxLeaveCount: row.max_leave_count !== undefined && row.max_leave_count !== null ? Number(row.max_leave_count) : (row.maxLeaveCount ?? 2),
     closesAt: row.closes_at != null ? Number(row.closes_at) : (row.closesAt ?? null),
+    assignedClasses: Array.isArray(row.assigned_classes) ? row.assigned_classes : (Array.isArray(row.assignedClasses) ? row.assignedClasses : []),
+    classSchedules: (row.class_schedules && typeof row.class_schedules === 'object')
+      ? row.class_schedules
+      : ((row.classSchedules && typeof row.classSchedules === 'object') ? row.classSchedules : {}),
     questions: Array.isArray(row.questions) ? row.questions : [],
     teacherComments: (row.teacher_comments && typeof row.teacher_comments === 'object')
       ? row.teacher_comments
@@ -181,6 +185,8 @@ async function dbSaveExam(exam) {
         no_backtrack: Boolean(exam.noBacktrack),
         max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
         closes_at: exam.closesAt ?? null,
+        assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
+        class_schedules: exam.classSchedules || {},
         questions: exam.questions,
         teacher_comments: exam.teacherComments || {},
         created_at: exam.createdAt,
@@ -216,6 +222,8 @@ async function dbUpdateExam(exam) {
         no_backtrack: Boolean(exam.noBacktrack),
         max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
         closes_at: exam.closesAt ?? null,
+        assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
+        class_schedules: exam.classSchedules || {},
         questions: exam.questions,
       },
     });
@@ -484,6 +492,8 @@ export function sanitizeExamMeta(exam) {
     noBacktrack: Boolean(exam.noBacktrack),
     maxLeaveCount: exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2,
     closesAt: exam.closesAt ?? null,
+    assignedClasses: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
+    classSchedules: exam.classSchedules || {},
     questionCount: (exam.questions || []).length,
     createdAt: exam.createdAt,
   };
@@ -570,6 +580,54 @@ async function resolveQuestionsImages(questions, examId) {
   })));
 }
 
+function normalizeClassSchedulesInput(assignedClasses, classSchedules) {
+  const cleanClasses = Array.isArray(assignedClasses)
+    ? [...new Set(assignedClasses.map((c) => String(c || '').trim()).filter(Boolean))]
+    : [];
+  const outSched = {};
+  if (classSchedules && typeof classSchedules === 'object') {
+    for (const cls of cleanClasses) {
+      const s = classSchedules[cls];
+      if (!s || typeof s !== 'object') continue;
+      const op = s.opensAt ? (typeof s.opensAt === 'number' ? s.opensAt : new Date(s.opensAt).getTime()) : null;
+      const cl = s.closesAt ? (typeof s.closesAt === 'number' ? s.closesAt : new Date(s.closesAt).getTime()) : null;
+      outSched[cls] = {
+        opensAt: Number.isFinite(op) ? op : null,
+        closesAt: Number.isFinite(cl) ? cl : null,
+      };
+    }
+  }
+  return { cleanClasses, outSched };
+}
+
+export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now()) {
+  const assigned = Array.isArray(exam?.assignedClasses) ? exam.assignedClasses : [];
+  const cls = String(studentClass || '').trim();
+  if (assigned.length > 0) {
+    if (!cls || !assigned.includes(cls)) {
+      return { allowed: false, reason: 'NOT_ASSIGNED', opensAt: null, closesAt: null, notOpenedYet: false, closed: false };
+    }
+    const sched = exam.classSchedules?.[cls] || {};
+    const opensAt = sched.opensAt != null ? Number(sched.opensAt) : null;
+    const closesAt = sched.closesAt != null ? Number(sched.closesAt) : (exam.closesAt ?? null);
+    return {
+      allowed: true,
+      opensAt,
+      closesAt,
+      notOpenedYet: Boolean(opensAt && nowMs < opensAt),
+      closed: Boolean(closesAt && nowMs >= closesAt),
+    };
+  }
+  const closesAt = exam?.closesAt ?? null;
+  return {
+    allowed: true,
+    opensAt: null,
+    closesAt,
+    notOpenedYet: false,
+    closed: Boolean(closesAt && nowMs >= closesAt),
+  };
+}
+
 export async function createExam({
   title,
   grade = 9,
@@ -580,6 +638,8 @@ export async function createExam({
   noBacktrack = false,
   maxLeaveCount = 2,
   closesAt = null,
+  assignedClasses = undefined,
+  classSchedules = undefined,
   questions = [],
 }) {
   const cleanTitle = String(title || '').trim();
@@ -588,6 +648,10 @@ export async function createExam({
   if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
   }
+  if (assignedClasses !== undefined && (!Array.isArray(assignedClasses) || assignedClasses.length === 0)) {
+    return { ok: false, status: 400, message: 'Phải chọn ít nhất 1 lớp được giao đề.' };
+  }
+  const { cleanClasses, outSched } = normalizeClassSchedulesInput(assignedClasses, classSchedules);
 
   const examId = 'exam_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
   const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
@@ -604,6 +668,8 @@ export async function createExam({
     noBacktrack: Boolean(noBacktrack),
     maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
+    assignedClasses: cleanClasses,
+    classSchedules: outSched,
     questions: normalizedQuestions,
     createdAt: new Date().toISOString(),
   };
@@ -623,6 +689,8 @@ export async function updateExam({
   noBacktrack = false,
   maxLeaveCount = 2,
   closesAt = null,
+  assignedClasses = undefined,
+  classSchedules = undefined,
   questions = [],
 }) {
   if (!id) return { ok: false, status: 400, message: 'Thiếu mã đề cần cập nhật.' };
@@ -634,6 +702,13 @@ export async function updateExam({
   if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
   }
+  if (assignedClasses !== undefined && (!Array.isArray(assignedClasses) || assignedClasses.length === 0)) {
+    return { ok: false, status: 400, message: 'Phải chọn ít nhất 1 lớp được giao đề.' };
+  }
+  const nextAssigned = assignedClasses !== undefined ? assignedClasses : existing.assignedClasses;
+  const nextSchedRaw = classSchedules !== undefined ? classSchedules : existing.classSchedules;
+  const { cleanClasses, outSched } = normalizeClassSchedulesInput(nextAssigned, nextSchedRaw);
+
   const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
   const resolvedQuestions = await resolveQuestionsImages(normalizeQuestionsInput(questions), id);
   const updated = {
@@ -647,6 +722,8 @@ export async function updateExam({
     noBacktrack: Boolean(noBacktrack),
     maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
+    assignedClasses: cleanClasses,
+    classSchedules: outSched,
     questions: resolvedQuestions,
   };
   await dbUpdateExam(updated);
@@ -658,9 +735,24 @@ export async function getAdminExamDetail(examId) {
   return exam || null;
 }
 
-export async function listExamsForClient(grade = null) {
+export async function listExamsForClient(grade = null, studentClass = null, nowMs = Date.now()) {
   const list = await dbListExams();
   const filtered = grade ? list.filter((e) => Number(e.grade) === Number(grade)) : list;
+  if (studentClass !== null && studentClass !== undefined) {
+    const out = [];
+    for (const e of filtered) {
+      const sched = getClassScheduleForStudent(e, studentClass, nowMs);
+      if (!sched.allowed) continue;
+      out.push({
+        ...sanitizeExamMeta(e),
+        classOpensAt: sched.opensAt,
+        classClosesAt: sched.closesAt,
+        notOpenedYet: sched.notOpenedYet,
+        closed: sched.closed,
+      });
+    }
+    return out;
+  }
   return filtered.map(sanitizeExamMeta);
 }
 
@@ -756,6 +848,29 @@ export async function startExamAttempt({ examId, studentId, studentName = '', cl
     const exam = await dbGetExamById(examId);
     if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
     if (!studentId) return { ok: false, status: 401, message: 'Vui lòng đăng nhập để làm bài kiểm tra.' };
+
+    const sched = getClassScheduleForStudent(exam, className, nowMs);
+    if (!sched.allowed) {
+      return { ok: false, status: 403, code: 'CLASS_NOT_ASSIGNED', message: 'Đề này không giao cho lớp của em.' };
+    }
+    if (sched.notOpenedYet) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'EXAM_NOT_OPEN_YET',
+        opensAt: sched.opensAt,
+        message: 'Đề chưa đến giờ mở cho lớp của em.',
+      };
+    }
+    if (sched.closed) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'EXAM_CLOSED_FOR_CLASS',
+        closesAt: sched.closesAt,
+        message: 'Đã hết giờ mở đề cho lớp của em.',
+      };
+    }
 
     const active = await dbFindActiveAttempt(studentId, examId);
     if (active) {
@@ -1119,7 +1234,8 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
 
   await dbUpdateAttempt(attempt.id, patch);
 
-  const reviewLocked = Boolean(exam.closesAt && nowMs < exam.closesAt);
+  const classClosesAt = getClassScheduleForStudent(exam, attempt.className, nowMs).closesAt;
+  const reviewLocked = Boolean(classClosesAt && nowMs < classClosesAt);
 
   return {
     ok: true,
@@ -1134,7 +1250,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       autoSubmitted: patch.autoSubmitted,
       submitReason: finalReason,
       reviewLocked,
-      reviewLockedUntil: reviewLocked ? exam.closesAt : null,
+      reviewLockedUntil: reviewLocked ? classClosesAt : null,
       review: reviewLocked ? null : review,
     },
   };
@@ -1183,13 +1299,14 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
   }
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
-  if (exam.closesAt && nowMs < exam.closesAt) {
+  const classClosesAt = getClassScheduleForStudent(exam, attempt.className, nowMs).closesAt;
+  if (classClosesAt && nowMs < classClosesAt) {
     return {
       ok: false,
       status: 403,
       code: 'REVIEW_LOCKED_UNTIL_CLOSE',
-      closesAt: exam.closesAt,
-      message: 'Chưa hết thời gian làm bài của đề cho cả lớp, chưa thể xem đáp án/lời giải.',
+      closesAt: classClosesAt,
+      message: 'Chưa hết thời gian làm bài của đề cho lớp của em, chưa thể xem đáp án/lời giải.',
     };
   }
   const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);

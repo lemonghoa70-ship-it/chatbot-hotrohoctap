@@ -1395,3 +1395,91 @@ test('34. Bài 14 fixes: maxLeaveCount auto-submit & reopen, 7-question grading 
     await deleteExamById(examId);
   }
 });
+
+test('35. Per-class exam assignment & schedules: exact 9/3 vs 9/13 & 9/1 (403), opensAt lock, per-class closesAt, legacy exam fallback', async () => {
+  const { listExamsForClient } = await import('../examMode.js');
+  const now = Date.now();
+
+  // Không cho phép tạo đề mới khi assignedClasses là mảng rỗng []
+  const emptyAssign = await createExam({
+    title: 'Đề rỗng lớp',
+    grade: 9,
+    assignedClasses: [],
+    questions: [{ id: 'q1', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 }],
+  });
+  assert.equal(emptyAssign.ok, false);
+  assert.equal(emptyAssign.status, 400);
+
+  const created = await createExam({
+    title: 'Đề giao lớp 9/3 và 9/8',
+    grade: 9,
+    durationMinutes: 15,
+    assignedClasses: ['9/3', '9/8'],
+    classSchedules: {
+      '9/3': { opensAt: now - 60_000, closesAt: now + 600_000 },
+      '9/8': { opensAt: now + 300_000, closesAt: now + 900_000 },
+    },
+    questions: [{ id: 'q1', prompt: '2+2=?', options: ['3', '4', '5', '6'], correctIndex: 1 }],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+
+  const legacy = await createExam({
+    title: 'Đề cũ cả khối 9',
+    grade: 9,
+    durationMinutes: 15,
+    questions: [{ id: 'q1', prompt: '3+3=?', options: ['5', '6', '7', '8'], correctIndex: 1 }],
+  });
+  assert.equal(legacy.ok, true);
+
+  try {
+    // 1) Học sinh 9/3 thấy và làm được; 9/13 và 9/1 không thấy và bị 403
+    const list93 = await listExamsForClient(9, '9/3', now);
+    const list913 = await listExamsForClient(9, '9/13', now);
+    const list91 = await listExamsForClient(9, '9/1', now);
+    assert.ok(list93.some((e) => e.id === examId));
+    assert.equal(list913.some((e) => e.id === examId), false);
+    assert.equal(list91.some((e) => e.id === examId), false);
+
+    // Đề cũ vẫn hiện cho mọi lớp khối 9 (9/13, 9/1, 9/3)
+    assert.ok(list913.some((e) => e.id === legacy.exam.id));
+    assert.ok(list91.some((e) => e.id === legacy.exam.id));
+
+    const start913 = await startExamAttempt({ examId, studentId: `hs913_${now}`, studentName: 'HS 9/13', className: '9/13', nowMs: now });
+    assert.equal(start913.ok, false);
+    assert.equal(start913.status, 403);
+    assert.match(start913.message, /không giao cho lớp của em/i);
+
+    const start91 = await startExamAttempt({ examId, studentId: `hs91_${now}`, studentName: 'HS 9/1', className: '9/1', nowMs: now });
+    assert.equal(start91.ok, false);
+    assert.equal(start91.status, 403);
+
+    // 2) Học sinh 9/8 trước giờ mở thấy "notOpenedYet: true" và chưa bắt đầu được (403)
+    const list98 = await listExamsForClient(9, '9/8', now);
+    const meta98 = list98.find((e) => e.id === examId);
+    assert.ok(meta98 && meta98.notOpenedYet === true);
+    const start98Early = await startExamAttempt({ examId, studentId: `hs98_${now}`, studentName: 'HS 9/8', className: '9/8', nowMs: now });
+    assert.equal(start98Early.ok, false);
+    assert.equal(start98Early.status, 403);
+
+    // 3) Học sinh 9/3 bắt đầu & nộp bài -> sau giờ đóng của 9/3 (now + 601s) thì 9/3 mở đáp án, trong khi 9/8 chưa đóng!
+    const start93 = await startExamAttempt({ examId, studentId: `hs93_${now}`, studentName: 'HS 9/3', className: '9/3', nowMs: now });
+    assert.equal(start93.ok, true);
+    await submitExamAttempt({ attemptId: start93.attempt.attemptId, studentId: `hs93_${now}`, answers: {}, nowMs: now + 30_000 });
+
+    const revLocked93 = await getExamReviewAfterClose({ attemptId: start93.attempt.attemptId, studentId: `hs93_${now}`, nowMs: now + 100_000 });
+    assert.equal(revLocked93.ok, false);
+    assert.equal(revLocked93.status, 403);
+
+    const revOpen93 = await getExamReviewAfterClose({ attemptId: start93.attempt.attemptId, studentId: `hs93_${now}`, nowMs: now + 605_000 });
+    assert.equal(revOpen93.ok, true);
+
+    // Sau giờ đóng của 9/3 -> học sinh 9/3 khác không bắt đầu được nữa
+    const start93Late = await startExamAttempt({ examId, studentId: `hs93b_${now}`, studentName: 'HS 9/3 B', className: '9/3', nowMs: now + 605_000 });
+    assert.equal(start93Late.ok, false);
+    assert.equal(start93Late.status, 403);
+  } finally {
+    await deleteExamById(examId);
+    await deleteExamById(legacy.exam.id);
+  }
+});
