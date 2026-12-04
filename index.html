@@ -1250,39 +1250,132 @@
             <div id="admin-exams-section" class="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-950">🛡️ Quản lý Đề kiểm tra chống gian lận &amp; Giám sát bài làm</h4>
-                <button type="button" onclick="loadAdminExamData()" class="text-xs font-semibold text-indigo-700 hover:underline">↻ Cập nhật</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="openExamImportGuideModal()" class="w-6 h-6 rounded-full bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-xs font-bold inline-flex items-center justify-center transition" title="Hướng dẫn &amp; Tải mẫu đề">?</button>
+                  <button type="button" onclick="loadAdminExamData()" class="text-xs font-semibold text-indigo-700 hover:underline">↻ Cập nhật</button>
+                </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                <input type="text" id="adm-exam-title" placeholder="Tên đề (vd: Kiểm tra 15p Chương I)" class="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white sm:col-span-2" />
-                <select id="adm-exam-grade" class="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white">
-                  <option value="6">Toán 6</option><option value="7">Toán 7</option><option value="8">Toán 8</option><option value="9" selected>Toán 9</option>
-                </select>
-                <input type="number" id="adm-exam-duration" value="15" min="1" max="180" placeholder="Phút" class="rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white" />
+
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                <div class="sm:col-span-2">
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Tên đề kiểm tra</label>
+                  <input type="text" id="adm-exam-title" placeholder="Tên đề (vd: Kiểm tra 15p Chương I)" class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Khối lớp</label>
+                  <select id="adm-exam-grade" class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white">
+                    <option value="6">Toán 6</option><option value="7">Toán 7</option><option value="8">Toán 8</option><option value="9" selected>Toán 9</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="adm-exam-duration" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Thời gian làm bài (phút)</label>
+                  <input type="number" id="adm-exam-duration" value="20" min="1" max="180" class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white" />
+                </div>
               </div>
-              <textarea id="adm-exam-questions-json" rows="3" placeholder='JSON câu hỏi (hỗ trợ câu tham số): [{"type":"param_quadratic","promptTemplate":"Giải phương trình x^2 - {s}x + {p} = 0","minRoot":-5,"maxRoot":5}]' class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-mono bg-white"></textarea>
-              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer">
+
+              <!-- Nhập đề dễ dùng (Word, Dán văn bản, Excel) -->
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <input type="file" id="adm-exam-word-file" accept=".docx" class="hidden" onchange="handleAdminExamWordUpload(this)" />
+                <input type="file" id="adm-exam-excel-file" accept=".xlsx,.xls" class="hidden" onchange="handleAdminExamExcelUpload(this)" />
+                <button type="button" onclick="document.getElementById('adm-exam-word-file')?.click()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-semibold transition">📄 Tải đề từ file Word (.docx)</button>
+                <button type="button" onclick="toggleAdminExamPasteBox()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-semibold transition">📋 Dán đề dạng văn bản</button>
+                <button type="button" onclick="document.getElementById('adm-exam-excel-file')?.click()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold transition">📊 Tải đề từ Excel (.xlsx)</button>
+                <button type="button" onclick="downloadAdminExamSampleExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold transition">📥 Tải file Excel mẫu</button>
+                <button type="button" onclick="openExamImportGuideModal()" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-semibold transition">? Hướng dẫn &amp; Mẫu đề</button>
+              </div>
+
+              <div id="adm-exam-paste-box" class="hidden p-3 rounded-xl bg-white border border-indigo-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-semibold text-indigo-950">Dán nội dung đề kiểm tra (hỗ trợ Trắc nghiệm *, Đúng/Sai, Trả lời ngắn, Tham số):</span>
+                  <button type="button" onclick="insertSampleExamPasteText()" class="text-[11px] font-semibold text-indigo-700 hover:underline">Chèn mẫu 4 dạng câu</button>
+                </div>
+                <textarea id="adm-exam-paste-text" rows="6" placeholder="Câu 1. Nội dung câu hỏi ($x^2-5x+6=0$)&#10;A. ...&#10;B. ...&#10;*C. ...&#10;D. ...&#10;Lời giải: ..." class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono bg-slate-50"></textarea>
+                <div class="flex items-center justify-end gap-2">
+                  <button type="button" onclick="toggleAdminExamPasteBox(false)" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Đóng</button>
+                  <button type="button" onclick="parseAdminExamPastedText()" class="px-3.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Phân tích &amp; Xem trước</button>
+                </div>
+              </div>
+
+              <!-- Xem trước đề & Báo lỗi từng câu -->
+              <div id="adm-exam-preview-box" class="hidden p-3 rounded-xl bg-white border border-indigo-200 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <span class="text-xs font-bold text-indigo-950">👁️ Xem trước đề (như học sinh sẽ thấy) — <span id="adm-exam-preview-count">0</span> câu</span>
+                  <button type="button" onclick="addBlankExamPreviewQuestion()" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold">+ Thêm câu</button>
+                </div>
+                <div id="adm-exam-errors" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1"></div>
+                <div id="adm-exam-preview-list" class="space-y-2.5 max-h-[360px] overflow-y-auto pr-1"></div>
+              </div>
+
+              <!-- Mục Nâng cao (ẩn mặc định) -->
+              <details id="adm-exam-advanced-json" class="rounded-lg border border-indigo-100 bg-white/70 px-3 py-2 text-xs">
+                <summary class="cursor-pointer font-semibold text-slate-600 select-none">⚙️ Nâng cao (JSON câu hỏi)</summary>
+                <div class="mt-2 space-y-1.5">
+                  <textarea id="adm-exam-questions-json" rows="3" oninput="syncAdminExamPreviewFromJson()" placeholder='JSON câu hỏi (hỗ trợ câu tham số): [{"type":"param_quadratic","promptTemplate":"Giải phương trình x^2 - {s}x + {p} = 0","minRoot":-5,"maxRoot":5}]' class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs font-mono bg-white"></textarea>
+                </div>
+              </details>
+
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs items-end">
+                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer pb-1.5">
                   <input type="checkbox" id="adm-exam-single-attempt" class="rounded border-slate-300" />
                   <span>Chỉ làm 1 lần</span>
                 </label>
-                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer">
+                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer pb-1.5">
                   <input type="checkbox" id="adm-exam-one-by-one" class="rounded border-slate-300" />
                   <span>Hiện từng câu</span>
                 </label>
-                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer">
+                <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer pb-1.5">
                   <input type="checkbox" id="adm-exam-no-backtrack" class="rounded border-slate-300" />
                   <span>Không quay lại câu trước</span>
                 </label>
-                <input type="number" id="adm-exam-per-q-sec" value="0" min="0" max="600" placeholder="Giây tối đa/câu (0=không)" class="rounded-lg border border-indigo-200 px-2 py-1 text-xs bg-white" title="Thời gian tối đa mỗi câu (giây), 0 = không giới hạn" />
+                <div>
+                  <label for="adm-exam-per-q-sec" class="block text-[11px] font-semibold text-slate-600 mb-0.5">Giây tối đa mỗi câu (0 = không giới hạn)</label>
+                  <input type="number" id="adm-exam-per-q-sec" value="0" min="0" max="600" class="w-full rounded-lg border border-indigo-200 px-2 py-1 text-xs bg-white" />
+                </div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
                   <span class="text-slate-600 font-medium">Giờ đóng đề (mở đáp án cả lớp):</span>
-                  <input type="datetime-local" id="adm-exam-closes-at" class="rounded-lg border border-indigo-200 px-2 py-1 text-xs bg-white" />
+                  <input type="datetime-local" id="adm-exam-closes-at" onchange="updateAdminExamClosesAtPreview()" class="rounded-lg border border-indigo-200 px-2 py-1 text-xs bg-white" />
+                  <span id="adm-exam-closes-at-preview" class="text-[11px] font-semibold text-indigo-800">Chưa đặt</span>
                 </div>
-                <button type="button" onclick="createAdminExam()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">+ Tạo đề kiểm tra</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="adm-exam-cancel-edit-btn" onclick="cancelEditAdminExam()" class="hidden px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">Hủy sửa</button>
+                  <button type="button" id="adm-exam-save-btn" onclick="saveAdminExam()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">💾 Lưu đề</button>
+                </div>
               </div>
               <div id="admin-exams-list" class="space-y-1.5 text-xs"></div>
+            <div id="exam-import-guide-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-5 space-y-3 text-xs text-slate-800">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h4 class="text-sm font-bold text-indigo-950">📖 Hướng dẫn nhập đề kiểm tra nhanh</h4>
+                  <button type="button" onclick="closeExamImportGuideModal()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold">✕</button>
+                </div>
+                <p>Giáo viên có thể <b>tải file Word (.docx)</b>, <b>dán văn bản</b> hoặc <b>tải file Excel (.xlsx)</b>. Công thức toán viết trong dấu <code>$...$</code> (ví dụ: <code>$x^2 - 5x + 6 = 0$</code>).</p>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px] whitespace-pre-wrap leading-relaxed">Câu 1. Nội dung câu hỏi ($x^2-5x+6=0$)
+A. Phương án A
+B. Phương án B
+*C. Phương án đúng (thêm dấu * phía trước)
+D. Phương án D
+Lời giải: ... (không bắt buộc)
+
+Câu 2 (Đúng/Sai). Nội dung chung
+a) Khẳng định 1 (Đ)
+b) Khẳng định 2 (S)
+c) Khẳng định 3 (Đ)
+d) Khẳng định 4 (S)
+
+Câu 3 (Trả lời ngắn). Tìm x biết 2x - 5 = 0
+Đáp án: 2,5
+
+Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ -5 đến 5.</div>
+                <p class="text-[11px] text-slate-600">File Excel gồm 8 cột: <b>Loại câu | Nội dung | A | B | C | D | Đáp án | Lời giải</b>.</p>
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button type="button" onclick="downloadAdminExamSampleWord()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">📥 Tải mẫu Word (.docx)</button>
+                  <button type="button" onclick="downloadAdminExamSampleExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">📥 Tải mẫu Excel (.xlsx)</button>
+                  <button type="button" onclick="insertSampleExamPasteText(); closeExamImportGuideModal(); toggleAdminExamPasteBox(true);" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">📋 Dùng thử mẫu 4 câu</button>
+                </div>
+              </div>
+            </div>
               <div class="overflow-x-auto border border-indigo-100 rounded-xl bg-white">
                 <table class="w-full text-left text-xs">
                   <thead class="bg-indigo-50/70 text-slate-700 font-semibold">
@@ -5872,6 +5965,30 @@
       if (modeQuick) modeQuick.disabled = locked;
     }
 
+    function formatDateTimeDDMMYYYY(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+    }
+
+    function toDatetimeLocalValue(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '';
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+    }
+
     async function loadExamsList() {
       try {
         const res = await fetch('/api/exams', { headers: getAuthHeaders() });
@@ -5888,7 +6005,7 @@
             <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="font-bold text-indigo-950 truncate">${escapeHtml(e.title)}</div>
-                <div class="text-[11px] text-slate-600 mt-0.5">Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes} phút${e.singleAttempt ? ' · <span class="text-rose-700 font-semibold">Chỉ làm 1 lần</span>' : ''}</div>
+                <div class="text-[11px] text-slate-600 mt-0.5">Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes} phút${e.singleAttempt ? ' · <span class="text-rose-700 font-semibold">Chỉ làm 1 lần</span>' : ''}${e.closesAt ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(e.closesAt))}` : ''}</div>
               </div>
               <button type="button" onclick="startExamSession('${e.id}')" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition">Bắt đầu</button>
             </div>
@@ -5899,9 +6016,13 @@
       if (admListEl) {
         admListEl.innerHTML = cachedExams.length
           ? cachedExams.map(e => `
-            <div class="flex items-center justify-between p-2 rounded-lg bg-white border border-indigo-100">
-              <span><strong>${escapeHtml(e.title)}</strong> (Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes}p${e.singleAttempt ? ' · Chỉ làm 1 lần' : ''})</span>
-              <button type="button" onclick="deleteAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">Xóa</button>
+            <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-white border border-indigo-100">
+              <span><strong>${escapeHtml(e.title)}</strong> (Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes}p${e.singleAttempt ? ' · Chỉ làm 1 lần' : ''}${e.closesAt ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(e.closesAt))}` : ''})</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="editAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">Sửa</button>
+                <button type="button" onclick="duplicateAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold">Nhân bản</button>
+                <button type="button" onclick="deleteAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Xóa</button>
+              </div>
             </div>
           `).join('')
           : '<p class="text-slate-400 italic">Chưa có đề kiểm tra nào.</p>';
@@ -6000,21 +6121,51 @@
       }
 
       const qBox = document.getElementById('exam-questions-container');
-      qBox.innerHTML = activeExamAttempt.questions.map((q, idx) => `
-        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
-          <div class="text-xs sm:text-sm font-bold text-slate-900">Câu ${(q.displayIndex ?? idx) + 1}: ${escapeHtml(q.prompt)}</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            ${q.options.map(opt => `
+      const tfLetters = ['a', 'b', 'c', 'd'];
+      qBox.innerHTML = activeExamAttempt.questions.map((q, idx) => {
+        let bodyHtml = '';
+        if (q.type === 'true_false') {
+          const curTf = Array.isArray(activeExamAnswers[q.qId]) ? activeExamAnswers[q.qId] : [];
+          bodyHtml = `<div class="space-y-1.5">${(q.statements || []).map((st, si) => `
+            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white text-xs">
+              <span class="flex-1 min-w-[180px]"><b>${tfLetters[si] || (si + 1)})</b> ${escapeHtml(st.label)}</span>
+              <div class="flex items-center gap-3 shrink-0">
+                <label class="inline-flex items-center gap-1 cursor-pointer font-semibold text-emerald-700">
+                  <input type="radio" name="exam_tf_${q.qId}_${si}" value="Đ" ${curTf[si] === 'Đ' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'Đ')" /> Đúng
+                </label>
+                <label class="inline-flex items-center gap-1 cursor-pointer font-semibold text-rose-700">
+                  <input type="radio" name="exam_tf_${q.qId}_${si}" value="S" ${curTf[si] === 'S' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'S')" /> Sai
+                </label>
+              </div>
+            </div>
+          `).join('')}</div>`;
+        } else if (q.type === 'short_answer') {
+          const curVal = activeExamAnswers[q.qId] ?? '';
+          bodyHtml = `<div><input type="text" value="${escapeHtml(String(curVal))}" oninput="activeExamAnswers['${q.qId}'] = this.value" placeholder="Nhập đáp án của em (vd: 2,5)" class="w-full sm:w-64 rounded-xl border border-indigo-200 px-3 py-2 text-xs bg-white font-semibold" /></div>`;
+        } else {
+          bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${(q.options || []).map(opt => `
               <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer text-xs">
                 <input type="radio" name="exam_q_${q.qId}" value="${opt.displayOptionIndex}" ${activeExamAnswers[q.qId] === opt.displayOptionIndex ? 'checked' : ''} onchange="activeExamAnswers['${q.qId}'] = ${opt.displayOptionIndex}" class="text-indigo-600" />
                 <span>${escapeHtml(opt.label)}</span>
               </label>
             `).join('')}
+          </div>`;
+        }
+        return `
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div class="text-xs sm:text-sm font-bold text-slate-900">Câu ${(q.displayIndex ?? idx) + 1}: ${escapeHtml(q.prompt)}</div>
+            ${bodyHtml}
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
       renderMathInContainer(qBox);
       startExamTimer();
+    }
+
+    function setExamTfAnswer(qId, stmtIdx, val) {
+      if (!Array.isArray(activeExamAnswers[qId])) activeExamAnswers[qId] = [];
+      activeExamAnswers[qId][stmtIdx] = val;
     }
 
     async function advanceActiveExamQuestion(direction = 'next') {
@@ -6179,34 +6330,330 @@
       }
     }
 
-    async function createAdminExam() {
+    let adminDraftQuestions = [];
+    let editingAdminExamId = null;
+
+    function openExamImportGuideModal() {
+      document.getElementById('exam-import-guide-modal')?.classList.remove('hidden');
+    }
+    function closeExamImportGuideModal() {
+      document.getElementById('exam-import-guide-modal')?.classList.add('hidden');
+    }
+    function toggleAdminExamPasteBox(forceState) {
+      const box = document.getElementById('adm-exam-paste-box');
+      if (!box) return;
+      if (typeof forceState === 'boolean') box.classList.toggle('hidden', !forceState);
+      else box.classList.toggle('hidden');
+    }
+    function insertSampleExamPasteText() {
+      const ta = document.getElementById('adm-exam-paste-text');
+      if (ta && window.ExamImportTools?.SAMPLE_EXAM_TEXT) {
+        ta.value = window.ExamImportTools.SAMPLE_EXAM_TEXT;
+      }
+    }
+    async function downloadAdminExamSampleWord() {
+      if (!window.ExamImportTools?.downloadSampleExamWord) return;
+      await window.ExamImportTools.downloadSampleExamWord();
+    }
+    function downloadAdminExamSampleExcel() {
+      if (!window.ExamImportTools?.downloadSampleExamExcel) return;
+      window.ExamImportTools.downloadSampleExamExcel();
+    }
+    function updateAdminExamClosesAtPreview() {
+      const raw = document.getElementById('adm-exam-closes-at')?.value || '';
+      const span = document.getElementById('adm-exam-closes-at-preview');
+      if (!span) return;
+      if (!raw) { span.textContent = 'Chưa đặt'; return; }
+      const ts = new Date(raw).getTime();
+      span.textContent = Number.isFinite(ts) ? formatDateTimeDDMMYYYY(ts) : 'Chưa đặt';
+    }
+
+    function applyParsedExamQuestions(questions, errors = []) {
+      adminDraftQuestions = Array.isArray(questions) ? questions : [];
+      const jsonEl = document.getElementById('adm-exam-questions-json');
+      if (jsonEl) jsonEl.value = JSON.stringify(adminDraftQuestions, null, 2);
+      renderAdminExamPreview(errors);
+    }
+
+    function syncAdminExamPreviewFromJson() {
+      const raw = document.getElementById('adm-exam-questions-json')?.value.trim();
+      if (!raw) {
+        adminDraftQuestions = [];
+        renderAdminExamPreview([]);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          adminDraftQuestions = parsed;
+          const errs = window.ExamImportTools?.validateParsedQuestions
+            ? window.ExamImportTools.validateParsedQuestions(parsed)
+            : [];
+          renderAdminExamPreview(errs);
+        }
+      } catch {}
+    }
+
+    function renderAdminExamPreview(explicitErrors) {
+      const box = document.getElementById('adm-exam-preview-box');
+      const countEl = document.getElementById('adm-exam-preview-count');
+      const errEl = document.getElementById('adm-exam-errors');
+      const listEl = document.getElementById('adm-exam-preview-list');
+      if (!box || !listEl) return;
+
+      if (!adminDraftQuestions.length) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      if (countEl) countEl.textContent = String(adminDraftQuestions.length);
+
+      const errors = Array.isArray(explicitErrors)
+        ? explicitErrors
+        : (window.ExamImportTools?.validateParsedQuestions ? window.ExamImportTools.validateParsedQuestions(adminDraftQuestions) : []);
+      const errByIdx = new Map();
+      for (const er of errors) {
+        if (!errByIdx.has(er.questionIndex)) errByIdx.set(er.questionIndex, []);
+        errByIdx.get(er.questionIndex).push(er.message);
+      }
+
+      if (errEl) {
+        if (errors.length) {
+          errEl.classList.remove('hidden');
+          errEl.innerHTML = `<div class="font-bold">⚠️ Phát hiện ${errors.length} lỗi cần sửa trước khi lưu:</div>` +
+            errors.map(e => `<div>• ${escapeHtml(e.message)}</div>`).join('');
+        } else {
+          errEl.classList.add('hidden');
+          errEl.innerHTML = '';
+        }
+      }
+
+      const tfLetters = ['a', 'b', 'c', 'd'];
+      const optLetters = ['A', 'B', 'C', 'D'];
+      listEl.innerHTML = adminDraftQuestions.map((q, qi) => {
+        const qErrs = errByIdx.get(qi) || [];
+        const borderCls = qErrs.length ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/70';
+        let previewBody = '';
+        if (q.type === 'true_false') {
+          previewBody = `<div class="space-y-1 text-xs">${(q.options || []).map((st, si) => {
+            const b = q.correctBooleans?.[si];
+            const tag = b === true ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Đúng</span>'
+              : (b === false ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Sai</span>'
+              : '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Thiếu Đ/S</span>');
+            return `<div class="flex items-center justify-between gap-2 p-1.5 rounded bg-white border border-slate-200"><span><b>${tfLetters[si] || (si + 1)})</b> ${escapeHtml(st)}</span>${tag}</div>`;
+          }).join('')}</div>`;
+        } else if (q.type === 'short_answer') {
+          previewBody = `<div class="text-xs text-slate-700">Đáp án chuẩn: <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(q.correctAnswer || 'Chưa có')}</span></div>`;
+        } else if (q.type === 'param_quadratic') {
+          previewBody = `<div class="text-xs text-indigo-800 bg-indigo-50 px-2.5 py-1.5 rounded-lg">🎲 Câu tham số (nghiệm nguyên từ <b>${q.minRoot ?? -5}</b> đến <b>${q.maxRoot ?? 5}</b> — mỗi học sinh một bộ số)</div>`;
+        } else {
+          previewBody = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">${(q.options || []).map((opt, oi) => {
+            const isAns = oi === q.correctIndex;
+            return `<div class="p-1.5 rounded border ${isAns ? 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900' : 'border-slate-200 bg-white'}">${optLetters[oi] || (oi + 1)}. ${escapeHtml(opt)} ${isAns ? '✓' : ''}</div>`;
+          }).join('')}</div>`;
+        }
+        return `
+          <div class="p-3 rounded-xl border ${borderCls} space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-xs font-bold text-slate-900">Câu ${qi + 1}: ${escapeHtml(q.promptTemplate || q.prompt || '')}</div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="toggleEditPreviewQuestion(${qi})" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold">Sửa</button>
+                <button type="button" onclick="removePreviewQuestion(${qi})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">Xóa</button>
+              </div>
+            </div>
+            ${qErrs.length ? `<div class="text-[11px] text-rose-700 font-semibold">${qErrs.map(escapeHtml).join(' · ')}</div>` : ''}
+            ${previewBody}
+            ${q.explanation ? `<div class="text-[11px] text-slate-600 italic">Lời giải: ${escapeHtml(q.explanation)}</div>` : ''}
+            <div id="adm-q-edit-${qi}" class="hidden pt-2 border-t border-slate-200 space-y-1.5 text-xs">
+              <input type="text" id="adm-q-prompt-${qi}" value="${escapeHtml(q.promptTemplate || q.prompt || '')}" onchange="updatePreviewQuestionField(${qi}, 'prompt', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Nội dung câu hỏi" />
+              ${q.type === 'short_answer'
+                ? `<input type="text" value="${escapeHtml(q.correctAnswer || '')}" onchange="updatePreviewQuestionField(${qi}, 'correctAnswer', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Đáp án đúng (vd: 2,5)" />`
+                : (q.type === 'param_quadratic'
+                  ? `<div class="flex gap-2"><input type="number" value="${q.minRoot ?? -5}" onchange="updatePreviewQuestionField(${qi}, 'minRoot', Number(this.value))" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white" /><input type="number" value="${q.maxRoot ?? 5}" onchange="updatePreviewQuestionField(${qi}, 'maxRoot', Number(this.value))" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white" /></div>`
+                  : `<div class="space-y-1">${[0, 1, 2, 3].map(oi => `
+                      <div class="flex items-center gap-1.5">
+                        ${q.type === 'true_false'
+                          ? `<select onchange="updatePreviewTfBool(${qi}, ${oi}, this.value)" class="rounded border border-slate-300 px-1.5 py-0.5 text-xs bg-white"><option value="true" ${q.correctBooleans?.[oi] === true ? 'selected' : ''}>Đúng</option><option value="false" ${q.correctBooleans?.[oi] === false ? 'selected' : ''}>Sai</option></select>`
+                          : `<input type="radio" name="adm_q_corr_${qi}" ${q.correctIndex === oi ? 'checked' : ''} onchange="updatePreviewQuestionField(${qi}, 'correctIndex', ${oi})" />`}
+                        <input type="text" value="${escapeHtml(q.options?.[oi] || '')}" onchange="updatePreviewOption(${qi}, ${oi}, this.value)" class="flex-1 rounded border border-slate-300 px-2 py-0.5 text-xs bg-white" placeholder="Phương án ${optLetters[oi]}" />
+                      </div>`).join('')}</div>`)}
+              <input type="text" value="${escapeHtml(q.explanation || '')}" onchange="updatePreviewQuestionField(${qi}, 'explanation', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Lời giải (không bắt buộc)" />
+            </div>
+          </div>
+        `;
+      }).join('');
+      renderMathInContainer(listEl);
+    }
+
+    function toggleEditPreviewQuestion(qi) {
+      document.getElementById(`adm-q-edit-${qi}`)?.classList.toggle('hidden');
+    }
+    function removePreviewQuestion(qi) {
+      adminDraftQuestions.splice(qi, 1);
+      applyParsedExamQuestions(adminDraftQuestions);
+    }
+    function addBlankExamPreviewQuestion() {
+      adminDraftQuestions.push({
+        id: `q_${adminDraftQuestions.length + 1}`,
+        type: 'static',
+        prompt: 'Câu hỏi mới',
+        options: ['Phương án A', 'Phương án B', 'Phương án C', 'Phương án D'],
+        correctIndex: 0,
+        explanation: '',
+      });
+      applyParsedExamQuestions(adminDraftQuestions);
+    }
+    function updatePreviewQuestionField(qi, field, val) {
+      const q = adminDraftQuestions[qi];
+      if (!q) return;
+      if (field === 'prompt' && q.type === 'param_quadratic') {
+        q.prompt = val;
+        q.promptTemplate = val;
+      } else {
+        q[field] = val;
+      }
+      applyParsedExamQuestions(adminDraftQuestions);
+    }
+    function updatePreviewOption(qi, oi, val) {
+      const q = adminDraftQuestions[qi];
+      if (!q) return;
+      if (!Array.isArray(q.options)) q.options = [];
+      q.options[oi] = val;
+      applyParsedExamQuestions(adminDraftQuestions);
+    }
+    function updatePreviewTfBool(qi, oi, val) {
+      const q = adminDraftQuestions[qi];
+      if (!q) return;
+      if (!Array.isArray(q.correctBooleans)) q.correctBooleans = [true, true, true, true];
+      q.correctBooleans[oi] = val === 'true';
+      applyParsedExamQuestions(adminDraftQuestions);
+    }
+
+    async function handleAdminExamWordUpload(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const text = window.ExamImportTools.extractTextFromDocxBuffer(buf);
+        const { questions, errors } = window.ExamImportTools.parseExamText(text);
+        const pasteEl = document.getElementById('adm-exam-paste-text');
+        if (pasteEl) pasteEl.value = text;
+        applyParsedExamQuestions(questions, errors);
+        showToast(errors.length ? `Đã đọc ${questions.length} câu, có ${errors.length} lỗi cần kiểm tra.` : `Đã đọc ${questions.length} câu từ file Word! Hãy xem trước và bấm Lưu đề.`);
+      } catch (err) {
+        showToast(err?.message || 'Không đọc được file Word (.docx).');
+      } finally {
+        input.value = '';
+      }
+    }
+
+    async function handleAdminExamExcelUpload(input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const { questions, errors } = window.ExamImportTools.parseExamExcelArrayBuffer(buf);
+        applyParsedExamQuestions(questions, errors);
+        showToast(errors.length ? `Đã đọc ${questions.length} câu từ Excel, có ${errors.length} lỗi.` : `Đã đọc ${questions.length} câu từ file Excel! Hãy xem trước và bấm Lưu đề.`);
+      } catch (err) {
+        showToast(err?.message || 'Không đọc được file Excel (.xlsx).');
+      } finally {
+        input.value = '';
+      }
+    }
+
+    function parseAdminExamPastedText() {
+      const text = document.getElementById('adm-exam-paste-text')?.value || '';
+      if (!text.trim()) { showToast('Vui lòng dán nội dung đề trước.'); return; }
+      const { questions, errors } = window.ExamImportTools.parseExamText(text);
+      applyParsedExamQuestions(questions, errors);
+      showToast(errors.length ? `Đã phân tích ${questions.length} câu, có ${errors.length} lỗi cần sửa.` : `Đã phân tích ${questions.length} câu! Kiểm tra phần Xem trước rồi bấm Lưu đề.`);
+    }
+
+    function populateAdminExamForm(exam, { isEdit = false, duplicate = false } = {}) {
+      editingAdminExamId = isEdit ? exam.id : null;
+      document.getElementById('adm-exam-title').value = duplicate ? `${exam.title} (Bản sao)` : (exam.title || '');
+      document.getElementById('adm-exam-grade').value = String(exam.grade || 9);
+      document.getElementById('adm-exam-duration').value = String(exam.durationMinutes || 20);
+      document.getElementById('adm-exam-single-attempt').checked = Boolean(exam.singleAttempt);
+      document.getElementById('adm-exam-one-by-one').checked = Boolean(exam.oneByOne);
+      document.getElementById('adm-exam-no-backtrack').checked = Boolean(exam.noBacktrack);
+      document.getElementById('adm-exam-per-q-sec').value = String(exam.perQuestionSeconds || 0);
+      document.getElementById('adm-exam-closes-at').value = toDatetimeLocalValue(exam.closesAt);
+      updateAdminExamClosesAtPreview();
+      applyParsedExamQuestions(Array.isArray(exam.questions) ? JSON.parse(JSON.stringify(exam.questions)) : []);
+
+      const saveBtn = document.getElementById('adm-exam-save-btn');
+      const cancelBtn = document.getElementById('adm-exam-cancel-edit-btn');
+      if (saveBtn) saveBtn.textContent = isEdit ? '💾 Lưu cập nhật đề' : '💾 Lưu đề';
+      if (cancelBtn) cancelBtn.classList.toggle('hidden', !isEdit);
+      document.getElementById('admin-exams-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function cancelEditAdminExam() {
+      editingAdminExamId = null;
+      document.getElementById('adm-exam-title').value = '';
+      document.getElementById('adm-exam-closes-at').value = '';
+      updateAdminExamClosesAtPreview();
+      applyParsedExamQuestions([]);
+      const saveBtn = document.getElementById('adm-exam-save-btn');
+      const cancelBtn = document.getElementById('adm-exam-cancel-edit-btn');
+      if (saveBtn) saveBtn.textContent = '💾 Lưu đề';
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+    }
+
+    async function editAdminExam(id) {
+      const res = await fetch(`/api/admin/exams/detail?id=${encodeURIComponent(id)}`, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.exam) { showToast('Không tải được chi tiết đề.'); return; }
+      populateAdminExamForm(data.exam, { isEdit: true });
+    }
+
+    async function duplicateAdminExam(id) {
+      const res = await fetch(`/api/admin/exams/detail?id=${encodeURIComponent(id)}`, { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.exam) { showToast('Không tải được chi tiết đề.'); return; }
+      populateAdminExamForm(data.exam, { isEdit: false, duplicate: true });
+      showToast('Đã nhân bản đề vào khung soạn thảo. Hãy chỉnh sửa rồi bấm Lưu đề.');
+    }
+
+    async function saveAdminExam() {
       const title = document.getElementById('adm-exam-title')?.value.trim();
       const grade = Number(document.getElementById('adm-exam-grade')?.value || 9);
-      const durationMinutes = Number(document.getElementById('adm-exam-duration')?.value || 15);
+      const durationMinutes = Number(document.getElementById('adm-exam-duration')?.value || 20);
       const singleAttempt = Boolean(document.getElementById('adm-exam-single-attempt')?.checked);
       const oneByOne = Boolean(document.getElementById('adm-exam-one-by-one')?.checked);
       const noBacktrack = Boolean(document.getElementById('adm-exam-no-backtrack')?.checked);
       const perQuestionSeconds = Number(document.getElementById('adm-exam-per-q-sec')?.value || 0);
       const closesAtRaw = document.getElementById('adm-exam-closes-at')?.value || '';
       const closesAt = closesAtRaw ? new Date(closesAtRaw).getTime() : null;
-      const rawJson = document.getElementById('adm-exam-questions-json')?.value.trim();
-      let questions = [];
-      try {
-        questions = JSON.parse(rawJson || '[]');
-      } catch {
-        showToast('JSON câu hỏi chưa đúng định dạng.');
+
+      let questions = adminDraftQuestions;
+      if (!questions.length) {
+        const rawJson = document.getElementById('adm-exam-questions-json')?.value.trim();
+        if (rawJson) {
+          try { questions = JSON.parse(rawJson); } catch { showToast('JSON câu hỏi chưa đúng định dạng.'); return; }
+        }
+      }
+
+      const errs = window.ExamImportTools?.validateParsedQuestions ? window.ExamImportTools.validateParsedQuestions(questions) : [];
+      if (errs.length) {
+        renderAdminExamPreview(errs);
+        showToast(`Có ${errs.length} câu bị lỗi, vui lòng kiểm tra phần Xem trước.`);
         return;
       }
-      const res = await fetch('/api/admin/exams/create', {
+
+      const endpoint = editingAdminExamId ? '/api/admin/exams/update' : '/api/admin/exams/create';
+      const payload = { id: editingAdminExamId, title, grade, durationMinutes, singleAttempt, oneByOne, noBacktrack, perQuestionSeconds, closesAt, questions };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ title, grade, durationMinutes, singleAttempt, oneByOne, noBacktrack, perQuestionSeconds, closesAt, questions })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không tạo được đề.'); return; }
-      document.getElementById('adm-exam-title').value = '';
-      document.getElementById('adm-exam-questions-json').value = '';
-      showToast('Đã tạo đề kiểm tra chống gian lận!');
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được đề.'); return; }
+      cancelEditAdminExam();
+      showToast(endpoint.endsWith('/update') ? 'Đã cập nhật đề kiểm tra!' : 'Đã lưu đề kiểm tra mới!');
       loadExamsList();
     }
 

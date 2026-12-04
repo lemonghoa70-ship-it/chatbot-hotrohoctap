@@ -12,6 +12,14 @@ import {
   AlignmentType,
 } from 'docx';
 import * as XLSX from 'xlsx';
+import {
+  SAMPLE_EXAM_TEXT,
+  extractTextFromDocxBuffer,
+  parseExamText,
+  parseExamExcelArrayBuffer,
+  validateParsedQuestions,
+  buildSampleExcelArrayBuffer,
+} from '../examParser.js';
 
 function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -245,6 +253,25 @@ export function exportBatchExcel(reportRows, scopeToken, dateStr) {
   return filename;
 }
 
+async function downloadSampleExamWord() {
+  const lines = SAMPLE_EXAM_TEXT.split('\n');
+  const doc = new Document({
+    sections: [{
+      children: lines.map((line) => new Paragraph({ children: [new TextRun(line)] })),
+    }],
+  });
+  const blob = await Packer.toBlob(doc);
+  triggerBlobDownload(blob, 'Mau_De_Kiem_Tra.docx');
+}
+
+function downloadSampleExamExcel() {
+  const arr = buildSampleExcelArrayBuffer();
+  const blob = new Blob([arr], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, 'Mau_De_Kiem_Tra.xlsx');
+}
+
 if (typeof window !== 'undefined') {
   window.ReportExporter = {
     formatDateDDMMYYYY,
@@ -253,5 +280,14 @@ if (typeof window !== 'undefined') {
     exportBatchPdfSequential,
     exportBatchWord,
     exportBatchExcel,
+  };
+  window.ExamImportTools = {
+    SAMPLE_EXAM_TEXT,
+    extractTextFromDocxBuffer,
+    parseExamText,
+    parseExamExcelArrayBuffer,
+    validateParsedQuestions,
+    downloadSampleExamWord,
+    downloadSampleExamExcel,
   };
 }

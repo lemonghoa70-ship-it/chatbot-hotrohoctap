@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import { isShortAnswerMatch } from './examParser.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -191,6 +192,35 @@ async function dbDeleteExam(examId) {
     return;
   }
   writeExamsStore(readExamsStore().filter((e) => e.id !== examId));
+}
+
+async function dbUpdateExam(exam) {
+  if (isSupabaseExamConfigured()) {
+    await supaExamFetch(`/rest/v1/exams?id=eq.${encodeURIComponent(exam.id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: {
+        title: exam.title,
+        grade: exam.grade,
+        duration_minutes: exam.durationMinutes,
+        single_attempt: exam.singleAttempt,
+        one_by_one: Boolean(exam.oneByOne),
+        per_question_seconds: Number(exam.perQuestionSeconds || 0),
+        no_backtrack: Boolean(exam.noBacktrack),
+        closes_at: exam.closesAt ?? null,
+        questions: exam.questions,
+      },
+    });
+    return;
+  }
+  const list = readExamsStore();
+  const idx = list.findIndex((e) => e.id === exam.id);
+  if (idx >= 0) {
+    list[idx] = exam;
+  } else {
+    list.unshift(exam);
+  }
+  writeExamsStore(list);
 }
 
 async function dbFindAttemptById(attemptId) {
@@ -423,7 +453,11 @@ export function buildShuffledMapping(exam, seedNum) {
   for (let qi = 0; qi < qCount; qi++) {
     const matQ = materializeQuestion(exam.questions[qi], seedNum, qi);
     const optCount = (matQ?.options || []).length;
-    optionOrders[qi] = seededShuffleIndices(optCount, (seedNum + (qi + 1) * 7919) >>> 0);
+    if (matQ?.type === 'true_false' || matQ?.type === 'short_answer') {
+      optionOrders[qi] = Array.from({ length: optCount }, (_, i) => i);
+    } else {
+      optionOrders[qi] = seededShuffleIndices(optCount, (seedNum + (qi + 1) * 7919) >>> 0);
+    }
   }
   return { questionOrder, optionOrders };
 }
@@ -444,27 +478,8 @@ export function sanitizeExamMeta(exam) {
   };
 }
 
-export async function createExam({
-  title,
-  grade = 9,
-  durationMinutes = 15,
-  singleAttempt = false,
-  oneByOne = false,
-  perQuestionSeconds = 0,
-  noBacktrack = false,
-  closesAt = null,
-  questions = [],
-}) {
-  const cleanTitle = String(title || '').trim();
-  const cleanGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
-  const cleanDuration = Math.max(1, Math.min(180, Number(durationMinutes) || 15));
-  if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
-    return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
-  }
-
-  const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
-
-  const normalizedQuestions = questions.map((q, idx) => ({
+function normalizeQuestionsInput(questions) {
+  return questions.map((q, idx) => ({
     id: String(q.id || `q_${idx + 1}`),
     type: q.type || 'static',
     prompt: String(q.prompt || q.question || '').trim(),
@@ -475,8 +490,32 @@ export async function createExam({
     optionTemplates: Array.isArray(q.optionTemplates) ? q.optionTemplates.map(String) : undefined,
     options: Array.isArray(q.options) ? q.options.map((o) => String(o)) : [],
     correctIndex: Number(q.correctIndex ?? 0),
+    correctBooleans: Array.isArray(q.correctBooleans) ? q.correctBooleans.map((b) => Boolean(b)) : undefined,
+    correctAnswer: q.correctAnswer !== undefined ? String(q.correctAnswer).trim() : undefined,
     explanation: String(q.explanation || ''),
   }));
+}
+
+export async function createExam({
+  title,
+  grade = 9,
+  durationMinutes = 20,
+  singleAttempt = false,
+  oneByOne = false,
+  perQuestionSeconds = 0,
+  noBacktrack = false,
+  closesAt = null,
+  questions = [],
+}) {
+  const cleanTitle = String(title || '').trim();
+  const cleanGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const cleanDuration = Math.max(1, Math.min(180, Number(durationMinutes) || 20));
+  if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
+    return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
+  }
+
+  const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
+  const normalizedQuestions = normalizeQuestionsInput(questions);
 
   const exam = {
     id: 'exam_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -494,6 +533,49 @@ export async function createExam({
 
   await dbSaveExam(exam);
   return { ok: true, exam: sanitizeExamMeta(exam) };
+}
+
+export async function updateExam({
+  id,
+  title,
+  grade = 9,
+  durationMinutes = 20,
+  singleAttempt = false,
+  oneByOne = false,
+  perQuestionSeconds = 0,
+  noBacktrack = false,
+  closesAt = null,
+  questions = [],
+}) {
+  if (!id) return { ok: false, status: 400, message: 'Thiếu mã đề cần cập nhật.' };
+  const existing = await dbGetExamById(id);
+  if (!existing) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const cleanTitle = String(title || '').trim();
+  const cleanGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const cleanDuration = Math.max(1, Math.min(180, Number(durationMinutes) || 20));
+  if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
+    return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
+  }
+  const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
+  const updated = {
+    ...existing,
+    title: cleanTitle,
+    grade: cleanGrade,
+    durationMinutes: cleanDuration,
+    singleAttempt: Boolean(singleAttempt),
+    oneByOne: Boolean(oneByOne),
+    perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
+    noBacktrack: Boolean(noBacktrack),
+    closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
+    questions: normalizeQuestionsInput(questions),
+  };
+  await dbUpdateExam(updated);
+  return { ok: true, exam: sanitizeExamMeta(updated) };
+}
+
+export async function getAdminExamDetail(examId) {
+  const exam = await dbGetExamById(examId);
+  return exam || null;
 }
 
 export async function listExamsForClient(grade = null) {
@@ -517,9 +599,29 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
   const allQuestions = questionOrder.map((origQi, displayIdx) => {
     const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
     const optOrder = optionOrders[origQi] || [];
+    if (q.type === 'true_false') {
+      return {
+        displayIndex: displayIdx,
+        qId: q.id,
+        type: 'true_false',
+        prompt: q.prompt,
+        statements: (q.options || []).map((label, i) => ({ index: i, label })),
+        options: [],
+      };
+    }
+    if (q.type === 'short_answer') {
+      return {
+        displayIndex: displayIdx,
+        qId: q.id,
+        type: 'short_answer',
+        prompt: q.prompt,
+        options: [],
+      };
+    }
     return {
       displayIndex: displayIdx,
       qId: q.id,
+      type: 'mcq',
       prompt: q.prompt,
       options: optOrder.map((origOi, displayOi) => ({
         displayOptionIndex: displayOi,
@@ -726,6 +828,74 @@ export async function recordExamLeave({ attemptId, studentId, nowMs = Date.now()
   return { ok: true, leaveCount: nextCount };
 }
 
+function parseTfBool(val) {
+  if (typeof val === 'boolean') return val;
+  const s = String(val ?? '').trim().toLowerCase();
+  if (s === 'đ' || s === 'd' || s === 'true' || s === '1') return true;
+  if (s === 's' || s === 'false' || s === '0') return false;
+  return null;
+}
+
+function gradeQuestionForReview(q, optOrder, rawChosen) {
+  if (q.type === 'true_false') {
+    const stmts = q.options || [];
+    const expected = q.correctBooleans || [];
+    const letters = ['a', 'b', 'c', 'd'];
+    const chosenArr = stmts.map((_, i) => parseTfBool(rawChosen && typeof rawChosen === 'object' ? rawChosen[i] : null));
+    const allAnswered = chosenArr.length === stmts.length && chosenArr.every((v) => v !== null);
+    const isCorrect = allAnswered && expected.length === stmts.length && chosenArr.every((v, i) => v === Boolean(expected[i]));
+    const fmt = (arr) => arr.map((v, i) => `${letters[i]}) ${v === null ? '—' : v ? 'Đ' : 'S'}`).join(', ');
+    return {
+      isCorrect,
+      wrongKey: `${q.id}:${chosenArr.map((v) => (v === null ? '_' : v ? 'T' : 'F')).join('')}`,
+      reviewItem: {
+        qId: q.id,
+        prompt: q.prompt,
+        chosenOption: chosenArr.some((v) => v !== null) ? fmt(chosenArr) : null,
+        correctOption: fmt(expected.map(Boolean)),
+        isCorrect,
+        explanation: q.explanation || '',
+      },
+    };
+  }
+
+  if (q.type === 'short_answer') {
+    const chosenStr = rawChosen === undefined || rawChosen === null ? '' : String(rawChosen).trim();
+    const isCorrect = isShortAnswerMatch(chosenStr, q.correctAnswer);
+    return {
+      isCorrect,
+      wrongKey: `${q.id}:${chosenStr || 'none'}`,
+      reviewItem: {
+        qId: q.id,
+        prompt: q.prompt,
+        chosenOption: chosenStr || null,
+        correctOption: q.correctAnswer || '',
+        isCorrect,
+        explanation: q.explanation || '',
+      },
+    };
+  }
+
+  const chosenDisplayIdx = rawChosen === undefined || rawChosen === null || rawChosen === '' ? null : Number(rawChosen);
+  const chosenOrigIdx =
+    chosenDisplayIdx !== null && Number.isInteger(chosenDisplayIdx) && chosenDisplayIdx >= 0 && chosenDisplayIdx < optOrder.length
+      ? optOrder[chosenDisplayIdx]
+      : null;
+  const isCorrect = chosenOrigIdx !== null && chosenOrigIdx === q.correctIndex;
+  return {
+    isCorrect,
+    wrongKey: `${q.id}:${chosenOrigIdx === null ? 'none' : chosenOrigIdx}`,
+    reviewItem: {
+      qId: q.id,
+      prompt: q.prompt,
+      chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
+      correctOption: q.options[q.correctIndex],
+      isCorrect,
+      explanation: q.explanation || '',
+    },
+  };
+}
+
 export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
   if (!attempt || (studentId && attempt.studentId !== studentId)) {
@@ -767,29 +937,11 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
     const origQi = questionOrder[displayQi];
     const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
     const optOrder = optionOrders[origQi] || [];
-
     const rawChosen = mergedAnswers[q.id] ?? mergedAnswers[String(displayQi)];
-    const chosenDisplayIdx = rawChosen === undefined || rawChosen === null || rawChosen === '' ? null : Number(rawChosen);
-    const chosenOrigIdx =
-      chosenDisplayIdx !== null && Number.isInteger(chosenDisplayIdx) && chosenDisplayIdx >= 0 && chosenDisplayIdx < optOrder.length
-        ? optOrder[chosenDisplayIdx]
-        : null;
-
-    const isCorrect = chosenOrigIdx !== null && chosenOrigIdx === q.correctIndex;
-    if (isCorrect) {
-      correctCount += 1;
-    } else {
-      wrongPairs.push(`${q.id}:${chosenOrigIdx === null ? 'none' : chosenOrigIdx}`);
-    }
-
-    review.push({
-      qId: q.id,
-      prompt: q.prompt,
-      chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
-      correctOption: q.options[q.correctIndex],
-      isCorrect,
-      explanation: q.explanation || '',
-    });
+    const { isCorrect, wrongKey, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+    if (isCorrect) correctCount += 1;
+    else wrongPairs.push(wrongKey);
+    review.push(reviewItem);
   }
 
   const patch = {
@@ -849,19 +1001,8 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
     const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
     const optOrder = optionOrders[origQi] || [];
     const rawChosen = ans[q.id] ?? ans[String(displayQi)];
-    const chosenDisplayIdx = rawChosen === undefined || rawChosen === null || rawChosen === '' ? null : Number(rawChosen);
-    const chosenOrigIdx =
-      chosenDisplayIdx !== null && Number.isInteger(chosenDisplayIdx) && chosenDisplayIdx >= 0 && chosenDisplayIdx < optOrder.length
-        ? optOrder[chosenDisplayIdx]
-        : null;
-    review.push({
-      qId: q.id,
-      prompt: q.prompt,
-      chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
-      correctOption: q.options[q.correctIndex],
-      isCorrect: chosenOrigIdx !== null && chosenOrigIdx === q.correctIndex,
-      explanation: q.explanation || '',
-    });
+    const { reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+    review.push(reviewItem);
   }
   return { ok: true, score: attempt.score, total: attempt.total, review };
 }

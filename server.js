@@ -35,6 +35,8 @@ import {
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
   createExam,
+  updateExam,
+  getAdminExamDetail,
   listExamsForClient,
   getExamMetaById,
   deleteExamById,
@@ -2010,6 +2012,17 @@ export async function handleRequest(req, res) {
         const r = await createExam(body);
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/update') {
+        const body = await readRequestBody(req);
+        const r = await updateExam(body);
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/detail') {
+        const exam = await getAdminExamDetail(parsedUrl.query?.id);
+        if (!exam) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy đề kiểm tra.' });
+        return sendJson(res, 200, { ok: true, exam });
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/delete') {
         const body = await readRequestBody(req);

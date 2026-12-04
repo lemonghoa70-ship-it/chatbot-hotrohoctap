@@ -1019,3 +1019,84 @@ test('30. Anti-cheat upgrade: parameterized questions, watermark, closesAt answe
     await deleteExamById(examId);
   }
 });
+
+test('31. Exam import (Word .docx, Excel .xlsx, text): 4 question types, * answer, 2,5 == 2.5 grading, missing answer error', async () => {
+  const { Document, Packer, Paragraph } = await import('docx');
+  const {
+    SAMPLE_EXAM_TEXT,
+    extractTextFromDocxBuffer,
+    parseExamText,
+    parseExamExcelArrayBuffer,
+    buildSampleExcelArrayBuffer,
+  } = await import('../examParser.js');
+
+  // 1) Tạo file Word (.docx) thật từ mẫu 4 dạng câu -> trích xuất -> phân tích
+  const doc = new Document({
+    sections: [{
+      children: SAMPLE_EXAM_TEXT.split('\n').map((line) => new Paragraph(line)),
+    }],
+  });
+  const docxBuf = await Packer.toBuffer(doc);
+  const extracted = extractTextFromDocxBuffer(docxBuf);
+  const parsed = parseExamText(extracted);
+
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.questions.length, 4);
+  assert.equal(parsed.questions[0].type, 'static');
+  assert.equal(parsed.questions[0].correctIndex, 2); // *C. là đáp án đúng
+  assert.equal(parsed.questions[1].type, 'true_false');
+  assert.deepEqual(parsed.questions[1].correctBooleans, [true, false, true, false]);
+  assert.equal(parsed.questions[2].type, 'short_answer');
+  assert.equal(parsed.questions[2].correctAnswer, '2,5');
+  assert.equal(parsed.questions[3].type, 'param_quadratic');
+  assert.equal(parsed.questions[3].minRoot, -5);
+  assert.equal(parsed.questions[3].maxRoot, 5);
+
+  // 2) File Excel mẫu cũng ra đủ 4 câu, 0 lỗi
+  const excelParsed = parseExamExcelArrayBuffer(buildSampleExcelArrayBuffer());
+  assert.equal(excelParsed.errors.length, 0);
+  assert.equal(excelParsed.questions.length, 4);
+
+  // 3) Báo lỗi đúng câu khi thiếu đáp án
+  const brokenText = `Câu 1. Phương trình $x=1$ có nghiệm là:\nA. 1\nB. 2\nC. 3\nD. 4\n\nCâu 2 (Trả lời ngắn). Tính $1+1$`;
+  const broken = parseExamText(brokenText);
+  assert.equal(broken.questions.length, 2);
+  assert.ok(broken.errors.some((e) => e.questionNumber === 1 && /Thiếu đáp án đúng/i.test(e.message)));
+  assert.ok(broken.errors.some((e) => e.questionNumber === 2 && /Thiếu đáp án/i.test(e.message)));
+
+  // 4) Chấm "2,5" và "2.5" đều đúng cho câu trả lời ngắn + Đúng/Sai
+  const created = await createExam({
+    title: 'Đề 4 dạng câu',
+    grade: 9,
+    durationMinutes: 20,
+    questions: parsed.questions,
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+  const now = Date.now();
+  try {
+    const sA = await startExamAttempt({ examId, studentId: `hs_dot_${now}`, studentName: 'HS A', className: '9/1', nowMs: now });
+    const sB = await startExamAttempt({ examId, studentId: `hs_comma_${now}`, studentName: 'HS B', className: '9/1', nowMs: now });
+    // Đáp án không rò rỉ xuống trình duyệt
+    assert.equal('correctAnswer' in (sA.attempt.questions.find((q) => q.qId === 'q_3') || {}), false);
+    assert.equal('correctBooleans' in (sA.attempt.questions.find((q) => q.qId === 'q_2') || {}), false);
+
+    const subDot = await submitExamAttempt({
+      attemptId: sA.attempt.attemptId,
+      studentId: `hs_dot_${now}`,
+      answers: { q_2: ['Đ', 'S', 'Đ', 'S'], q_3: '2.5' },
+      nowMs: now + 30_000,
+    });
+    const subComma = await submitExamAttempt({
+      attemptId: sB.attempt.attemptId,
+      studentId: `hs_comma_${now}`,
+      answers: { q_2: ['Đ', 'S', 'Đ', 'S'], q_3: '2,5' },
+      nowMs: now + 30_000,
+    });
+    assert.equal(subDot.result.review.find((r) => r.qId === 'q_3').isCorrect, true);
+    assert.equal(subDot.result.review.find((r) => r.qId === 'q_2').isCorrect, true);
+    assert.equal(subComma.result.review.find((r) => r.qId === 'q_3').isCorrect, true);
+  } finally {
+    await deleteExamById(examId);
+  }
+});
