@@ -153,6 +153,7 @@ create table if not exists public.exams (
   no_backtrack boolean not null default false,
   closes_at bigint,
   questions jsonb not null default '[]'::jsonb,
+  teacher_comments jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -183,6 +184,7 @@ alter table public.exams add column if not exists one_by_one boolean not null de
 alter table public.exams add column if not exists per_question_seconds integer not null default 0;
 alter table public.exams add column if not exists no_backtrack boolean not null default false;
 alter table public.exams add column if not exists closes_at bigint;
+alter table public.exams add column if not exists teacher_comments jsonb not null default '{}'::jsonb;
 alter table public.exam_attempts add column if not exists current_question_index integer not null default 0;
 alter table public.exam_attempts add column if not exists question_started_at bigint;
 

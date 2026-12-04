@@ -47,6 +47,8 @@ import {
   submitExamAttempt,
   getExamReviewAfterClose,
   getAdminExamAttemptsReport,
+  saveExamTeacherComment,
+  buildExamClassReport,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
@@ -2030,6 +2032,86 @@ export async function handleRequest(req, res) {
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/attempts') {
         return sendJson(res, 200, { ok: true, attempts: await getAdminExamAttemptsReport() });
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/class-report') {
+        const examId = String(parsedUrl.query?.exam_id || '').trim();
+        const className = String(parsedUrl.query?.class_name || '').trim();
+        const students = await adminListStudents();
+        const r = await buildExamClassReport({ examId, className, students });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/save-comment') {
+        const body = await readRequestBody(req);
+        const r = await saveExamTeacherComment({
+          examId: body.exam_id,
+          studentId: body.student_id,
+          comment: body.comment,
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/generate-comment') {
+        const body = await readRequestBody(req);
+        const examId = String(body.exam_id || '').trim();
+        const studentId = String(body.student_id || '').trim();
+        const students = await adminListStudents();
+        const report = await buildExamClassReport({ examId, className: '', students });
+        if (!report.ok) return sendJson(res, report.status || 400, report);
+        const st = report.studentReports.find((s) => s.studentId === studentId);
+        if (!st) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy học sinh trong danh sách đề.' });
+
+        const grade = Number(report.exam?.grade || 9);
+        const chaptersList = (CURRICULUM_DATA[grade]?.chapters || [])
+          .map((c) => `Chương ${c.no}. ${c.vi} (${(c.lessons || []).slice(0, 4).join(', ')})`)
+          .join('; ');
+
+        let comment = '';
+        if (!st.attempted) {
+          comment = `Em ${st.fullName} chưa hoàn thành bài kiểm tra "${report.exam.title}". Em cần sắp xếp thời gian làm bài bổ sung và ôn tập lại các kiến thức trọng tâm Toán ${grade} theo SGK Kết nối tri thức. Cố gắng hoàn thành đầy đủ ở các bài kiểm tra tiếp theo nhé.`;
+        } else {
+          const correctQs = (st.items || []).filter((it) => it.isCorrect).map((it) => `Câu ${it.qNumber}`);
+          const wrongQs = (st.items || []).filter((it) => !it.isCorrect).map((it) => `Câu ${it.qNumber}: ${it.promptSummary}`);
+          const fallback = [
+            `Em ${st.fullName} đạt ${st.score10}/10 điểm (${st.score}/${st.total} câu đúng)${correctQs.length ? `, làm tốt các câu ${correctQs.join(', ')}` : ''}.`,
+            wrongQs.length
+              ? `Em còn sai ở ${wrongQs.slice(0, 3).map((w) => w.split(':')[0]).join(', ')}, cần đọc kỹ đề và kiểm tra lại bước biến đổi.`
+              : `Em đã nắm vững kiến thức và làm chính xác toàn bộ các câu hỏi của đề.`,
+            `Em hãy ôn tập thêm các bài liên quan trong SGK Kết nối tri thức Toán ${grade} (${(CURRICULUM_DATA[grade]?.chapters?.[0]?.vi || 'chương trình đang học')}).`,
+            `Tiếp tục phát huy tinh thần tự học và rèn luyện thêm để đạt kết quả cao hơn nhé!`
+          ].join(' ');
+
+          const apiKey = body.api_key || (keys.length > 0 ? keys[0] : null);
+          if (apiKey) {
+            try {
+              const prompt = [
+                `Bạn là giáo viên Toán THCS. Hãy viết đúng 3-4 câu nhận xét bài kiểm tra cho học sinh ${st.fullName} (Lớp ${st.className}, Toán ${grade} - SGK Kết nối tri thức).`,
+                `DỮ LIỆU BÀI LÀM THỰC TẾ (tuyệt đối KHÔNG bịa thông tin ngoài dữ liệu này):`,
+                `- Đề: ${report.exam.title}; Điểm: ${st.score10}/10 (${st.score}/${st.total} câu đúng).`,
+                `- Câu đúng: ${correctQs.length ? correctQs.join(', ') : 'Không có'}.`,
+                `- Câu sai: ${wrongQs.length ? wrongQs.join(' | ') : 'Không có'}.`,
+                `- Danh sách chương/bài SGK Kết nối tri thức Toán ${grade}: ${chaptersList}.`,
+                `Yêu cầu: Nêu điểm mạnh, lỗi sai chính (nếu có), gợi ý kiến thức/bài/chương SGK Kết nối tri thức Toán ${grade} cần ôn lại, và lời động viên. Viết thành 1 đoạn văn 3-4 câu, xưng "Thầy/Cô" hoặc trung tính, không dùng markdown.`
+              ].join('\n');
+              const aiReply = await callGeminiChat({
+                apiKey,
+                grade: `Toán ${grade}`,
+                messages: [{ role: 'user', content: prompt }],
+              });
+              if (aiReply && String(aiReply).trim().length > 20) {
+                comment = String(aiReply).trim();
+              } else {
+                comment = fallback;
+              }
+            } catch {
+              comment = fallback;
+            }
+          } else {
+            comment = fallback;
+          }
+        }
+        await saveExamTeacherComment({ examId, studentId, comment });
+        return sendJson(res, 200, { ok: true, comment });
       }
     }
 

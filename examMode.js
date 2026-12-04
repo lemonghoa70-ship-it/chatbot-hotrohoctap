@@ -114,6 +114,9 @@ function mapExamRow(row) {
     noBacktrack: Boolean(row.no_backtrack ?? row.noBacktrack),
     closesAt: row.closes_at != null ? Number(row.closes_at) : (row.closesAt ?? null),
     questions: Array.isArray(row.questions) ? row.questions : [],
+    teacherComments: (row.teacher_comments && typeof row.teacher_comments === 'object')
+      ? row.teacher_comments
+      : ((row.teacherComments && typeof row.teacherComments === 'object') ? row.teacherComments : {}),
     createdAt: row.created_at || row.createdAt,
   };
 }
@@ -176,6 +179,7 @@ async function dbSaveExam(exam) {
         no_backtrack: Boolean(exam.noBacktrack),
         closes_at: exam.closesAt ?? null,
         questions: exam.questions,
+        teacher_comments: exam.teacherComments || {},
         created_at: exam.createdAt,
       },
     });
@@ -1078,10 +1082,31 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
   return { ok: true, score: attempt.score, total: attempt.total, review };
 }
 
-export async function getAdminExamAttemptsReport() {
-  const [exams, submitted] = await Promise.all([dbListExams(), dbListSubmittedAttempts()]);
-  const examMap = new Map(exams.map((e) => [e.id, e]));
+export async function saveExamTeacherComment({ examId, studentId, comment }) {
+  if (!examId || !studentId) {
+    return { ok: false, status: 400, message: 'Thiếu mã đề hoặc mã học sinh.' };
+  }
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const teacherComments = { ...(exam.teacherComments || {}), [String(studentId)]: String(comment || '').trim() };
+  if (isSupabaseExamConfigured()) {
+    await supaExamFetch(`/rest/v1/exams?id=eq.${encodeURIComponent(examId)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: { teacher_comments: teacherComments },
+    });
+  } else {
+    const list = readExamsStore();
+    const idx = list.findIndex((e) => e.id === examId);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], teacherComments };
+      writeExamsStore(list);
+    }
+  }
+  return { ok: true, teacherComments };
+}
 
+function buildSigUsersMap(submitted) {
   const sigUsersMap = new Map();
   for (const a of submitted) {
     if (!a.wrongSignature) continue;
@@ -1089,27 +1114,37 @@ export async function getAdminExamAttemptsReport() {
     if (!sigUsersMap.has(key)) sigUsersMap.set(key, new Set());
     sigUsersMap.get(key).add(a.studentId);
   }
+  return sigUsersMap;
+}
+
+function computeAttemptFlags(a, exam, sigUsersMap) {
+  const qCount = exam ? exam.questions.length : (a.total || 1);
+  const tooFastThreshold = Math.max(15, qCount * 5);
+  const reasons = [];
+  if ((a.durationSeconds || 0) < tooFastThreshold) {
+    reasons.push(`Làm quá nhanh (${a.durationSeconds}s < ${tooFastThreshold}s)`);
+  }
+  if ((a.leaveCount || 0) >= 3) {
+    reasons.push(`Rời trang ${a.leaveCount} lần`);
+  }
+  if (a.wrongSignature) {
+    const key = `${a.examId}::${a.wrongSignature}`;
+    const users = sigUsersMap.get(key);
+    if (users && users.size >= 2) {
+      reasons.push('Chuỗi đáp án sai giống hệt bài khác');
+    }
+  }
+  return reasons;
+}
+
+export async function getAdminExamAttemptsReport() {
+  const [exams, submitted] = await Promise.all([dbListExams(), dbListSubmittedAttempts()]);
+  const examMap = new Map(exams.map((e) => [e.id, e]));
+  const sigUsersMap = buildSigUsersMap(submitted);
 
   return submitted.map((a) => {
     const exam = examMap.get(a.examId);
-    const qCount = exam ? exam.questions.length : (a.total || 1);
-    const tooFastThreshold = Math.max(15, qCount * 5);
-    const reasons = [];
-
-    if ((a.durationSeconds || 0) < tooFastThreshold) {
-      reasons.push(`Làm quá nhanh (${a.durationSeconds}s < ${tooFastThreshold}s)`);
-    }
-    if ((a.leaveCount || 0) >= 3) {
-      reasons.push(`Rời trang ${a.leaveCount} lần`);
-    }
-    if (a.wrongSignature) {
-      const key = `${a.examId}::${a.wrongSignature}`;
-      const users = sigUsersMap.get(key);
-      if (users && users.size >= 2) {
-        reasons.push('Chuỗi đáp án sai giống hệt bài khác');
-      }
-    }
-
+    const reasons = computeAttemptFlags(a, exam, sigUsersMap);
     return {
       attemptId: a.id,
       examId: a.examId,
@@ -1127,4 +1162,209 @@ export async function getAdminExamAttemptsReport() {
       reviewReasons: reasons,
     };
   });
+}
+
+function parseGradeFromClassSafe(className) {
+  const m = String(className || '').trim().match(/^([6-9])/);
+  return m ? Number(m[1]) : null;
+}
+
+export async function buildExamClassReport({ examId, className = '', students = [], nowMs = Date.now() }) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+
+  const targetClass = String(className || '').trim();
+  const filteredStudents = (Array.isArray(students) ? students : []).filter((s) => {
+    const cls = String(s.class_name || s.className || '').trim();
+    if (targetClass) return cls === targetClass;
+    const g = parseGradeFromClassSafe(cls) ?? Number(s.grade || 0);
+    return g === Number(exam.grade);
+  });
+
+  filteredStudents.sort((a, b) => {
+    const na = String(a.full_name || a.fullName || '').trim();
+    const nb = String(b.full_name || b.fullName || '').trim();
+    const cmp = na.localeCompare(nb, 'vi');
+    if (cmp !== 0) return cmp;
+    return String(a.class_name || '').localeCompare(String(b.class_name || ''), 'vi', { numeric: true });
+  });
+
+  const allSubmitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
+  const sigUsersMap = buildSigUsersMap(allSubmitted);
+  const latestByStudent = new Map();
+  for (const a of allSubmitted) {
+    const prev = latestByStudent.get(a.studentId);
+    if (!prev || (a.submittedAt || 0) > (prev.submittedAt || 0)) {
+      latestByStudent.set(a.studentId, a);
+    }
+  }
+
+  const qCount = exam.questions.length;
+  const qCorrectCounts = Array(qCount).fill(0);
+  let attemptedCount = 0;
+  const scores10 = [];
+  const levels = { gioi: 0, kha: 0, tb: 0, yeu: 0 };
+  const notAttemptedNames = [];
+  const flaggedAttempts = [];
+  const detailLocked = Boolean(exam.closesAt && nowMs < exam.closesAt);
+  const tfLetters = ['a', 'b', 'c', 'd'];
+
+  const studentReports = filteredStudents.map((s) => {
+    const sid = String(s.id || '');
+    const fullName = String(s.full_name || s.fullName || 'Học sinh').trim();
+    const cls = String(s.class_name || s.className || '').trim();
+    const teacherComment = String(exam.teacherComments?.[sid] || '');
+    const att = latestByStudent.get(sid);
+
+    if (!att) {
+      notAttemptedNames.push(targetClass ? fullName : `${fullName} (${cls})`);
+      return {
+        studentId: sid,
+        fullName,
+        className: cls,
+        attempted: false,
+        teacherComment,
+      };
+    }
+
+    attemptedCount += 1;
+    const { questionOrder, optionOrders } = buildShuffledMapping(exam, att.seed);
+    const displayIdxByOrig = new Map();
+    questionOrder.forEach((origQi, dIdx) => displayIdxByOrig.set(origQi, dIdx));
+
+    const items = [];
+    let correctCount = 0;
+    for (let origQi = 0; origQi < qCount; origQi++) {
+      const q = materializeQuestion(exam.questions[origQi], att.seed, origQi);
+      const optOrder = optionOrders[origQi] || [];
+      const displayQi = displayIdxByOrig.get(origQi);
+      const rawChosen = (att.answers || {})[q.id] ?? (att.answers || {})[String(displayQi)];
+      const { isCorrect, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+      if (isCorrect) {
+        correctCount += 1;
+        qCorrectCounts[origQi] += 1;
+      }
+      let subItems = null;
+      if (q.type === 'true_false') {
+        const stmts = q.options || [];
+        const expected = q.correctBooleans || [];
+        const rawArr = rawChosen && typeof rawChosen === 'object' ? rawChosen : {};
+        subItems = stmts.map((label, si) => {
+          const ch = parseTfBool(rawArr[si]);
+          const exp = Boolean(expected[si]);
+          return {
+            letter: tfLetters[si] || String(si + 1),
+            label,
+            chosen: ch === null ? '—' : (ch ? 'Đ' : 'S'),
+            correct: exp ? 'Đ' : 'S',
+            isCorrect: ch !== null && ch === exp,
+          };
+        });
+      }
+      items.push({
+        qNumber: origQi + 1,
+        qId: q.id,
+        type: q.type || 'static',
+        promptSummary: q.prompt,
+        image: q.image || undefined,
+        chosenOption: reviewItem.chosenOption || 'Chưa trả lời',
+        correctOption: reviewItem.correctOption || '',
+        isCorrect,
+        subItems,
+      });
+    }
+
+    const total = qCount || att.total || 1;
+    const score10 = Math.round((correctCount / total) * 10 * 10) / 10;
+    scores10.push(score10);
+    if (score10 >= 8) levels.gioi += 1;
+    else if (score10 >= 6.5) levels.kha += 1;
+    else if (score10 >= 5) levels.tb += 1;
+    else levels.yeu += 1;
+
+    const reasons = computeAttemptFlags(att, exam, sigUsersMap);
+    if (reasons.length > 0) {
+      flaggedAttempts.push({
+        studentId: sid,
+        fullName,
+        className: cls,
+        score10,
+        durationSeconds: att.durationSeconds || 0,
+        leaveCount: att.leaveCount || 0,
+        reasons,
+      });
+    }
+
+    return {
+      studentId: sid,
+      fullName,
+      className: cls,
+      attempted: true,
+      attemptId: att.id,
+      submittedAt: att.submittedAt,
+      score: correctCount,
+      total,
+      score10,
+      durationSeconds: att.durationSeconds || 0,
+      leaveCount: att.leaveCount || 0,
+      needsReview: reasons.length > 0,
+      reviewReasons: reasons,
+      teacherComment,
+      items,
+    };
+  });
+
+  const questionStats = exam.questions.map((q, qi) => {
+    const cc = qCorrectCounts[qi];
+    const wc = Math.max(0, attemptedCount - cc);
+    const rate = attemptedCount > 0 ? Math.round((cc / attemptedCount) * 1000) / 10 : 0;
+    return {
+      qNumber: qi + 1,
+      qId: q.id,
+      prompt: q.promptTemplate || q.prompt || '',
+      correctCount: cc,
+      wrongCount: wc,
+      attemptedCount,
+      correctRate: rate,
+      isTopWrong: false,
+    };
+  });
+
+  if (attemptedCount > 0) {
+    const topWrong = [...questionStats]
+      .filter((qs) => qs.wrongCount > 0)
+      .sort((a, b) => (b.wrongCount - a.wrongCount) || (a.qNumber - b.qNumber))
+      .slice(0, 3);
+    const topSet = new Set(topWrong.map((x) => x.qNumber));
+    for (const qs of questionStats) {
+      if (topSet.has(qs.qNumber)) qs.isTopWrong = true;
+    }
+  }
+
+  const avgScore10 = scores10.length
+    ? Math.round((scores10.reduce((a, b) => a + b, 0) / scores10.length) * 10) / 10
+    : null;
+  const maxScore10 = scores10.length ? Math.max(...scores10) : null;
+  const minScore10 = scores10.length ? Math.min(...scores10) : null;
+
+  return {
+    ok: true,
+    exam: sanitizeExamMeta(exam),
+    className: targetClass,
+    summary: {
+      totalStudents: filteredStudents.length,
+      attemptedCount,
+      notAttemptedCount: filteredStudents.length - attemptedCount,
+      notAttemptedNames,
+      avgScore10,
+      maxScore10,
+      minScore10,
+      levels,
+      detailLocked,
+      closesAt: exam.closesAt ?? null,
+    },
+    questionStats,
+    flaggedAttempts,
+    studentReports,
+  };
 }

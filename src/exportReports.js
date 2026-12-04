@@ -274,6 +274,204 @@ function downloadSampleExamExcel() {
   triggerBlobDownload(blob, 'Mau_De_Kiem_Tra.xlsx');
 }
 
+function shortenExamSlug(title) {
+  const ascii = String(title || 'De_kiem_tra')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return (ascii || 'De_kiem_tra').slice(0, 28);
+}
+
+export function buildExamReportFilename(examTitle, className, grade, ext) {
+  const shortTitle = shortenExamSlug(examTitle);
+  const clsTok = className ? String(className).trim().replace(/\//g, '-') : `Khoi_${grade || 9}`;
+  const dateStr = formatDateDDMMYYYY(new Date());
+  return `Phieu_diem_${shortTitle}_${clsTok}_${dateStr}.${ext}`;
+}
+
+export async function exportExamScorePdfSequential(renderPageElFn, count, examTitle, className, grade) {
+  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+  const margin = 10;
+  const maxW = 210 - margin * 2;
+  const maxH = 297 - margin * 2;
+  const scale = count > 15 ? 1.5 : 2;
+  const useJpeg = count > 15;
+
+  for (let i = 0; i < count; i++) {
+    if (i > 0) pdf.addPage();
+    const el = await renderPageElFn(i);
+    const canvas = await html2canvas(el, {
+      scale,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      logging: false,
+    });
+    const imgData = canvas.toDataURL(useJpeg ? 'image/jpeg' : 'image/png', 0.92);
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+    pdf.addImage(imgData, useJpeg ? 'JPEG' : 'PNG', margin, margin, canvas.width * ratio, canvas.height * ratio);
+  }
+
+  const filename = buildExamReportFilename(examTitle, className, grade, 'pdf');
+  pdf.save(filename);
+  return { filename, pageCount: pdf.getNumberOfPages() };
+}
+
+export function buildExamScoreWordDocument(report) {
+  const FONT = 'Times New Roman';
+  const SIZE = 26; // 13pt
+  const tr = (text, opts = {}) => new TextRun({ text: String(text ?? ''), font: FONT, size: SIZE, color: '000000', ...opts });
+  const p = (runs, opts = {}) => new Paragraph({ children: Array.isArray(runs) ? runs : [tr(runs)], spacing: { after: 80 }, ...opts });
+  const cell = (text, opts = {}) => new TableCell({
+    children: [new Paragraph({ children: [tr(text, opts.bold ? { bold: true } : {})], spacing: { after: 40 } })],
+    width: opts.width ? { size: opts.width, type: WidthType.PERCENTAGE } : undefined,
+  });
+
+  const exam = report.exam || {};
+  const sum = report.summary || {};
+  const clsLabel = report.className ? `Lớp ${report.className}` : `Tất cả lớp (Khối ${exam.grade || 9})`;
+  const children = [];
+
+  // Trang 1: Tổng hợp lớp
+  children.push(
+    p([tr('TRƯỜNG THCS HIỆP PHƯỚC – TỔNG HỢP ĐIỂM BÀI KIỂM TRA MÔN TOÁN', { bold: true })], { alignment: AlignmentType.CENTER }),
+    p([tr(`Đề kiểm tra: ${exam.title || ''} (${clsLabel})`, { bold: true })], { alignment: AlignmentType.CENTER, spacing: { after: 160 } }),
+    p(`Sĩ số: ${sum.totalStudents ?? 0} | Đã làm: ${sum.attemptedCount ?? 0} | Chưa làm: ${sum.notAttemptedCount ?? 0}`),
+    sum.notAttemptedNames?.length ? p(`Học sinh chưa làm: ${sum.notAttemptedNames.join(', ')}`) : p('Tất cả học sinh đã hoàn thành bài kiểm tra.'),
+    p(`Điểm trung bình: ${sum.avgScore10 ?? '—'} | Cao nhất: ${sum.maxScore10 ?? '—'} | Thấp nhất: ${sum.minScore10 ?? '—'}`),
+    p(`Phân loại: Giỏi (≥8): ${sum.levels?.gioi ?? 0} | Khá (6,5–<8): ${sum.levels?.kha ?? 0} | Trung bình (5–<6,5): ${sum.levels?.tb ?? 0} | Yếu (<5): ${sum.levels?.yeu ?? 0}`),
+    p([tr('Tỉ lệ làm đúng từng câu:', { bold: true })], { spacing: { before: 120, after: 60 } }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [
+        new TableRow({
+          children: [cell('Câu', { bold: true, width: 10 }), cell('Nội dung', { bold: true, width: 55 }), cell('Tỉ lệ đúng', { bold: true, width: 15 }), cell('Ghi chú', { bold: true, width: 20 })],
+        }),
+        ...(report.questionStats || []).map((qs) => new TableRow({
+          children: [
+            cell(`Câu ${qs.qNumber}`),
+            cell(qs.prompt),
+            cell(`${qs.correctRate}% (${qs.correctCount}/${qs.attemptedCount})`),
+            cell(qs.isTopWrong ? 'Sai nhiều nhất' : ''),
+          ],
+        })),
+      ],
+    })
+  );
+
+  if (report.flaggedAttempts?.length) {
+    children.push(p([tr('Bài có cờ "Cần xem lại":', { bold: true })], { spacing: { before: 140, after: 60 } }));
+    for (const f of report.flaggedAttempts) {
+      children.push(p(`• ${f.fullName} (${f.className}): ${(f.reasons || []).join('; ')}`));
+    }
+  }
+
+  // Trang 2..1+N: Phiếu từng học sinh
+  for (const st of report.studentReports || []) {
+    children.push(
+      p([tr('TRƯỜNG THCS HIỆP PHƯỚC – PHIẾU ĐIỂM BÀI KIỂM TRA MÔN TOÁN', { bold: true })], { pageBreakBefore: true, alignment: AlignmentType.CENTER }),
+      p([tr(`Đề: ${exam.title || ''}`, { bold: true })], { alignment: AlignmentType.CENTER, spacing: { after: 120 } }),
+      p(`Họ và tên: ${st.fullName} | Lớp: ${st.className} | Ngày làm: ${st.attempted && st.submittedAt ? new Date(st.submittedAt).toLocaleString('vi-VN') : 'Chưa làm bài'}`)
+    );
+
+    if (!st.attempted) {
+      children.push(p([tr('Trạng thái: Chưa làm bài', { bold: true })], { spacing: { before: 80, after: 100 } }));
+    } else {
+      children.push(
+        p(`Điểm (thang 10): ${st.score10}/10 | Số câu đúng: ${st.score}/${st.total} | Thời gian làm: ${st.durationSeconds}s | Số lần rời trang: ${st.leaveCount}`)
+      );
+      if (sum.detailLocked) {
+        children.push(p('Bảng đáp án chi tiết chỉ in được sau giờ đóng đề.'));
+      } else if (st.items?.length) {
+        children.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [
+              new TableRow({
+                children: [
+                  cell('Câu', { bold: true, width: 8 }),
+                  cell('Nội dung tóm tắt', { bold: true, width: 37 }),
+                  cell('Em chọn', { bold: true, width: 20 }),
+                  cell('Đáp án đúng', { bold: true, width: 20 }),
+                  cell('Kết quả', { bold: true, width: 15 }),
+                ],
+              }),
+              ...st.items.map((it) => new TableRow({
+                children: [
+                  cell(String(it.qNumber)),
+                  cell(it.promptSummary),
+                  cell(it.chosenOption),
+                  cell(it.correctOption),
+                  cell(it.isCorrect ? 'Đúng' : 'Sai'),
+                ],
+              })),
+            ],
+          })
+        );
+      }
+    }
+
+    children.push(
+      p([tr('Nhận xét của giáo viên:', { bold: true })], { spacing: { before: 140, after: 60 } }),
+      p(st.teacherComment || '(Chưa có nhận xét)'),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [tr('Giáo viên bộ môn', { bold: true })] })], width: { size: 50, type: WidthType.PERCENTAGE } }),
+              new TableCell({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [tr('Phụ huynh học sinh', { bold: true })] })], width: { size: 50, type: WidthType.PERCENTAGE } }),
+            ],
+          }),
+        ],
+      })
+    );
+  }
+
+  const doc = new Document({ sections: [{ properties: {}, children }] });
+  const filename = buildExamReportFilename(exam.title, report.className, exam.grade, 'docx');
+  return { doc, filename };
+}
+
+export async function exportExamScoreWord(report) {
+  const { doc, filename } = buildExamScoreWordDocument(report);
+  const blob = await Packer.toBlob(doc);
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export function exportExamScoreExcel(report) {
+  const exam = report.exam || {};
+  const qCount = report.questionStats?.length || exam.questionCount || 0;
+  const rows = (report.studentReports || []).map((st, idx) => {
+    const rec = {
+      STT: idx + 1,
+      'Họ và tên': st.fullName,
+      'Lớp': st.className,
+      'Điểm (thang 10)': st.attempted ? st.score10 : 'Chưa làm bài',
+      'Số câu đúng': st.attempted ? `${st.score}/${st.total}` : '—',
+    };
+    for (let qi = 0; qi < qCount; qi++) {
+      const it = st.items?.[qi];
+      rec[`Câu ${qi + 1}`] = st.attempted ? (it?.isCorrect ? 'Đúng' : 'Sai') : '—';
+    }
+    rec['Thời gian (s)'] = st.attempted ? st.durationSeconds : '—';
+    rec['Rời trang'] = st.attempted ? st.leaveCount : '—';
+    rec['Cờ giám sát'] = st.attempted ? (st.needsReview ? (st.reviewReasons || []).join('; ') : 'Bình thường') : 'Chưa làm';
+    rec['Nhận xét GV'] = st.teacherComment || '';
+    return rec;
+  });
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Phieu_diem');
+  const filename = buildExamReportFilename(exam.title, report.className, exam.grade, 'xlsx');
+  XLSX.writeFile(wb, filename);
+  return filename;
+}
+
 if (typeof window !== 'undefined') {
   window.ReportExporter = {
     formatDateDDMMYYYY,
@@ -293,5 +491,11 @@ if (typeof window !== 'undefined') {
     sanitizeSvg,
     downloadSampleExamWord,
     downloadSampleExamExcel,
+  };
+  window.ExamScoreExporter = {
+    buildExamReportFilename,
+    exportExamScorePdfSequential,
+    exportExamScoreWord,
+    exportExamScoreExcel,
   };
 }

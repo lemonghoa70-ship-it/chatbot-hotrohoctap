@@ -30,6 +30,10 @@
       body:not(.printing-batch) #progress-report-modal { display: block !important; position: static !important; background: #fff !important; }
       body.printing-batch > *:not(#batch-report-print-root) { display: none !important; }
       body.printing-batch > #batch-report-print-root { display: block !important; position: static !important; background: #fff !important; }
+      body.printing-exam-scores > *:not(#exam-score-print-root) { display: none !important; }
+      body.printing-exam-scores > #exam-score-print-root { display: block !important; position: static !important; background: #fff !important; }
+      .exam-score-page { page-break-after: always; break-after: page; font-family: "Times New Roman", Times, serif !important; font-size: 13pt !important; color: #000 !important; background: #fff !important; }
+      .exam-score-page:last-child { page-break-after: auto; break-after: auto; }
       .batch-report-page { page-break-after: always; break-after: page; }
       .batch-report-page:last-child { page-break-after: auto; break-after: auto; }
       .exam-question-img { max-width: 360px !important; width: 100% !important; height: auto !important; margin: 8px auto !important; display: block !important; }
@@ -1374,6 +1378,32 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                   <button type="button" onclick="downloadAdminExamSampleWord()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">📥 Tải mẫu Word (.docx)</button>
                   <button type="button" onclick="downloadAdminExamSampleExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">📥 Tải mẫu Excel (.xlsx)</button>
                   <button type="button" onclick="insertSampleExamPasteText(); closeExamImportGuideModal(); toggleAdminExamPasteBox(true);" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">📋 Dùng thử mẫu 4 câu</button>
+                </div>
+              </div>
+            </div>
+            <div id="exam-score-report-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+              <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs text-slate-900">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-slate-200 bg-slate-50">
+                  <div>
+                    <h4 class="text-sm font-bold text-slate-900">📊 Phiếu điểm bài kiểm tra theo lớp</h4>
+                    <div id="exam-score-modal-subtitle" class="text-[11px] text-slate-600"></div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <select id="exam-report-class-select" onchange="loadExamScoreClassReport()" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-semibold"></select>
+                    <button type="button" onclick="closeExamScoreReportModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">✕ Đóng</button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 px-5 py-2.5 border-b border-slate-200 bg-white">
+                  <button type="button" onclick="toggleExamScorePreview()" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold">👁️ Xem trước</button>
+                  <button type="button" onclick="printExamScoreReport()" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 font-semibold">🖨️ In ngay</button>
+                  <button type="button" onclick="downloadExamScorePdf()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">📄 Tải PDF</button>
+                  <button type="button" onclick="downloadExamScoreWord()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">📝 Tải Word</button>
+                  <button type="button" onclick="downloadExamScoreExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">📊 Tải Excel tổng hợp</button>
+                  <button type="button" onclick="generateAllExamClassAiComments()" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold ml-auto">✨ AI soạn nhận xét cả lớp</button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-100">
+                  <div id="exam-score-comments-editor" class="bg-white rounded-xl border border-slate-200 p-4 space-y-2"></div>
+                  <div id="exam-score-preview-container" class="space-y-4"></div>
                 </div>
               </div>
             </div>
@@ -6020,6 +6050,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-white border border-indigo-100">
               <span><strong>${escapeHtml(e.title)}</strong> (Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes}p${e.singleAttempt ? ' · Chỉ làm 1 lần' : ''}${e.closesAt ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(e.closesAt))}` : ''})</span>
               <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="openExamScoreReportModal('${e.id}')" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">📊 Phiếu điểm</button>
                 <button type="button" onclick="editAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">Sửa</button>
                 <button type="button" onclick="duplicateAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold">Nhân bản</button>
                 <button type="button" onclick="deleteAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Xóa</button>
@@ -6738,6 +6769,299 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         body: JSON.stringify({ id })
       });
       loadExamsList();
+    }
+
+    let currentExamScoreReport = null;
+    let currentExamScoreExamId = null;
+
+    function openExamScoreReportModal(examId) {
+      currentExamScoreExamId = examId;
+      const exam = cachedExams.find(e => e.id === examId);
+      const grade = Number(exam?.grade || 9);
+      const sel = document.getElementById('exam-report-class-select');
+      if (sel) {
+        const opts = [`<option value="">Tất cả lớp (Khối ${grade})</option>`];
+        const maxCls = typeof MAX_CLASS_NUMBER === 'number' ? MAX_CLASS_NUMBER : 17;
+        for (let c = 1; c <= maxCls; c++) {
+          opts.push(`<option value="${grade}/${c}">Lớp ${grade}/${c}</option>`);
+        }
+        sel.innerHTML = opts.join('');
+      }
+      const sub = document.getElementById('exam-score-modal-subtitle');
+      if (sub) sub.textContent = exam ? `${exam.title} · Toán ${grade}` : '';
+      document.getElementById('exam-score-report-modal')?.classList.remove('hidden');
+      loadExamScoreClassReport();
+    }
+
+    function closeExamScoreReportModal() {
+      document.getElementById('exam-score-report-modal')?.classList.add('hidden');
+    }
+
+    async function loadExamScoreClassReport() {
+      if (!currentExamScoreExamId) return;
+      const className = document.getElementById('exam-report-class-select')?.value || '';
+      const previewEl = document.getElementById('exam-score-preview-container');
+      if (previewEl) previewEl.innerHTML = '<div class="p-4 text-center text-slate-500">Đang tải dữ liệu phiếu điểm...</div>';
+      try {
+        const res = await fetch(`/api/admin/exams/class-report?exam_id=${encodeURIComponent(currentExamScoreExamId)}&class_name=${encodeURIComponent(className)}`, {
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Không tải được phiếu điểm.');
+          return;
+        }
+        currentExamScoreReport = data;
+        renderExamScoreReportUI();
+      } catch {
+        showToast('Lỗi kết nối khi tải phiếu điểm.');
+      }
+    }
+
+    function buildExamScorePagesHtmlList(report) {
+      if (!report) return [];
+      const exam = report.exam || {};
+      const sum = report.summary || {};
+      const clsLabel = report.className ? `Lớp ${report.className}` : `Tất cả lớp (Khối ${exam.grade || 9})`;
+      const baseStyle = 'font-family:"Times New Roman",Times,serif;font-size:13pt;color:#000000;background:#ffffff;line-height:1.45;padding:18px 22px;border:1px solid #cbd5e1;';
+      const thStyle = 'border:1px solid #000;padding:4px 6px;text-align:left;font-weight:bold;';
+      const tdStyle = 'border:1px solid #000;padding:4px 6px;vertical-align:top;';
+
+      const summaryHtml = `
+        <div class="exam-score-page" style="${baseStyle}">
+          <div style="text-align:center;font-weight:bold;text-transform:uppercase;">TRƯỜNG THCS HIỆP PHƯỚC – TỔNG HỢP ĐIỂM BÀI KIỂM TRA MÔN TOÁN</div>
+          <div style="text-align:center;font-weight:bold;margin:4px 0 12px 0;">${escapeHtml(exam.title || '')} (${escapeHtml(clsLabel)})</div>
+          <div style="margin-bottom:6px;">Sĩ số: <b>${sum.totalStudents ?? 0}</b> &nbsp;|&nbsp; Đã làm: <b>${sum.attemptedCount ?? 0}</b> &nbsp;|&nbsp; Chưa làm: <b>${sum.notAttemptedCount ?? 0}</b></div>
+          ${sum.notAttemptedNames?.length ? `<div style="margin-bottom:6px;"><b>Học sinh chưa làm:</b> ${escapeHtml(sum.notAttemptedNames.join(', '))}</div>` : ''}
+          <div style="margin-bottom:6px;">Điểm trung bình: <b>${sum.avgScore10 ?? '—'}</b> &nbsp;|&nbsp; Cao nhất: <b>${sum.maxScore10 ?? '—'}</b> &nbsp;|&nbsp; Thấp nhất: <b>${sum.minScore10 ?? '—'}</b></div>
+          <div style="margin-bottom:10px;">Phân loại: Giỏi (≥8): <b>${sum.levels?.gioi ?? 0}</b> &nbsp;|&nbsp; Khá (6,5–&lt;8): <b>${sum.levels?.kha ?? 0}</b> &nbsp;|&nbsp; Trung bình (5–&lt;6,5): <b>${sum.levels?.tb ?? 0}</b> &nbsp;|&nbsp; Yếu (&lt;5): <b>${sum.levels?.yeu ?? 0}</b></div>
+          <div style="font-weight:bold;margin:8px 0 4px 0;">Tỉ lệ làm đúng từng câu:</div>
+          <table style="width:100%;border-collapse:collapse;font-size:12pt;">
+            <thead><tr><th style="${thStyle}width:56px;">Câu</th><th style="${thStyle}">Nội dung</th><th style="${thStyle}width:110px;">Tỉ lệ đúng</th><th style="${thStyle}width:130px;">Ghi chú</th></tr></thead>
+            <tbody>
+              ${(report.questionStats || []).map(qs => `
+                <tr>
+                  <td style="${tdStyle}">Câu ${qs.qNumber}</td>
+                  <td style="${tdStyle}">${escapeHtml(qs.prompt)}</td>
+                  <td style="${tdStyle}">${qs.correctRate}% (${qs.correctCount}/${qs.attemptedCount})</td>
+                  <td style="${tdStyle}">${qs.isTopWrong ? '<b>Sai nhiều nhất</b>' : ''}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ${report.flaggedAttempts?.length ? `
+            <div style="font-weight:bold;margin:10px 0 4px 0;">Danh sách bài có cờ "Cần xem lại":</div>
+            <ul style="margin:0;padding-left:18px;">
+              ${report.flaggedAttempts.map(f => `<li><b>${escapeHtml(f.fullName)} (${escapeHtml(f.className)})</b>: ${escapeHtml((f.reasons || []).join('; '))}</li>`).join('')}
+            </ul>
+          ` : ''}
+        </div>
+      `;
+
+      const studentPages = (report.studentReports || []).map(st => {
+        const dateText = st.attempted && st.submittedAt ? formatDateTimeDDMMYYYY(st.submittedAt) : 'Chưa làm bài';
+        let bodyHtml = '';
+        if (!st.attempted) {
+          bodyHtml = `<div style="margin:12px 0;font-weight:bold;">Trạng thái: Chưa làm bài</div>`;
+        } else {
+          const statsLine = `<div style="margin:6px 0 10px 0;">Điểm (thang 10): <b>${st.score10}/10</b> &nbsp;|&nbsp; Số câu đúng: <b>${st.score}/${st.total}</b> &nbsp;|&nbsp; Thời gian làm: <b>${st.durationSeconds}s</b> &nbsp;|&nbsp; Rời trang: <b>${st.leaveCount} lần</b></div>`;
+          let tableHtml = '';
+          if (sum.detailLocked) {
+            tableHtml = `<div style="margin:8px 0;font-style:italic;">Bảng đáp án chi tiết chỉ in được sau giờ đóng đề (${sum.closesAt ? escapeHtml(formatDateTimeDDMMYYYY(sum.closesAt)) : ''}).</div>`;
+          } else {
+            tableHtml = `
+              <table style="width:100%;border-collapse:collapse;font-size:12pt;margin-bottom:10px;">
+                <thead><tr>
+                  <th style="${thStyle}width:44px;">Câu</th>
+                  <th style="${thStyle}">Nội dung tóm tắt</th>
+                  <th style="${thStyle}width:130px;">Em chọn</th>
+                  <th style="${thStyle}width:130px;">Đáp án đúng</th>
+                  <th style="${thStyle}width:78px;">Đúng/Sai</th>
+                </tr></thead>
+                <tbody>
+                  ${(st.items || []).map(it => {
+                    const subHtml = Array.isArray(it.subItems)
+                      ? `<div style="margin-top:4px;">${it.subItems.map(sb => `<div>${sb.letter}) ${escapeHtml(sb.label)}: Chọn <b>${sb.chosen}</b> / Đáp án <b>${sb.correct}</b> (${sb.isCorrect ? 'Đúng' : 'Sai'})</div>`).join('')}</div>`
+                      : '';
+                    return `
+                      <tr>
+                        <td style="${tdStyle}">${it.qNumber}</td>
+                        <td style="${tdStyle}">
+                          <div>${escapeHtml(it.promptSummary)}</div>
+                          ${renderQuestionImageHtml(it.image)}
+                          ${subHtml}
+                        </td>
+                        <td style="${tdStyle}">${escapeHtml(it.chosenOption)}</td>
+                        <td style="${tdStyle}">${escapeHtml(it.correctOption)}</td>
+                        <td style="${tdStyle}">${it.isCorrect ? 'Đúng' : 'Sai'}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            `;
+          }
+          bodyHtml = statsLine + tableHtml;
+        }
+        return `
+          <div class="exam-score-page" style="${baseStyle}">
+            <div style="text-align:center;font-weight:bold;text-transform:uppercase;">TRƯỜNG THCS HIỆP PHƯỚC – PHIẾU ĐIỂM BÀI KIỂM TRA MÔN TOÁN</div>
+            <div style="text-align:center;font-weight:bold;margin:4px 0 10px 0;">${escapeHtml(exam.title || '')}</div>
+            <div>Họ và tên: <b>${escapeHtml(st.fullName)}</b> &nbsp;|&nbsp; Lớp: <b>${escapeHtml(st.className)}</b> &nbsp;|&nbsp; Ngày làm: <b>${escapeHtml(dateText)}</b></div>
+            ${bodyHtml}
+            <div style="margin:10px 0 4px 0;font-weight:bold;">Nhận xét của giáo viên:</div>
+            <div style="min-height:42px;margin-bottom:18px;">${escapeHtml(st.teacherComment || '(Chưa có nhận xét)')}</div>
+            <table style="width:100%;border-collapse:collapse;margin-top:16px;">
+              <tr>
+                <td style="width:50%;text-align:center;font-weight:bold;vertical-align:top;">Giáo viên bộ môn<br/><br/><br/></td>
+                <td style="width:50%;text-align:center;font-weight:bold;vertical-align:top;">Phụ huynh học sinh<br/><br/><br/></td>
+              </tr>
+            </table>
+          </div>
+        `;
+      });
+
+      return [summaryHtml, ...studentPages];
+    }
+
+    function renderExamScoreReportUI() {
+      const report = currentExamScoreReport;
+      if (!report) return;
+      const editorEl = document.getElementById('exam-score-comments-editor');
+      const previewEl = document.getElementById('exam-score-preview-container');
+      if (editorEl) {
+        const list = report.studentReports || [];
+        editorEl.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-900">✏️ Nhận xét của giáo viên (${list.length} học sinh — sửa trực tiếp và bấm Lưu)</span>
+          </div>
+          <div class="max-h-56 overflow-y-auto divide-y divide-slate-100">
+            ${list.map(st => `
+              <div class="py-2 flex flex-col sm:flex-row sm:items-center gap-2">
+                <div class="sm:w-52 shrink-0">
+                  <div class="font-semibold text-slate-900">${escapeHtml(st.fullName)} (${escapeHtml(st.className)})</div>
+                  <div class="text-[11px] text-slate-500">${st.attempted ? `${st.score10}/10 (${st.score}/${st.total})` : 'Chưa làm bài'}</div>
+                </div>
+                <textarea id="exam-cmt-${st.studentId}" rows="2" class="flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Nhập nhận xét của giáo viên...">${escapeHtml(st.teacherComment || '')}</textarea>
+                <div class="flex sm:flex-col gap-1 shrink-0">
+                  <button type="button" onclick="saveExamStudentComment('${st.studentId}')" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Lưu</button>
+                  <button type="button" onclick="generateExamStudentAiComment('${st.studentId}')" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-semibold">✨ AI soạn</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+      if (previewEl) {
+        const pages = buildExamScorePagesHtmlList(report);
+        previewEl.innerHTML = pages.join('');
+        renderMathInContainer(previewEl);
+      }
+    }
+
+    function toggleExamScorePreview() {
+      const el = document.getElementById('exam-score-preview-container');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function saveExamStudentComment(studentId) {
+      if (!currentExamScoreExamId || !currentExamScoreReport) return;
+      const ta = document.getElementById(`exam-cmt-${studentId}`);
+      const comment = ta ? ta.value : '';
+      const res = await fetch('/api/admin/exams/save-comment', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: studentId, comment })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được nhận xét.'); return; }
+      const st = currentExamScoreReport.studentReports.find(s => s.studentId === studentId);
+      if (st) st.teacherComment = comment;
+      renderExamScoreReportUI();
+      showToast('Đã lưu nhận xét giáo viên!');
+    }
+
+    async function generateExamStudentAiComment(studentId) {
+      if (!currentExamScoreExamId || !currentExamScoreReport) return;
+      const res = await fetch('/api/admin/exams/generate-comment', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: studentId, api_key: typeof getEffectiveGeminiApiKey === 'function' ? getEffectiveGeminiApiKey() : undefined })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không tạo được nhận xét AI.'); return; }
+      const st = currentExamScoreReport.studentReports.find(s => s.studentId === studentId);
+      if (st) st.teacherComment = data.comment;
+      renderExamScoreReportUI();
+      showToast('Đã soạn nhận xét AI!');
+    }
+
+    async function generateAllExamClassAiComments() {
+      if (!currentExamScoreReport?.studentReports?.length) return;
+      showToast('Đang soạn nhận xét AI cho cả lớp...');
+      for (const st of currentExamScoreReport.studentReports) {
+        if (!st.teacherComment) {
+          await generateExamStudentAiComment(st.studentId);
+        }
+      }
+      showToast('Đã hoàn tất soạn nhận xét cả lớp!');
+    }
+
+    function printExamScoreReport() {
+      if (!currentExamScoreReport) return;
+      let root = document.getElementById('exam-score-print-root');
+      if (!root) {
+        root = document.createElement('div');
+        root.id = 'exam-score-print-root';
+        root.className = 'hidden';
+        document.body.appendChild(root);
+      }
+      root.innerHTML = buildExamScorePagesHtmlList(currentExamScoreReport).join('');
+      renderMathInContainer(root);
+      document.body.classList.add('printing-exam-scores');
+      setTimeout(() => {
+        window.print();
+        setTimeout(() => { document.body.classList.remove('printing-exam-scores'); }, 300);
+      }, 200);
+    }
+
+    async function downloadExamScorePdf() {
+      if (!currentExamScoreReport || !window.ExamScoreExporter) return;
+      const pagesHtml = buildExamScorePagesHtmlList(currentExamScoreReport);
+      const staging = document.createElement('div');
+      staging.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;background:#fff;';
+      document.body.appendChild(staging);
+      try {
+        showToast(`Đang tạo file PDF (${pagesHtml.length} trang)...`);
+        const exam = currentExamScoreReport.exam || {};
+        const { filename } = await window.ExamScoreExporter.exportExamScorePdfSequential(
+          async (i) => {
+            staging.innerHTML = pagesHtml[i];
+            renderMathInContainer(staging);
+            await new Promise(r => setTimeout(r, 40));
+            return staging.firstElementChild;
+          },
+          pagesHtml.length,
+          exam.title,
+          currentExamScoreReport.className,
+          exam.grade
+        );
+        showToast(`Đã tải ${filename}`);
+      } finally {
+        staging.remove();
+      }
+    }
+
+    async function downloadExamScoreWord() {
+      if (!currentExamScoreReport || !window.ExamScoreExporter) return;
+      const filename = await window.ExamScoreExporter.exportExamScoreWord(currentExamScoreReport);
+      showToast(`Đã tải ${filename}`);
+    }
+
+    function downloadExamScoreExcel() {
+      if (!currentExamScoreReport || !window.ExamScoreExporter) return;
+      const filename = window.ExamScoreExporter.exportExamScoreExcel(currentExamScoreReport);
+      showToast(`Đã tải ${filename}`);
     }
 
     async function loadAdminExamData() {

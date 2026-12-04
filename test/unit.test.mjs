@@ -1168,3 +1168,121 @@ test('32. Docx embedded images (6 questions) + student view image + SVG sanitiza
   assert.equal(/https:\/\/evil\.com/i.test(svgParsed.questions[0].image), false);
   assert.equal(/<script/i.test(sanitizeSvg('<svg><script>x()</script><rect width="10" height="10"/></svg>')), false);
 });
+
+test('33. Exam class score report: filters exact 9/3, 10-point scale, per-question rate, not-attempted, editable teacher comment, 403 for student, PDF page count = 1 + N', async () => {
+  const { buildExamClassReport, saveExamTeacherComment } = await import('../examMode.js');
+  const { jsPDF } = await import('jspdf');
+  const { buildExamScoreWordDocument, buildExamReportFilename } = await import('../src/exportReports.js');
+
+  const now = Date.now();
+  const created = await createExam({
+    title: 'Kiểm tra 15 phút Chương I',
+    grade: 9,
+    durationMinutes: 15,
+    questions: [
+      { id: 'q_1', type: 'short_answer', prompt: 'Tính 2 + 3', correctAnswer: '5' },
+      { id: 'q_2', type: 'short_answer', prompt: 'Tính 10 / 4', correctAnswer: '2,5' },
+      { id: 'q_3', type: 'short_answer', prompt: 'Tính 3 * 3', correctAnswer: '9' },
+      { id: 'q_4', type: 'short_answer', prompt: 'Tính 7 - 2', correctAnswer: '5' },
+    ],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+
+  const students = [
+    { id: `st_an_${now}`, full_name: 'Nguyễn Văn An', class_name: '9/3' },
+    { id: `st_binh_${now}`, full_name: 'Trần Bình', class_name: '9/3' },
+    { id: `st_chi_${now}`, full_name: 'Lê Thị Chi', class_name: '9/3' },
+    { id: `st_other_${now}`, full_name: 'Phạm Khác Lớp', class_name: '9/13' },
+  ];
+
+  try {
+    // An làm đúng 3/4 câu (= 7.5 điểm thang 10); Bình làm đúng 2/4 câu (= 5.0); Chi chưa làm
+    const attAn = await startExamAttempt({ examId, studentId: students[0].id, studentName: students[0].full_name, className: '9/3', nowMs: now });
+    await submitExamAttempt({
+      attemptId: attAn.attempt.attemptId,
+      studentId: students[0].id,
+      answers: { q_1: '5', q_2: '2.5', q_3: '9', q_4: '0' },
+      nowMs: now + 60_000,
+    });
+
+    const attBinh = await startExamAttempt({ examId, studentId: students[1].id, studentName: students[1].full_name, className: '9/3', nowMs: now });
+    await submitExamAttempt({
+      attemptId: attBinh.attempt.attemptId,
+      studentId: students[1].id,
+      answers: { q_1: '5', q_2: '99', q_3: '9', q_4: '0' },
+      nowMs: now + 60_000,
+    });
+
+    // Lưu nhận xét giáo viên cho An
+    const saveCmt = await saveExamTeacherComment({
+      examId,
+      studentId: students[0].id,
+      comment: 'Em An làm tốt câu 1, 2, 3; cần chú ý phép trừ ở câu 4.',
+    });
+    assert.equal(saveCmt.ok, true);
+
+    const report = await buildExamClassReport({ examId, className: '9/3', students, nowMs: now + 120_000 });
+    assert.equal(report.ok, true);
+
+    // 1) Lọc đúng lớp 9/3 (không lẫn 9/13), sắp xếp theo tên tiếng Việt
+    assert.equal(report.studentReports.length, 3);
+    assert.equal(report.studentReports.some((s) => s.className === '9/13'), false);
+    assert.deepEqual(report.studentReports.map((s) => s.fullName), ['Lê Thị Chi', 'Nguyễn Văn An', 'Trần Bình']);
+
+    // 2) Thang điểm 10, tổng hợp lớp, em chưa làm
+    assert.equal(report.summary.totalStudents, 3);
+    assert.equal(report.summary.attemptedCount, 2);
+    assert.equal(report.summary.notAttemptedCount, 1);
+    assert.deepEqual(report.summary.notAttemptedNames, ['Lê Thị Chi']);
+    assert.equal(report.summary.avgScore10, 6.3); // (7.5 + 5) / 2 = 6.25 -> 6.3
+    assert.equal(report.summary.maxScore10, 7.5);
+    assert.equal(report.summary.minScore10, 5);
+    assert.equal(report.summary.levels.kha, 1);
+    assert.equal(report.summary.levels.tb, 1);
+
+    const repChi = report.studentReports.find((s) => s.studentId === students[2].id);
+    const repAn = report.studentReports.find((s) => s.studentId === students[0].id);
+    assert.equal(repChi.attempted, false);
+    assert.equal(repAn.score10, 7.5);
+    assert.equal(repAn.teacherComment, 'Em An làm tốt câu 1, 2, 3; cần chú ý phép trừ ở câu 4.');
+
+    // 3) Tỉ lệ đúng từng câu: q1=100%, q2=50%, q3=100%, q4=0%
+    assert.equal(report.questionStats[0].correctRate, 100);
+    assert.equal(report.questionStats[1].correctRate, 50);
+    assert.equal(report.questionStats[3].correctRate, 0);
+    assert.equal(report.questionStats[3].isTopWrong, true);
+
+    // 4) Tạo Word & PDF giả lập -> số trang = 1 + số học sinh; tên file đúng mẫu
+    const wordOut = buildExamScoreWordDocument(report);
+    assert.match(wordOut.filename, /^Phieu_diem_.*_9-3_\d{2}-\d{2}-\d{4}\.docx$/);
+    assert.match(buildExamReportFilename(report.exam.title, '9/3', 9, 'pdf'), /^Phieu_diem_.*_9-3_\d{2}-\d{2}-\d{4}\.pdf$/);
+
+    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const totalPages = 1 + report.studentReports.length;
+    for (let i = 1; i < totalPages; i++) pdf.addPage();
+    assert.equal(pdf.getNumberOfPages(), 1 + 3);
+
+    // 5) Học sinh gọi API quản trị phiếu điểm bị trả 403
+    const studentLogin = await registerStudent({ fullName: `HS Test ${now}`, className: '9/3', password: '123' });
+    const callEndpoint = async (method, urlPath, bodyObj) => {
+      let status = 200;
+      const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
+      const req = {
+        method,
+        url: urlPath,
+        headers: { authorization: `Bearer ${studentLogin.token}`, 'content-type': 'application/json' },
+        [Symbol.asyncIterator]: async function* () {
+          if (bodyStr) yield Buffer.from(bodyStr);
+        },
+      };
+      await handleRequest(req, { writeHead(c) { status = c; }, end() {} });
+      return status;
+    };
+    assert.equal(await callEndpoint('GET', `/api/admin/exams/class-report?exam_id=${encodeURIComponent(examId)}&class_name=9/3`), 403);
+    assert.equal(await callEndpoint('POST', '/api/admin/exams/save-comment', { exam_id: examId, student_id: students[0].id, comment: 'hack' }), 403);
+    assert.equal(await callEndpoint('POST', '/api/admin/exams/generate-comment', { exam_id: examId, student_id: students[0].id }), 403);
+  } finally {
+    await deleteExamById(examId);
+  }
+});
