@@ -1555,7 +1555,7 @@ test('36. Schema-check reports exact missing columns & Vietnamese SQL, draft res
   };
   const saveFn = new Function(
     'document', 'window', 'adminDraftQuestions', 'editingAdminExamId',
-    'collectAdminExamAssignments', 'fetch', 'getAuthHeaders',
+    'collectAdminExamAssignments', 'validateAdminClassSchedules', 'fetch', 'getAuthHeaders',
     'showAdminExamSchemaAlert', 'hideAdminExamSchemaAlert',
     'clearExamDraftFromIndexedDb', 'cancelEditAdminExam', 'showToast', 'loadExamsList',
     `${saveMatch[0]}\nreturn saveAdminExam;`
@@ -1564,7 +1564,8 @@ test('36. Schema-check reports exact missing columns & Vietnamese SQL, draft res
     { ExamImportTools: { validateParsedQuestions: () => [] } },
     savedDraft.questions,
     null,
-    () => ({ assignedClasses: ['9/3'], classSchedules: {} }),
+    () => ({ assignedClasses: ['9/3'], classSchedules: { '9/3': { opensAt: 1000, closesAt: 2000, answersOpenAt: 2000 } } }),
+    () => '',
     async () => ({ ok: false, status: 500, text: async () => JSON.stringify({ ok: false, message: 'Thiếu cột teacher_comments', sql: 'alter table ...' }) }),
     (h) => h,
     () => { alertShown = true; },
@@ -1733,5 +1734,55 @@ test('38. Part 3 rules: skip & jump back to unanswered, confirmed answer locked 
     assert.equal(toSum.submitReason, 'Tự nộp khi hết thời gian');
   } finally {
     await deleteExamById(examId);
+  }
+});
+
+test('39. Per-class schedule UI: default opensAt/closesAt/answersOpenAt, missing closesAt error, answersOpenAt < closesAt error, edit loads saved schedule', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.equal(html.includes('id="adm-exam-closes-at"'), false, 'Old global closesAt input should be removed');
+
+  const defMatch = html.match(/function getDefaultClassSchedule\(nowMs = Date\.now\(\)\) \{[\s\S]*?\n    \}/);
+  const valMatch = html.match(/function validateAdminClassSchedules\(assignedClasses, classSchedules\) \{[\s\S]*?\n    \}/);
+  assert.ok(defMatch && valMatch);
+
+  const defFn = new Function('document', `${defMatch[0]}\nreturn getDefaultClassSchedule;`)({
+    getElementById: (id) => (id === 'adm-exam-duration' ? { value: '20' } : null),
+  });
+  const valFn = new Function(`${valMatch[0]}\nreturn validateAdminClassSchedules;`)();
+
+  // 1) Đánh dấu 9/3 -> mặc định Giờ mở = now, Giờ đóng = mở + 20 + 5 phút, Giờ mở đáp án = Giờ đóng
+  const now = 1700000000000;
+  const def = defFn(now);
+  assert.equal(def.opensAt, now);
+  assert.equal(def.closesAt, now + 25 * 60 * 1000);
+  assert.equal(def.answersOpenAt, def.closesAt);
+  assert.equal(valFn(['9/3'], { '9/3': def }), '');
+
+  // 2) Thiếu giờ đóng báo lỗi chỉ rõ lớp 9/3
+  const errMissing = valFn(['9/3'], { '9/3': { opensAt: now, closesAt: null, answersOpenAt: null } });
+  assert.match(errMissing, /Lớp 9\/3/);
+
+  // 3) Giờ mở đáp án sớm hơn giờ đóng báo lỗi chỉ rõ lớp 9/3
+  const errEarlyAns = valFn(['9/3'], { '9/3': { opensAt: now, closesAt: now + 1800_000, answersOpenAt: now + 900_000 } });
+  assert.match(errEarlyAns, /Lớp 9\/3.*không được sớm hơn giờ đóng đề/i);
+
+  // 4) Sửa đề hiện đúng lịch đã lưu
+  const { getAdminExamDetail } = await import('../examMode.js');
+  const created = await createExam({
+    title: 'Đề kiểm tra lịch sửa',
+    grade: 9,
+    durationMinutes: 20,
+    assignedClasses: ['9/3'],
+    classSchedules: { '9/3': { opensAt: now, closesAt: now + 1500_000, answersOpenAt: now + 3600_000 } },
+    questions: [{ id: 'q1', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 }],
+  });
+  try {
+    const detail = await getAdminExamDetail(created.exam.id);
+    assert.deepEqual(detail.assignedClasses, ['9/3']);
+    assert.equal(detail.classSchedules['9/3'].opensAt, now);
+    assert.equal(detail.classSchedules['9/3'].closesAt, now + 1500_000);
+    assert.equal(detail.classSchedules['9/3'].answersOpenAt, now + 3600_000);
+  } finally {
+    await deleteExamById(created.exam.id);
   }
 });

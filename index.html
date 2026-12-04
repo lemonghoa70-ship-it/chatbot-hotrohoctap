@@ -1426,16 +1426,9 @@
                   </div>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="text-slate-600 font-medium">Giờ đóng đề (mở đáp án cả lớp):</span>
-                  <input type="datetime-local" id="adm-exam-closes-at" onchange="updateAdminExamClosesAtPreview()" class="rounded-lg border border-indigo-200 px-2 py-1 text-xs bg-white" />
-                  <span id="adm-exam-closes-at-preview" class="text-[11px] font-semibold text-indigo-800">Chưa đặt</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button type="button" id="adm-exam-cancel-edit-btn" onclick="cancelEditAdminExam()" class="hidden px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">Hủy sửa</button>
-                  <button type="button" id="adm-exam-save-btn" onclick="saveAdminExam()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">💾 Lưu đề</button>
-                </div>
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <button type="button" id="adm-exam-cancel-edit-btn" onclick="cancelEditAdminExam()" class="hidden px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">Hủy sửa</button>
+                <button type="button" id="adm-exam-save-btn" onclick="saveAdminExam()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">💾 Lưu đề</button>
               </div>
               <div id="admin-exams-list" class="space-y-1.5 text-xs"></div>
             <div id="exam-import-guide-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -6232,14 +6225,29 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
       const admListEl = document.getElementById('admin-exams-list');
       if (admListEl) {
+        const fmtHm = (ts) => {
+          if (!ts) return '—';
+          const d = new Date(Number(ts));
+          return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        };
         admListEl.innerHTML = cachedExams.length
           ? cachedExams.map(e => {
-            const clsBadge = Array.isArray(e.assignedClasses) && e.assignedClasses.length
-              ? ` · Giao: ${escapeHtml(e.assignedClasses.join(', '))}`
-              : ` · Cả khối ${e.grade}`;
+            const schedList = Array.isArray(e.assignedClasses) && e.assignedClasses.length
+              ? e.assignedClasses.map(cls => {
+                const sc = e.classSchedules?.[cls];
+                if (sc && (sc.opensAt || sc.closesAt)) {
+                  const ao = sc.answersOpenAt ?? sc.closesAt;
+                  return `${cls}: mở ${fmtHm(sc.opensAt)} – đóng ${fmtHm(sc.closesAt)} – đáp án ${fmtHm(ao)}`;
+                }
+                return cls;
+              }).join(' | ')
+              : `Cả khối ${e.grade}${e.closesAt ? ` · Đóng: ${formatDateTimeDDMMYYYY(e.closesAt)}` : ''}`;
             return `
             <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-white border border-indigo-100">
-              <span><strong>${escapeHtml(e.title)}</strong> (Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes}p${e.singleAttempt ? ' · Chỉ làm 1 lần' : ''}${clsBadge}${e.closesAt ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(e.closesAt))}` : ''})</span>
+              <div class="min-w-0">
+                <div><strong>${escapeHtml(e.title)}</strong> (Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes}p${e.singleAttempt ? ' · Chỉ làm 1 lần' : ''})</div>
+                <div class="text-[11px] text-indigo-800 mt-0.5">${escapeHtml(schedList)}</div>
+              </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="openExamScoreReportModal('${e.id}')" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">📊 Phiếu điểm</button>
                 <button type="button" onclick="regradeAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold" title="Chấm lại tất cả bài đã nộp">🔄 Chấm lại</button>
@@ -7076,25 +7084,33 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       renderAdminExamClassSchedulesTable();
     }
 
+    function getDefaultClassSchedule(nowMs = Date.now()) {
+      const durationMin = Math.max(1, Number(document.getElementById('adm-exam-duration')?.value || 20));
+      const opensAt = nowMs;
+      const closesAt = opensAt + (durationMin + 5) * 60 * 1000;
+      return { opensAt, closesAt, answersOpenAt: closesAt };
+    }
+
     function syncScheduleDraftFromInputs() {
       document.querySelectorAll('#adm-exam-class-schedules-body tr[data-cls]').forEach(tr => {
         const cls = tr.dataset.cls;
         const opVal = tr.querySelector('.adm-sched-open')?.value || '';
         const clVal = tr.querySelector('.adm-sched-close')?.value || '';
-        const aoInput = tr.querySelector('.adm-sched-ans-open');
-        const aoVal = aoInput?.value || '';
+        const aoVal = tr.querySelector('.adm-sched-ans-open')?.value || '';
+        const opTs = opVal ? new Date(opVal).getTime() : null;
         const clTs = clVal ? new Date(clVal).getTime() : null;
-        let aoTs = aoVal ? new Date(aoVal).getTime() : clTs;
-        if (clTs !== null && aoTs !== null && aoTs < clTs) {
-          aoTs = clTs;
-          if (aoInput) aoInput.value = clVal;
-          showToast('Giờ mở đáp án không được sớm hơn giờ đóng đề!');
-        }
+        const aoTs = aoVal ? new Date(aoVal).getTime() : null;
         adminClassSchedulesDraft[cls] = {
-          opensAt: opVal ? new Date(opVal).getTime() : null,
-          closesAt: clTs,
-          answersOpenAt: aoTs,
+          opensAt: Number.isFinite(opTs) ? opTs : null,
+          closesAt: Number.isFinite(clTs) ? clTs : null,
+          answersOpenAt: Number.isFinite(aoTs) ? aoTs : null,
         };
+        const opLbl = tr.querySelector('.adm-sched-open-lbl');
+        const clLbl = tr.querySelector('.adm-sched-close-lbl');
+        const aoLbl = tr.querySelector('.adm-sched-ao-lbl');
+        if (opLbl) opLbl.textContent = Number.isFinite(opTs) ? formatDateTimeDDMMYYYY(opTs) : 'Chưa chọn';
+        if (clLbl) clLbl.textContent = Number.isFinite(clTs) ? formatDateTimeDDMMYYYY(clTs) : 'Chưa chọn';
+        if (aoLbl) aoLbl.textContent = Number.isFinite(aoTs) ? formatDateTimeDDMMYYYY(aoTs) : 'Chưa chọn';
       });
     }
 
@@ -7110,16 +7126,49 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         return;
       }
       wrap.classList.remove('hidden');
+      const nowMs = Date.now();
       tbody.innerHTML = checked.map(cls => {
-        const sc = adminClassSchedulesDraft[cls] || {};
+        if (!adminClassSchedulesDraft[cls]) {
+          adminClassSchedulesDraft[cls] = getDefaultClassSchedule(nowMs);
+        }
+        const sc = adminClassSchedulesDraft[cls];
         const aoVal = sc.answersOpenAt ?? sc.closesAt;
         return `<tr data-cls="${escapeHtml(cls)}">
-          <td class="px-2 py-1 font-semibold text-indigo-900">${escapeHtml(cls)}</td>
-          <td class="px-2 py-1"><input type="datetime-local" value="${toDatetimeLocalValue(sc.opensAt)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-open rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" /></td>
-          <td class="px-2 py-1"><input type="datetime-local" value="${toDatetimeLocalValue(sc.closesAt)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-close rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" /></td>
-          <td class="px-2 py-1"><input type="datetime-local" value="${toDatetimeLocalValue(aoVal)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-ans-open rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" /></td>
+          <td class="px-2 py-1.5 font-semibold text-indigo-900 align-top">${escapeHtml(cls)}</td>
+          <td class="px-2 py-1.5">
+            <input type="datetime-local" value="${toDatetimeLocalValue(sc.opensAt)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-open rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" />
+            <div class="adm-sched-open-lbl text-[10px] text-slate-500 mt-0.5">${sc.opensAt ? escapeHtml(formatDateTimeDDMMYYYY(sc.opensAt)) : 'Chưa chọn'}</div>
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="datetime-local" value="${toDatetimeLocalValue(sc.closesAt)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-close rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" />
+            <div class="adm-sched-close-lbl text-[10px] text-slate-500 mt-0.5">${sc.closesAt ? escapeHtml(formatDateTimeDDMMYYYY(sc.closesAt)) : 'Chưa chọn'}</div>
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="datetime-local" value="${toDatetimeLocalValue(aoVal)}" onchange="syncScheduleDraftFromInputs()" class="adm-sched-ans-open rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white" />
+            <div class="adm-sched-ao-lbl text-[10px] text-slate-500 mt-0.5">${aoVal ? escapeHtml(formatDateTimeDDMMYYYY(aoVal)) : 'Chưa chọn'}</div>
+          </td>
         </tr>`;
       }).join('');
+      if (typeof scheduleSaveExamDraft === 'function') scheduleSaveExamDraft();
+    }
+
+    function validateAdminClassSchedules(assignedClasses, classSchedules) {
+      if (!Array.isArray(assignedClasses) || !assignedClasses.length) {
+        return 'Phải chọn ít nhất 1 lớp được giao đề.';
+      }
+      for (const cls of assignedClasses) {
+        const sc = classSchedules?.[cls];
+        if (!sc || !Number.isFinite(sc.opensAt) || !Number.isFinite(sc.closesAt) || !Number.isFinite(sc.answersOpenAt)) {
+          return `Lớp ${cls}: Vui lòng nhập đủ Giờ mở đề, Giờ đóng đề và Giờ mở đáp án.`;
+        }
+        if (sc.closesAt <= sc.opensAt) {
+          return `Lớp ${cls}: Giờ đóng đề phải sau giờ mở đề.`;
+        }
+        if (sc.answersOpenAt < sc.closesAt) {
+          return `Lớp ${cls}: Giờ mở đáp án không được sớm hơn giờ đóng đề.`;
+        }
+      }
+      return '';
     }
 
     function applySameScheduleToAllAssignedClasses() {
@@ -7163,13 +7212,22 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       document.getElementById('adm-exam-per-q-sec').value = String(exam.perQuestionSeconds || 0);
       const maxLeaveEl = document.getElementById('adm-exam-max-leave');
       if (maxLeaveEl) maxLeaveEl.value = String(exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? exam.maxLeaveCount : 2);
-      document.getElementById('adm-exam-closes-at').value = toDatetimeLocalValue(exam.closesAt);
+      const closesAtInput = document.getElementById('adm-exam-closes-at');
+      if (closesAtInput) closesAtInput.value = toDatetimeLocalValue(exam.closesAt);
       updateAdminExamClosesAtPreview();
       if (duplicate) {
         adminClassSchedulesDraft = {};
         renderAdminExamAssignClassesGrid([], {});
       } else {
-        renderAdminExamAssignClassesGrid(exam.assignedClasses || [], exam.classSchedules || {});
+        const initSched = { ...(exam.classSchedules || {}) };
+        if (Array.isArray(exam.assignedClasses)) {
+          for (const cls of exam.assignedClasses) {
+            if (!initSched[cls] && exam.closesAt) {
+              initSched[cls] = { opensAt: null, closesAt: exam.closesAt, answersOpenAt: exam.closesAt };
+            }
+          }
+        }
+        renderAdminExamAssignClassesGrid(exam.assignedClasses || [], initSched);
       }
       applyParsedExamQuestions(Array.isArray(exam.questions) ? JSON.parse(JSON.stringify(exam.questions)) : []);
 
@@ -7182,8 +7240,10 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
     function cancelEditAdminExam() {
       editingAdminExamId = null;
-      document.getElementById('adm-exam-title').value = '';
-      document.getElementById('adm-exam-closes-at').value = '';
+      const titleEl = document.getElementById('adm-exam-title');
+      if (titleEl) titleEl.value = '';
+      const closesEl = document.getElementById('adm-exam-closes-at');
+      if (closesEl) closesEl.value = '';
       updateAdminExamClosesAtPreview();
       adminClassSchedulesDraft = {};
       renderAdminExamAssignClassesGrid([], {});
@@ -7243,8 +7303,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
 
       const { assignedClasses, classSchedules } = collectAdminExamAssignments();
-      if (!assignedClasses.length) {
-        showToast('Phải chọn ít nhất 1 lớp được giao đề.');
+      const schedErr = validateAdminClassSchedules(assignedClasses, classSchedules);
+      if (schedErr) {
+        showToast(schedErr);
         return;
       }
 
