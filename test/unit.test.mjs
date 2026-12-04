@@ -1100,3 +1100,71 @@ test('31. Exam import (Word .docx, Excel .xlsx, text): 4 question types, * answe
     await deleteExamById(examId);
   }
 });
+
+test('32. Docx embedded images (6 questions) + student view image + SVG sanitization', async () => {
+  const { Document, Packer, Paragraph, ImageRun } = await import('docx');
+  const { parseExamDocxBuffer, parseExamText, sanitizeSvg } = await import('../examParser.js');
+
+  // 1x1 PNG buffers với byte khác nhau ở cuối để phân biệt từng câu
+  const basePng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64'
+  );
+  const children = [];
+  const expectedB64 = [];
+  for (let i = 1; i <= 6; i++) {
+    const imgBuf = Buffer.concat([basePng, Buffer.from(`q${i}`)]);
+    expectedB64.push(`data:image/png;base64,${imgBuf.toString('base64')}`);
+    children.push(new Paragraph(`Câu ${i}. Quan sát hình vẽ câu ${i}:`));
+    children.push(new Paragraph({
+      children: [new ImageRun({ data: imgBuf, transformation: { width: 100, height: 100 }, type: 'png' })],
+    }));
+    children.push(new Paragraph('*A. Đáp án A'));
+    children.push(new Paragraph('B. Đáp án B'));
+    children.push(new Paragraph('C. Đáp án C'));
+    children.push(new Paragraph('D. Đáp án D'));
+  }
+
+  const doc = new Document({ sections: [{ children }] });
+  const docxBuf = await Packer.toBuffer(doc);
+  const parsed = parseExamDocxBuffer(docxBuf);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.questions.length, 6);
+  for (let i = 0; i < 6; i++) {
+    assert.equal(parsed.questions[i].image, expectedB64[i], `Câu ${i + 1} phải gắn đúng hình thứ ${i + 1}`);
+  }
+
+  // Học sinh mở đề -> thấy trường image trên từng câu hỏi
+  const created = await createExam({
+    title: 'Đề có 6 hình vẽ',
+    grade: 9,
+    durationMinutes: 20,
+    questions: parsed.questions,
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+  try {
+    const started = await startExamAttempt({
+      examId,
+      studentId: `hs_img_${Date.now()}`,
+      studentName: 'Lê Minh',
+      className: '9/2',
+    });
+    assert.equal(started.ok, true);
+    assert.equal(started.attempt.questions.length, 6);
+    assert.ok(started.attempt.questions.every((q) => typeof q.image === 'string' && q.image.startsWith('data:image/png;base64,')));
+  } finally {
+    await deleteExamById(examId);
+  }
+
+  // Làm sạch SVG: bỏ <script>, on*, liên kết ngoài
+  const dirtySvgText = `Câu 1. Hình sau là gì?\nHình: <svg width="100" height="100" onload="alert(1)"><script>alert(2)</script><a href="https://evil.com"><circle cx="50" cy="50" r="20" onclick="steal()" /></a></svg>\n*A. Hình tròn\nB. Hình vuông\nC. Tam giác\nD. Hình thoi`;
+  const svgParsed = parseExamText(dirtySvgText);
+  assert.equal(svgParsed.errors.length, 0);
+  assert.ok(svgParsed.questions[0].image.startsWith('<svg'));
+  assert.equal(/<script/i.test(svgParsed.questions[0].image), false);
+  assert.equal(/\bonload\s*=/i.test(svgParsed.questions[0].image), false);
+  assert.equal(/\bonclick\s*=/i.test(svgParsed.questions[0].image), false);
+  assert.equal(/https:\/\/evil\.com/i.test(svgParsed.questions[0].image), false);
+  assert.equal(/<script/i.test(sanitizeSvg('<svg><script>x()</script><rect width="10" height="10"/></svg>')), false);
+});

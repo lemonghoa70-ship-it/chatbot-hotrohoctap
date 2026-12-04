@@ -13,7 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { isShortAnswerMatch } from './examParser.js';
+import { isShortAnswerMatch, sanitizeSvg } from './examParser.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -478,6 +478,61 @@ export function sanitizeExamMeta(exam) {
   };
 }
 
+function normalizeQuestionImage(rawImg) {
+  const s = String(rawImg || '').trim();
+  if (!s) return undefined;
+  if (/^<svg\b/i.test(s)) {
+    const clean = sanitizeSvg(s);
+    return clean || undefined;
+  }
+  if (/^data:image\/svg\+xml;base64,/i.test(s)) {
+    try {
+      const b64 = s.split(',')[1] || '';
+      const decoded = Buffer.from(b64, 'base64').toString('utf8');
+      const clean = sanitizeSvg(decoded);
+      return clean || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (/^(?:data:image\/(?:png|jpeg|jpg|gif|webp);base64,|https?:\/\/)/i.test(s)) {
+    return s;
+  }
+  return undefined;
+}
+
+export async function persistExamImageIfLarge(rawImg, examId = 'exam', qId = 'q') {
+  const img = normalizeQuestionImage(rawImg);
+  if (!img) return undefined;
+  const m = img.match(/^data:image\/([a-z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!m) return img;
+  const mimeSub = m[1].toLowerCase();
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length < 200 * 1024 || !isSupabaseExamConfigured()) {
+    return img;
+  }
+  const ext = mimeSub === 'jpeg' ? 'jpg' : (mimeSub === 'svg+xml' ? 'svg' : mimeSub);
+  const baseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+  const objectPath = `${String(examId).replace(/[^a-zA-Z0-9_-]/g, '_')}/${String(qId).replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.${ext}`;
+  try {
+    const resp = await fetch(`${baseUrl}/storage/v1/object/exam-images/${objectPath}`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': `image/${mimeSub}`,
+        'x-upsert': 'true',
+      },
+      body: buf,
+    });
+    if (resp.ok) {
+      return `${baseUrl}/storage/v1/object/public/exam-images/${objectPath}`;
+    }
+  } catch {}
+  return img;
+}
+
 function normalizeQuestionsInput(questions) {
   return questions.map((q, idx) => ({
     id: String(q.id || `q_${idx + 1}`),
@@ -492,8 +547,16 @@ function normalizeQuestionsInput(questions) {
     correctIndex: Number(q.correctIndex ?? 0),
     correctBooleans: Array.isArray(q.correctBooleans) ? q.correctBooleans.map((b) => Boolean(b)) : undefined,
     correctAnswer: q.correctAnswer !== undefined ? String(q.correctAnswer).trim() : undefined,
+    image: normalizeQuestionImage(q.image),
     explanation: String(q.explanation || ''),
   }));
+}
+
+async function resolveQuestionsImages(questions, examId) {
+  return Promise.all(questions.map(async (q) => ({
+    ...q,
+    image: q.image ? await persistExamImageIfLarge(q.image, examId, q.id) : undefined,
+  })));
 }
 
 export async function createExam({
@@ -514,11 +577,12 @@ export async function createExam({
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
   }
 
+  const examId = 'exam_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
   const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
-  const normalizedQuestions = normalizeQuestionsInput(questions);
+  const normalizedQuestions = await resolveQuestionsImages(normalizeQuestionsInput(questions), examId);
 
   const exam = {
-    id: 'exam_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    id: examId,
     title: cleanTitle,
     grade: cleanGrade,
     durationMinutes: cleanDuration,
@@ -557,6 +621,7 @@ export async function updateExam({
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
   }
   const parsedClosesAt = closesAt ? (typeof closesAt === 'number' ? closesAt : new Date(closesAt).getTime()) : null;
+  const resolvedQuestions = await resolveQuestionsImages(normalizeQuestionsInput(questions), id);
   const updated = {
     ...existing,
     title: cleanTitle,
@@ -567,7 +632,7 @@ export async function updateExam({
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
-    questions: normalizeQuestionsInput(questions),
+    questions: resolvedQuestions,
   };
   await dbUpdateExam(updated);
   return { ok: true, exam: sanitizeExamMeta(updated) };
@@ -605,6 +670,7 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
         qId: q.id,
         type: 'true_false',
         prompt: q.prompt,
+        image: q.image || undefined,
         statements: (q.options || []).map((label, i) => ({ index: i, label })),
         options: [],
       };
@@ -615,6 +681,7 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
         qId: q.id,
         type: 'short_answer',
         prompt: q.prompt,
+        image: q.image || undefined,
         options: [],
       };
     }
@@ -623,6 +690,7 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
       qId: q.id,
       type: 'mcq',
       prompt: q.prompt,
+      image: q.image || undefined,
       options: optOrder.map((origOi, displayOi) => ({
         displayOptionIndex: displayOi,
         label: q.options[origOi],
@@ -851,6 +919,7 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
       reviewItem: {
         qId: q.id,
         prompt: q.prompt,
+        image: q.image || undefined,
         chosenOption: chosenArr.some((v) => v !== null) ? fmt(chosenArr) : null,
         correctOption: fmt(expected.map(Boolean)),
         isCorrect,
@@ -868,6 +937,7 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
       reviewItem: {
         qId: q.id,
         prompt: q.prompt,
+        image: q.image || undefined,
         chosenOption: chosenStr || null,
         correctOption: q.correctAnswer || '',
         isCorrect,
@@ -888,6 +958,7 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
     reviewItem: {
       qId: q.id,
       prompt: q.prompt,
+      image: q.image || undefined,
       chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
       correctOption: q.options[q.correctIndex],
       isCorrect,

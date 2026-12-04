@@ -50,9 +50,74 @@ function decodeXmlEntities(str) {
 }
 
 /**
- * Trích xuất văn bản thuần theo từng đoạn từ file Word (.docx)
+ * Làm sạch mã SVG: loại bỏ <script>, foreignObject, iframe, thuộc tính sự kiện on*, liên kết ngoài.
  */
-export function extractTextFromDocxBuffer(arrayBufferOrUint8) {
+export function sanitizeSvg(svgRaw) {
+  const raw = String(svgRaw || '').trim();
+  const match = raw.match(/<svg\b[\s\S]*?<\/svg>/i);
+  if (!match) return '';
+  let svg = match[0];
+  svg = svg
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<(?:iframe|object|embed)\b[\s\S]*?<\/(?:iframe|object|embed)>/gi, '')
+    .replace(/<(?:iframe|object|embed|script)\b[^>]*\/?>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s+(?:xlink:)?href\s*=\s*(?:"\s*(?:https?:|\/\/|javascript:|data:text\/html)[^"]*"|'\s*(?:https?:|\/\/|javascript:|data:text\/html)[^']*')/gi, '')
+    .replace(/<\/?a\b[^>]*>/gi, '')
+    .replace(/url\(\s*['"]?\s*(?:https?:|\/\/|javascript:)[^)]*\)/gi, 'none');
+  return svg;
+}
+
+function uint8ToBase64(bytes) {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(bytes).toString('base64');
+  }
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function guessImageMime(target, bytes) {
+  const lower = String(target || '').toLowerCase();
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (bytes && bytes.length >= 4) {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  }
+  return 'image/png';
+}
+
+function parseDocxImageRels(cfb) {
+  const relEntry = XLSX.CFB.find(cfb, '/word/_rels/document.xml.rels') || XLSX.CFB.find(cfb, 'word/_rels/document.xml.rels');
+  const map = new Map();
+  if (!relEntry || !relEntry.content) return map;
+  const relXml = new TextDecoder('utf-8').decode(new Uint8Array(relEntry.content));
+  const relRe = /<Relationship\b([^>]+)\/?>/gi;
+  let m;
+  while ((m = relRe.exec(relXml)) !== null) {
+    const attrs = m[1];
+    const idM = attrs.match(/\bId\s*=\s*"([^"]+)"/i);
+    const targetM = attrs.match(/\bTarget\s*=\s*"([^"]+)"/i);
+    const typeM = attrs.match(/\bType\s*=\s*"([^"]+)"/i);
+    if (idM && targetM && (!typeM || typeM[1].toLowerCase().includes('image'))) {
+      map.set(idM[1], targetM[1]);
+    }
+  }
+  return map;
+}
+
+/**
+ * Trích xuất văn bản và danh sách hình ảnh (PNG/JPG/SVG) theo đúng thứ tự trong file Word (.docx)
+ */
+export function extractDocxContent(arrayBufferOrUint8) {
   const bytes = arrayBufferOrUint8 instanceof Uint8Array
     ? arrayBufferOrUint8
     : new Uint8Array(arrayBufferOrUint8);
@@ -61,9 +126,38 @@ export function extractTextFromDocxBuffer(arrayBufferOrUint8) {
   if (!entry || !entry.content) {
     throw new Error('File Word (.docx) không hợp lệ hoặc không đọc được nội dung.');
   }
+  const rels = parseDocxImageRels(cfb);
+  const images = [];
+  const rIdToIndex = new Map();
+
+  const resolveRidToImageIndex = (rId) => {
+    if (!rId || !rels.has(rId)) return -1;
+    if (rIdToIndex.has(rId)) return rIdToIndex.get(rId);
+    const target = rels.get(rId).replace(/^\/+/, '');
+    const cleanTarget = target.startsWith('word/') ? target : `word/${target}`;
+    const mediaEntry = XLSX.CFB.find(cfb, `/${cleanTarget}`) || XLSX.CFB.find(cfb, cleanTarget);
+    if (!mediaEntry || !mediaEntry.content) return -1;
+    const mediaBytes = new Uint8Array(mediaEntry.content);
+    const mime = guessImageMime(cleanTarget, mediaBytes);
+    let dataUrl = '';
+    if (mime === 'image/svg+xml') {
+      const svgText = sanitizeSvg(new TextDecoder('utf-8').decode(mediaBytes));
+      if (!svgText) return -1;
+      dataUrl = svgText;
+    } else {
+      dataUrl = `data:${mime};base64,${uint8ToBase64(mediaBytes)}`;
+    }
+    const idx = images.length;
+    images.push(dataUrl);
+    rIdToIndex.set(rId, idx);
+    return idx;
+  };
+
   const xml = new TextDecoder('utf-8').decode(new Uint8Array(entry.content));
   const paragraphs = xml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
-  const lines = [];
+  const plainLines = [];
+  const tokenLines = [];
+
   for (const p of paragraphs) {
     const normalized = p
       .replace(/<w:tab\b[^>]*\/>/g, ' ')
@@ -75,9 +169,37 @@ export function extractTextFromDocxBuffer(arrayBufferOrUint8) {
       texts.push(decodeXmlEntities(m[1]));
     }
     const line = texts.join('').trim();
-    if (line) lines.push(line);
+    if (line) {
+      plainLines.push(line);
+      tokenLines.push(line);
+    }
+
+    // Tìm ảnh nhúng trong đoạn (<a:blip r:embed="rIdX"> hoặc <v:imagedata r:id="rIdX">)
+    const imgRe = /(?:r:embed|r:id)\s*=\s*"([^"]+)"/gi;
+    let im;
+    while ((im = imgRe.exec(p)) !== null) {
+      const idx = resolveRidToImageIndex(im[1]);
+      if (idx >= 0) {
+        tokenLines.push(`__EXAM_IMG__:${idx}`);
+      }
+    }
   }
-  return lines.join('\n');
+
+  return {
+    text: plainLines.join('\n'),
+    tokenText: tokenLines.join('\n'),
+    images,
+  };
+}
+
+export function extractTextFromDocxBuffer(arrayBufferOrUint8) {
+  return extractDocxContent(arrayBufferOrUint8).text;
+}
+
+export function parseExamDocxBuffer(arrayBufferOrUint8) {
+  const { text, tokenText, images } = extractDocxContent(arrayBufferOrUint8);
+  const parsed = parseExamText(tokenText, images);
+  return { text, ...parsed };
 }
 
 export function normalizeShortAnswer(val) {
@@ -171,7 +293,7 @@ export function validateParsedQuestions(questions) {
 /**
  * Phân tích văn bản đề kiểm tra thành danh sách câu hỏi + danh sách lỗi
  */
-export function parseExamText(rawText) {
+export function parseExamText(rawText, imageMap = []) {
   const lines = String(rawText || '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
@@ -202,10 +324,40 @@ export function parseExamText(rawText) {
   const questions = blocks.map((blk, idx) => {
     const allLines = [blk.firstLine, ...blk.lines].filter((l, i) => i === 0 ? true : l !== '');
     let explanation = '';
+    let image = '';
     const bodyLines = [];
     let inExplanation = false;
+    let svgBuffer = null;
 
     for (const l of allLines) {
+      if (svgBuffer !== null) {
+        svgBuffer += '\n' + l;
+        if (/<\/svg>/i.test(l)) {
+          const clean = sanitizeSvg(svgBuffer);
+          if (clean && !image) image = clean;
+          svgBuffer = null;
+        }
+        continue;
+      }
+      const tokenImgMatch = l.match(/^__EXAM_IMG__:(\d+)$/);
+      if (tokenImgMatch) {
+        const imgIdx = Number(tokenImgMatch[1]);
+        if (Array.isArray(imageMap) && imageMap[imgIdx] && !image) {
+          image = imageMap[imgIdx];
+        }
+        continue;
+      }
+      const svgLineMatch = l.match(/^(?:Hình|Hinh)\s*:\s*(<svg\b[\s\S]*)$/i);
+      if (svgLineMatch) {
+        const rest = svgLineMatch[1];
+        if (/<\/svg>/i.test(rest)) {
+          const clean = sanitizeSvg(rest);
+          if (clean && !image) image = clean;
+        } else {
+          svgBuffer = rest;
+        }
+        continue;
+      }
       const expMatch = l.match(/^(?:Lời giải|Loi giai|Giải thích|Giai thich)\s*:\s*(.*)$/i);
       if (expMatch) {
         inExplanation = true;
@@ -216,6 +368,8 @@ export function parseExamText(rawText) {
         bodyLines.push(l);
       }
     }
+
+    const withImage = (qObj) => (image ? { ...qObj, image } : qObj);
 
     // Detect type if not explicitly tagged
     let qType = blk.typeHint;
@@ -250,14 +404,14 @@ export function parseExamText(rawText) {
           promptLines.push(l);
         }
       }
-      return {
+      return withImage({
         id: `q_${idx + 1}`,
         type: 'true_false',
         prompt: promptLines.join(' ').trim(),
         options,
         correctBooleans,
         explanation,
-      };
+      });
     }
 
     if (qType === 'short_answer') {
@@ -271,14 +425,14 @@ export function parseExamText(rawText) {
           promptLines.push(l);
         }
       }
-      return {
+      return withImage({
         id: `q_${idx + 1}`,
         type: 'short_answer',
         prompt: promptLines.join(' ').trim(),
         options: [],
         correctAnswer,
         explanation,
-      };
+      });
     }
 
     if (qType === 'param_quadratic') {
@@ -291,7 +445,7 @@ export function parseExamText(rawText) {
         maxRoot = Number(rangeMatch[2]);
         fullPrompt = (fullPrompt.slice(0, rangeMatch.index) + fullPrompt.slice(rangeMatch.index + rangeMatch[0].length)).trim();
       }
-      return {
+      return withImage({
         id: `q_${idx + 1}`,
         type: 'param_quadratic',
         prompt: fullPrompt,
@@ -301,7 +455,7 @@ export function parseExamText(rawText) {
         options: [],
         correctIndex: 0,
         explanation,
-      };
+      });
     }
 
     // Default: static MCQ
@@ -331,7 +485,7 @@ export function parseExamText(rawText) {
         }
       }
     }
-    return {
+    return withImage({
       id: `q_${idx + 1}`,
       type: 'static',
       prompt: promptLines.join(' ').trim(),
@@ -339,7 +493,7 @@ export function parseExamText(rawText) {
       correctIndex,
       _duplicateStar: duplicateStar,
       explanation,
-    };
+    });
   });
 
   const errors = validateParsedQuestions(questions);

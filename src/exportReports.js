@@ -15,10 +15,12 @@ import * as XLSX from 'xlsx';
 import {
   SAMPLE_EXAM_TEXT,
   extractTextFromDocxBuffer,
+  parseExamDocxBuffer,
   parseExamText,
   parseExamExcelArrayBuffer,
   validateParsedQuestions,
   buildSampleExcelArrayBuffer,
+  sanitizeSvg,
 } from '../examParser.js';
 
 function triggerBlobDownload(blob, filename) {
@@ -284,9 +286,11 @@ if (typeof window !== 'undefined') {
   window.ExamImportTools = {
     SAMPLE_EXAM_TEXT,
     extractTextFromDocxBuffer,
+    parseExamDocxBuffer,
     parseExamText,
     parseExamExcelArrayBuffer,
     validateParsedQuestions,
+    sanitizeSvg,
     downloadSampleExamWord,
     downloadSampleExamExcel,
   };
