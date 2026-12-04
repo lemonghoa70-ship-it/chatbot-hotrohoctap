@@ -1742,7 +1742,7 @@ test('39. Per-class schedule UI: default opensAt/closesAt/answersOpenAt, missing
   assert.equal(html.includes('id="adm-exam-closes-at"'), false, 'Old global closesAt input should be removed');
 
   const defMatch = html.match(/function getDefaultClassSchedule\(nowMs = Date\.now\(\)\) \{[\s\S]*?\n    \}/);
-  const valMatch = html.match(/function validateAdminClassSchedules\(assignedClasses, classSchedules\) \{[\s\S]*?\n    \}/);
+  const valMatch = html.match(/function validateAdminClassSchedules\(assignedClasses, classSchedules, examMode = 'official'\) \{[\s\S]*?\n    \}/);
   assert.ok(defMatch && valMatch);
 
   const defFn = new Function('document', `${defMatch[0]}\nreturn getDefaultClassSchedule;`)({
@@ -1758,9 +1758,9 @@ test('39. Per-class schedule UI: default opensAt/closesAt/answersOpenAt, missing
   assert.equal(def.answersOpenAt, def.closesAt);
   assert.equal(valFn(['9/3'], { '9/3': def }), '');
 
-  // 2) Thiếu giờ đóng báo lỗi chỉ rõ lớp 9/3
-  const errMissing = valFn(['9/3'], { '9/3': { opensAt: now, closesAt: null, answersOpenAt: null } });
-  assert.match(errMissing, /Lớp 9\/3/);
+  // 2) Giờ đóng <= giờ mở báo lỗi chỉ rõ lớp 9/3
+  const errCloseBeforeOpen = valFn(['9/3'], { '9/3': { opensAt: now + 1000, closesAt: now, answersOpenAt: null } });
+  assert.match(errCloseBeforeOpen, /Lớp 9\/3.*sau giờ mở đề/i);
 
   // 3) Giờ mở đáp án sớm hơn giờ đóng báo lỗi chỉ rõ lớp 9/3
   const errEarlyAns = valFn(['9/3'], { '9/3': { opensAt: now, closesAt: now + 1800_000, answersOpenAt: now + 900_000 } });
@@ -1784,5 +1784,81 @@ test('39. Per-class schedule UI: default opensAt/closesAt/answersOpenAt, missing
     assert.equal(detail.classSchedules['9/3'].answersOpenAt, now + 3600_000);
   } finally {
     await deleteExamById(created.exam.id);
+  }
+});
+
+test('40. Practice vs Official examMode, optional common schedule for 17 classes, quick actions, and validation', async () => {
+  const { quickExamScheduleAction, getExamReviewAfterClose } = await import('../examMode.js');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('adm-mode-btn-practice') && html.includes('adm-mode-btn-official'));
+  assert.ok(html.includes('adm-common-open-cb') && html.includes('adm-common-close-cb') && html.includes('adm-common-ans-cb'));
+  assert.ok(html.includes('Đặt giờ riêng cho từng lớp'));
+
+  const valMatch = html.match(/function validateAdminClassSchedules\(assignedClasses, classSchedules, examMode = 'official'\) \{[\s\S]*?\n    \}/);
+  const valFn = new Function(`${valMatch[0]}\nreturn validateAdminClassSchedules;`)();
+  const now = 1700000000000;
+
+  // 1) answersOpenAt < closesAt bị từ chối chỉ rõ lớp 9/1
+  const err91 = valFn(['9/1'], { '9/1': { opensAt: now, closesAt: now + 3600_000, answersOpenAt: now + 1800_000 } }, 'official');
+  assert.match(err91, /Lớp 9\/1.*không được sớm hơn giờ đóng đề/i);
+
+  // 2) Đề Làm thử lưu không cần lịch, cho làm 2 lần, nộp xong xem đáp án ngay
+  const practiceRes = await createExam({
+    title: 'Đề làm thử chương 1',
+    grade: 9,
+    examMode: 'practice',
+    durationMinutes: 15,
+    singleAttempt: true,
+    assignedClasses: ['9/1'],
+    questions: [{ id: 'pq1', prompt: '2+2=?', options: ['3', '4', '5', '6'], correctIndex: 1 }],
+  });
+  assert.equal(practiceRes.ok, true);
+  assert.equal(practiceRes.exam.examMode, 'practice');
+  assert.equal(practiceRes.exam.singleAttempt, false);
+
+  // 3) Đề Kiểm tra chính thức với 17 lớp, không đặt giờ -> mở ngay, đóng đề ngay sẽ mở đáp án
+  const all17 = Array.from({ length: 17 }, (_, i) => `9/${i + 1}`);
+  const commonSched = {};
+  for (const c of all17) commonSched[c] = { opensAt: null, closesAt: null, answersOpenAt: null };
+  assert.equal(valFn(all17, commonSched, 'official'), '');
+  const officialRes = await createExam({
+    title: 'Đề kiểm tra 17 lớp không đặt giờ',
+    grade: 9,
+    examMode: 'official',
+    durationMinutes: 20,
+    singleAttempt: true,
+    assignedClasses: all17,
+    classSchedules: commonSched,
+    questions: [{ id: 'oq1', prompt: '3+3=?', options: ['5', '6', '7', '8'], correctIndex: 1 }],
+  });
+  assert.equal(officialRes.ok, true);
+  assert.equal(officialRes.exam.assignedClasses.length, 17);
+
+  try {
+    // Làm thử lần 1 và lần 2
+    const pAtt1 = await startExamAttempt({ examId: practiceRes.exam.id, studentId: 'stu_p40', studentName: 'HS Thu', className: '9/1', nowMs: now });
+    assert.equal(pAtt1.ok, true);
+    const pSub1 = await submitExamAttempt({ attemptId: pAtt1.attempt.attemptId, studentId: 'stu_p40', answers: { pq1: 1 }, nowMs: now + 10_000 });
+    assert.equal(pSub1.ok, true);
+    assert.equal(pSub1.result.reviewLocked, false);
+    assert.ok(Array.isArray(pSub1.result.review));
+
+    const pAtt2 = await startExamAttempt({ examId: practiceRes.exam.id, studentId: 'stu_p40', studentName: 'HS Thu', className: '9/1', nowMs: now + 20_000 });
+    assert.equal(pAtt2.ok, true, 'Practice exam must allow second attempt');
+
+    // Kiểm tra chính thức: mở ngay khi lưu, nộp bài, rồi Đóng đề ngay -> mở đáp án
+    const oAtt = await startExamAttempt({ examId: officialRes.exam.id, studentId: 'stu_o40', studentName: 'HS Chinh', className: '9/17', nowMs: now });
+    assert.equal(oAtt.ok, true);
+    const oSub = await submitExamAttempt({ attemptId: oAtt.attempt.attemptId, studentId: 'stu_o40', answers: { oq1: 1 }, nowMs: now + 10_000 });
+    assert.equal(oSub.ok, true);
+
+    const closeAction = await quickExamScheduleAction({ examId: officialRes.exam.id, action: 'close_now', nowMs: now + 30_000 });
+    assert.equal(closeAction.ok, true);
+    const rev = await getExamReviewAfterClose({ attemptId: oAtt.attempt.attemptId, studentId: 'stu_o40', nowMs: now + 31_000 });
+    assert.equal(rev.ok, true);
+    assert.ok(Array.isArray(rev.review));
+  } finally {
+    await deleteExamById(practiceRes.exam.id);
+    await deleteExamById(officialRes.exam.id);
   }
 });

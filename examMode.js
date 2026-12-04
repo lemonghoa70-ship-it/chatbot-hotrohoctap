@@ -107,6 +107,7 @@ function mapExamRow(row) {
     id: row.id,
     title: row.title,
     grade: Number(row.grade),
+    examMode: (row.exam_mode ?? row.examMode) === 'practice' ? 'practice' : 'official',
     durationMinutes: Number(row.duration_minutes ?? row.durationMinutes ?? 15),
     singleAttempt: Boolean(row.single_attempt ?? row.singleAttempt),
     oneByOne: Boolean(row.one_by_one ?? row.oneByOne),
@@ -176,6 +177,7 @@ export const REQUIRED_EXAM_SCHEMA = {
     id: 'text primary key',
     title: 'text not null',
     grade: 'integer not null default 9',
+    exam_mode: "text not null default 'official'",
     duration_minutes: 'integer not null default 15',
     single_attempt: 'boolean not null default false',
     one_by_one: 'boolean not null default false',
@@ -320,6 +322,7 @@ async function dbSaveExam(exam) {
       id: exam.id,
       title: exam.title,
       grade: exam.grade,
+      exam_mode: exam.examMode === 'practice' ? 'practice' : 'official',
       duration_minutes: exam.durationMinutes,
       single_attempt: exam.singleAttempt,
       one_by_one: Boolean(exam.oneByOne),
@@ -353,6 +356,7 @@ async function dbUpdateExam(exam) {
     return await supaExamWriteWithSchemaFallback(`/rest/v1/exams?id=eq.${encodeURIComponent(exam.id)}`, 'PATCH', {
       title: exam.title,
       grade: exam.grade,
+      exam_mode: exam.examMode === 'practice' ? 'practice' : 'official',
       duration_minutes: exam.durationMinutes,
       single_attempt: exam.singleAttempt,
       one_by_one: Boolean(exam.oneByOne),
@@ -626,6 +630,7 @@ export function sanitizeExamMeta(exam) {
     id: exam.id,
     title: exam.title,
     grade: exam.grade,
+    examMode: exam.examMode === 'practice' ? 'practice' : 'official',
     durationMinutes: exam.durationMinutes,
     singleAttempt: Boolean(exam.singleAttempt),
     oneByOne: Boolean(exam.oneByOne),
@@ -748,6 +753,7 @@ function normalizeClassSchedulesInput(assignedClasses, classSchedules) {
 }
 
 export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now()) {
+  const isPractice = exam?.examMode === 'practice';
   const assigned = Array.isArray(exam?.assignedClasses) ? exam.assignedClasses : [];
   const cls = String(studentClass || '').trim();
   if (assigned.length > 0) {
@@ -757,12 +763,13 @@ export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now(
     const sched = exam.classSchedules?.[cls] || {};
     const opensAt = sched.opensAt != null ? Number(sched.opensAt) : null;
     const closesAt = sched.closesAt != null ? Number(sched.closesAt) : (exam.closesAt ?? null);
-    const answersOpenAt = sched.answersOpenAt != null ? Number(sched.answersOpenAt) : closesAt;
+    const rawAnswersOpenAt = sched.answersOpenAt != null ? Number(sched.answersOpenAt) : closesAt;
+    const answersOpenAt = isPractice ? null : ((closesAt !== null && rawAnswersOpenAt !== null && rawAnswersOpenAt < closesAt) ? closesAt : rawAnswersOpenAt);
     return {
       allowed: true,
       opensAt,
       closesAt,
-      answersOpenAt: (closesAt !== null && answersOpenAt !== null && answersOpenAt < closesAt) ? closesAt : answersOpenAt,
+      answersOpenAt,
       notOpenedYet: Boolean(opensAt && nowMs < opensAt),
       closed: Boolean(closesAt && nowMs >= closesAt),
     };
@@ -772,7 +779,7 @@ export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now(
     allowed: true,
     opensAt: null,
     closesAt,
-    answersOpenAt: closesAt,
+    answersOpenAt: isPractice ? null : closesAt,
     notOpenedYet: false,
     closed: Boolean(closesAt && nowMs >= closesAt),
   };
@@ -781,6 +788,7 @@ export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now(
 export async function createExam({
   title,
   grade = 9,
+  examMode = 'official',
   durationMinutes = 20,
   singleAttempt = false,
   oneByOne = false,
@@ -794,6 +802,7 @@ export async function createExam({
 }) {
   const cleanTitle = String(title || '').trim();
   const cleanGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const cleanMode = examMode === 'practice' ? 'practice' : 'official';
   const cleanDuration = Math.max(1, Math.min(180, Number(durationMinutes) || 20));
   if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
@@ -811,15 +820,16 @@ export async function createExam({
     id: examId,
     title: cleanTitle,
     grade: cleanGrade,
+    examMode: cleanMode,
     durationMinutes: cleanDuration,
-    singleAttempt: Boolean(singleAttempt),
+    singleAttempt: cleanMode === 'practice' ? false : Boolean(singleAttempt),
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
-    maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
+    maxLeaveCount: cleanMode === 'practice' ? 0 : Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     assignedClasses: cleanClasses,
-    classSchedules: outSched,
+    classSchedules: cleanMode === 'practice' ? {} : outSched,
     questions: normalizedQuestions,
     createdAt: new Date().toISOString(),
   };
@@ -832,6 +842,7 @@ export async function updateExam({
   id,
   title,
   grade = 9,
+  examMode = undefined,
   durationMinutes = 20,
   singleAttempt = false,
   oneByOne = false,
@@ -848,6 +859,7 @@ export async function updateExam({
   if (!existing) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
   const cleanTitle = String(title || '').trim();
   const cleanGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const cleanMode = (examMode ?? existing.examMode) === 'practice' ? 'practice' : 'official';
   const cleanDuration = Math.max(1, Math.min(180, Number(durationMinutes) || 20));
   if (!cleanTitle || !Array.isArray(questions) || questions.length === 0) {
     return { ok: false, status: 400, message: 'Thiếu tiêu đề hoặc danh sách câu hỏi.' };
@@ -865,15 +877,16 @@ export async function updateExam({
     ...existing,
     title: cleanTitle,
     grade: cleanGrade,
+    examMode: cleanMode,
     durationMinutes: cleanDuration,
-    singleAttempt: Boolean(singleAttempt),
+    singleAttempt: cleanMode === 'practice' ? false : Boolean(singleAttempt),
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
-    maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
+    maxLeaveCount: cleanMode === 'practice' ? 0 : Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     assignedClasses: cleanClasses,
-    classSchedules: outSched,
+    classSchedules: cleanMode === 'practice' ? {} : outSched,
     questions: resolvedQuestions,
   };
   await dbUpdateExam(updated);
@@ -917,11 +930,13 @@ export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.no
     const total = a.total || exam?.questions?.length || 1;
     const score10 = Math.round((Number(a.score || 0) / total) * 10 * 10) / 10;
     const answersOpenAt = exam ? getClassScheduleForStudent(exam, a.className, nowMs).answersOpenAt : null;
-    const reviewLocked = Boolean(answersOpenAt && nowMs < answersOpenAt);
+    const isPractice = exam?.examMode === 'practice';
+    const reviewLocked = isPractice ? false : Boolean(answersOpenAt && nowMs < answersOpenAt);
     return {
       attemptId: a.id,
       examId: a.examId,
       examTitle: exam?.title || a.examId,
+      examMode: isPractice ? 'practice' : 'official',
       grade: exam?.grade || null,
       score: a.score,
       total,
@@ -1001,6 +1016,7 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
     attemptId: attempt.id,
     examId: exam.id,
     examTitle: exam.title,
+    examMode: exam.examMode === 'practice' ? 'practice' : 'official',
     grade: exam.grade,
     durationMinutes: exam.durationMinutes,
     singleAttempt: Boolean(exam.singleAttempt),
@@ -1318,7 +1334,8 @@ export async function recordExamLeave({ attemptId, studentId, nowMs = Date.now()
     return { ok: false, status: 409, expiredAndSubmitted: true, result: graded.result };
   }
   const exam = await dbGetExamById(attempt.examId);
-  const maxLeave = exam && exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2;
+  const isPractice = exam?.examMode === 'practice';
+  const maxLeave = isPractice ? 0 : (exam && exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2);
   const nextCount = (attempt.leaveCount || 0) + 1;
   await dbUpdateAttempt(attempt.id, { leaveCount: nextCount });
   attempt.leaveCount = nextCount;
@@ -1457,9 +1474,11 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
 
+  const isPractice = exam.examMode === 'practice';
+
   if (attempt.status === 'submitted') {
-    const ansOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
-    const revLocked = Boolean(ansOpenAt && nowMs < ansOpenAt);
+    const ansOpenAt = isPractice ? null : getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+    const revLocked = isPractice ? false : Boolean(ansOpenAt && nowMs < ansOpenAt);
     const total = attempt.total || exam.questions.length || 1;
     return {
       ok: true,
@@ -1468,6 +1487,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
         attemptId: attempt.id,
         examId: exam.id,
         examTitle: exam.title,
+        examMode: isPractice ? 'practice' : 'official',
         score: attempt.score,
         total: attempt.total,
         score10: Math.round((Number(attempt.score || 0) / total) * 10 * 10) / 10,
@@ -1531,8 +1551,8 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
 
   await dbUpdateAttempt(attempt.id, patch);
 
-  const answersOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
-  const reviewLocked = Boolean(answersOpenAt && nowMs < answersOpenAt);
+  const answersOpenAt = isPractice ? null : getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+  const reviewLocked = isPractice ? false : Boolean(answersOpenAt && nowMs < answersOpenAt);
 
   return {
     ok: true,
@@ -1540,6 +1560,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       attemptId: attempt.id,
       examId: exam.id,
       examTitle: exam.title,
+      examMode: isPractice ? 'practice' : 'official',
       score: patch.score,
       total: patch.total,
       score10,
@@ -1599,8 +1620,9 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
   }
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
-  const answersOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
-  if (answersOpenAt && nowMs < answersOpenAt) {
+  const isPractice = exam.examMode === 'practice';
+  const answersOpenAt = isPractice ? null : getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+  if (!isPractice && answersOpenAt && nowMs < answersOpenAt) {
     return {
       ok: false,
       status: 403,
@@ -1632,6 +1654,7 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
     attemptId: attempt.id,
     examId: exam.id,
     examTitle: exam.title,
+    examMode: exam.examMode === 'practice' ? 'practice' : 'official',
     grade: exam.grade,
     score: attempt.score,
     total: attempt.total,
@@ -1968,9 +1991,72 @@ export async function buildExamClassReport({ examId, className = '', students = 
       levels,
       detailLocked,
       closesAt: exam.closesAt ?? null,
+      isPractice: exam.examMode === 'practice',
     },
     questionStats,
     flaggedAttempts,
     studentReports,
   };
+}
+
+export async function quickExamScheduleAction({ examId, action, targetClass = '', nowMs = Date.now() }) {
+  if (!examId) return { ok: false, status: 400, message: 'Thiếu mã đề.' };
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+  const validActions = ['open_now', 'close_now', 'open_answers_now'];
+  if (!validActions.includes(action)) {
+    return { ok: false, status: 400, message: 'Thao tác nhanh không hợp lệ.' };
+  }
+
+  const assigned = Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [];
+  const nextSchedules = { ...(exam.classSchedules || {}) };
+  let nextClosesAt = exam.closesAt ?? null;
+  const cls = String(targetClass || '').trim();
+  const targetList = cls ? [cls] : assigned;
+
+  const applyToEntry = (entry) => {
+    const cur = { ...(entry || {}) };
+    if (action === 'open_now') {
+      cur.opensAt = nowMs;
+      if (cur.closesAt != null && Number(cur.closesAt) <= nowMs) {
+        cur.closesAt = null;
+      }
+      if (cur.answersOpenAt != null && Number(cur.answersOpenAt) <= nowMs) {
+        cur.answersOpenAt = null;
+      }
+    } else if (action === 'close_now') {
+      const oldClose = cur.closesAt != null ? Number(cur.closesAt) : null;
+      cur.closesAt = nowMs;
+      if (cur.answersOpenAt == null || (oldClose !== null && Number(cur.answersOpenAt) === oldClose) || Number(cur.answersOpenAt) > nowMs) {
+        cur.answersOpenAt = nowMs;
+      }
+    } else if (action === 'open_answers_now') {
+      cur.answersOpenAt = nowMs;
+      if (cur.closesAt == null || Number(cur.closesAt) > nowMs) {
+        cur.closesAt = nowMs;
+      }
+    }
+    return cur;
+  };
+
+  if (targetList.length > 0) {
+    for (const c of targetList) {
+      nextSchedules[c] = applyToEntry(nextSchedules[c]);
+    }
+    if (!cls) {
+      if (action === 'open_now' && nextClosesAt != null && nextClosesAt <= nowMs) nextClosesAt = null;
+      if (action === 'close_now' || action === 'open_answers_now') nextClosesAt = nowMs;
+    }
+  } else {
+    if (action === 'open_now' && nextClosesAt != null && nextClosesAt <= nowMs) nextClosesAt = null;
+    if (action === 'close_now' || action === 'open_answers_now') nextClosesAt = nowMs;
+  }
+
+  const updated = {
+    ...exam,
+    closesAt: nextClosesAt,
+    classSchedules: nextSchedules,
+  };
+  await dbUpdateExam(updated);
+  return { ok: true, exam: sanitizeExamMeta(updated) };
 }

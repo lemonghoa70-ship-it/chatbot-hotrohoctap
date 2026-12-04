@@ -53,6 +53,7 @@ import {
   regradeExamAttempts,
   checkExamDatabaseSchema,
   getStudentSubmittedExamsSummary,
+  quickExamScheduleAction,
   confirmExamAnswer,
   saveAttemptWhyWrongCache,
 } from './examMode.js';
@@ -2132,6 +2133,16 @@ export async function handleRequest(req, res) {
       if (req.method === 'POST' && pathname === '/api/admin/exams/regrade') {
         const body = await readRequestBody(req);
         const r = await regradeExamAttempts(body.exam_id);
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/quick-action') {
+        const body = await readRequestBody(req);
+        const r = await quickExamScheduleAction({
+          examId: body.exam_id,
+          action: body.action,
+          targetClass: body.target_class || '',
+        });
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
       }

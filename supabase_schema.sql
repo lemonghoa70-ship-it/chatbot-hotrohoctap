@@ -146,6 +146,7 @@ create table if not exists public.exams (
   id text primary key,
   title text not null,
   grade integer not null check (grade between 6 and 9),
+  exam_mode text not null default 'official',
   duration_minutes integer not null default 15,
   single_attempt boolean not null default false,
   one_by_one boolean not null default false,
@@ -191,6 +192,7 @@ alter table public.exams add column if not exists per_question_seconds integer n
 alter table public.exams add column if not exists no_backtrack boolean not null default false;
 alter table public.exams add column if not exists closes_at bigint;
 alter table public.exams add column if not exists teacher_comments jsonb not null default '{}'::jsonb;
+alter table public.exams add column if not exists exam_mode text not null default 'official';
 alter table public.exams add column if not exists max_leave_count integer not null default 2;
 alter table public.exams add column if not exists assigned_classes text[] not null default '{}';
 alter table public.exams add column if not exists class_schedules jsonb not null default '{}'::jsonb;
