@@ -579,28 +579,28 @@
       </div>
 
       <section class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Ba phần học tập chính">
-        <button type="button" id="section-btn-lecture" onclick="switchAppSection('lecture')" class="text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3">
+        <button type="button" id="section-btn-lecture" onclick="switchAppSection('lecture')" class="h-full min-h-[84px] text-left rounded-2xl border-[3px] border-white ring-2 ring-slate-900/15 bg-blue-600 hover:bg-blue-700 hover:-translate-y-0.5 text-white p-4 shadow-lg transition-all flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📚</span><span>PHẦN 1: BÀI GIẢNG</span></div>
-            <div class="text-[11px] opacity-85 mt-0.5 truncate">Thầy/Cô AI giảng bài, lý thuyết SGK &amp; từ điển thuật ngữ</div>
+            <div class="text-[11px] text-white/95 mt-0.5 truncate">Thầy/Cô AI giảng bài, lý thuyết SGK &amp; từ điển thuật ngữ</div>
           </div>
-          <span class="px-2.5 py-1 rounded-xl bg-black/10 text-[11px] font-bold shrink-0">Học bài</span>
+          <span class="px-2.5 py-1 rounded-xl bg-blue-800 text-white text-[11px] font-bold shrink-0">Học bài</span>
         </button>
-        <button type="button" id="section-btn-review" onclick="switchAppSection('review')" class="text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3">
+        <button type="button" id="section-btn-review" onclick="switchAppSection('review')" class="h-full min-h-[84px] text-left rounded-2xl border-[3px] border-transparent bg-emerald-600 hover:bg-emerald-700 hover:-translate-y-0.5 text-white p-4 shadow-lg transition-all flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📝</span><span id="section-review-title">PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ</span></div>
-            <div class="text-[11px] opacity-80 mt-0.5 truncate">Đề tự luyện Công văn 7991, làm bài &amp; theo dõi tiến độ</div>
+            <div class="text-[11px] text-white/95 mt-0.5 truncate">Đề tự luyện Công văn 7991, làm bài &amp; theo dõi tiến độ</div>
           </div>
-          <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">Ôn tập</span>
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-800 text-white text-[11px] font-bold shrink-0">Ôn tập</span>
         </button>
-        <button type="button" id="section-btn-assessment" onclick="switchAppSection('assessment')" class="text-left rounded-2xl border-2 border-purple-200 bg-white hover:bg-purple-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3">
+        <button type="button" id="section-btn-assessment" onclick="switchAppSection('assessment')" class="h-full min-h-[84px] text-left rounded-2xl border-[3px] border-transparent bg-orange-600 hover:bg-orange-700 hover:-translate-y-0.5 text-white p-4 shadow-lg transition-all flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>✅</span><span id="section-assessment-title">PHẦN 3: KIỂM TRA ĐÁNH GIÁ</span></div>
-            <div class="text-[11px] opacity-80 mt-0.5 truncate">Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét</div>
+            <div class="text-[11px] text-white/95 mt-0.5 truncate">Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét</div>
           </div>
           <div class="flex flex-col items-end gap-1 shrink-0">
-            <span id="section-assessment-count" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold"></span>
-            <span class="px-2.5 py-1 rounded-xl bg-purple-100 text-purple-800 text-[11px] font-bold">Kiểm tra</span>
+            <span id="section-assessment-count" class="hidden px-2 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-extrabold animate-pulse shadow-xs"></span>
+            <span class="px-2.5 py-1 rounded-xl bg-orange-800 text-white text-[11px] font-bold">Kiểm tra</span>
           </div>
         </button>
       </section>
@@ -2814,16 +2814,13 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (!lecBtn || !revBtn) return;
       const isReview = tab === 'practice' || tab === 'stats';
       const isAssess = tab === 'assessment';
-      lecBtn.className = (!isReview && !isAssess)
-        ? 'text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
-        : 'text-left rounded-2xl border-2 border-blue-200 bg-white hover:bg-blue-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
-      revBtn.className = isReview
-        ? 'text-left rounded-2xl border-2 border-emerald-600 bg-emerald-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
-        : 'text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+      const base = 'h-full min-h-[84px] text-left rounded-2xl p-4 shadow-lg transition-all hover:-translate-y-0.5 text-white flex items-center justify-between gap-3';
+      const activeBorder = 'border-[3px] border-white ring-2 ring-slate-900/15';
+      const idleBorder = 'border-[3px] border-transparent';
+      lecBtn.className = `${base} bg-blue-600 hover:bg-blue-700 ${(!isReview && !isAssess) ? activeBorder : idleBorder}`;
+      revBtn.className = `${base} bg-emerald-600 hover:bg-emerald-700 ${isReview ? activeBorder : idleBorder}`;
       if (assBtn) {
-        assBtn.className = isAssess
-          ? 'text-left rounded-2xl border-2 border-purple-600 bg-purple-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
-          : 'text-left rounded-2xl border-2 border-purple-200 bg-white hover:bg-purple-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+        assBtn.className = `${base} bg-orange-600 hover:bg-orange-700 ${isAssess ? activeBorder : idleBorder}`;
       }
     }
 
