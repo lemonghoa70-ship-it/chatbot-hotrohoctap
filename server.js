@@ -52,6 +52,7 @@ import {
   reopenExamAttempt,
   regradeExamAttempts,
   checkExamDatabaseSchema,
+  getStudentSubmittedExamsSummary,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
@@ -1938,6 +1939,12 @@ export async function handleRequest(req, res) {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(res, 200, { ok: true, active: null });
       return sendJson(res, 200, { ok: true, active: await getActiveExamAttemptForStudent(auth.userId) });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/exams/my-attempts') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập.' });
+      return sendJson(res, 200, { ok: true, attempts: await getStudentSubmittedExamsSummary(auth.userId) });
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/start') {

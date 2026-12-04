@@ -1579,3 +1579,73 @@ test('36. Schema-check reports exact missing columns & Vietnamese SQL, draft res
   assert.equal(cancelCalled, false);
   assert.equal(clearedDraft, false);
 });
+
+test('37. Part 3 Assessment card & view: 3-column layout, English label, guest login gate, admin redirect, Part 2 separated, my-attempts summary', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /grid-cols-1 sm:grid-cols-3/);
+  assert.match(html, /id="section-btn-assessment"/);
+  assert.match(html, /PHẦN 3: KIỂM TRA ĐÁNH GIÁ/);
+  assert.match(html, /PART 3: ASSESSMENT/);
+  assert.match(html, /id="section-assessment-count"/);
+  assert.match(html, /id="view-assessment"/);
+  assert.match(html, /id="assessment-guest-gate"/);
+  assert.match(html, /Em cần đăng nhập để làm bài kiểm tra/);
+  assert.match(html, /id="assessment-upcoming-list"/);
+  assert.match(html, /id="assessment-submitted-list"/);
+
+  // Phần 2 (#practice-list-wrapper) không còn chứa #anti-cheat-exams-section hoặc #exam-runner-panel
+  const part2Start = html.indexOf('id="practice-list-wrapper"');
+  const part3Start = html.indexOf('id="view-assessment"');
+  assert.ok(part2Start > 0 && part3Start > part2Start);
+  const part2Slice = html.slice(part2Start, part3Start);
+  assert.equal(part2Slice.includes('id="anti-cheat-exams-section"'), false);
+  assert.equal(part2Slice.includes('id="exam-runner-panel"'), false);
+
+  // Giáo viên bấm Phần 3 chuyển tới trang quản trị (#admin-exams-section)
+  const swMatch = html.match(/function switchAppSection\(section\) \{[\s\S]*?\n    \}/);
+  assert.ok(swMatch);
+  let switchedTab = null;
+  const swFn = new Function('getAuthProfile', 'switchMainTab', 'loadExamsList', 'document', 'window', `${swMatch[0]}\nreturn switchAppSection;`);
+  const runSw = swFn(
+    () => ({ role: 'admin' }),
+    (t) => { switchedTab = t; },
+    () => {},
+    { getElementById: () => ({ scrollIntoView: () => {} }) },
+    { scrollTo: () => {} }
+  );
+  runSw('assessment');
+  assert.equal(switchedTab, 'admin');
+
+  // Khách gọi /api/exams/my-attempts bị 401
+  let guestStatus = 200;
+  await handleRequest(
+    { method: 'GET', url: '/api/exams/my-attempts', headers: {}, [Symbol.asyncIterator]: async function* () {} },
+    { writeHead(c) { guestStatus = c; }, end() {} }
+  );
+  assert.equal(guestStatus, 401);
+
+  // Học sinh 9/3 thấy đúng đề của 9/3 & điểm/nhận xét của riêng mình trong getStudentSubmittedExamsSummary
+  const { getStudentSubmittedExamsSummary, saveExamTeacherComment } = await import('../examMode.js');
+  const now = Date.now();
+  const ex = await createExam({
+    title: 'Đề Phần 3 lớp 9/3',
+    grade: 9,
+    durationMinutes: 15,
+    assignedClasses: ['9/3'],
+    questions: [{ id: 'q1', type: 'short_answer', prompt: '2+2=?', correctAnswer: '4' }],
+  });
+  const sid = `hs_p3_${now}`;
+  try {
+    const st = await startExamAttempt({ examId: ex.exam.id, studentId: sid, studentName: 'HS P3', className: '9/3', nowMs: now });
+    await submitExamAttempt({ attemptId: st.attempt.attemptId, studentId: sid, answers: { q1: '4' }, nowMs: now + 20_000 });
+    await saveExamTeacherComment({ examId: ex.exam.id, studentId: sid, comment: 'Làm tốt lắm!' });
+
+    const summary = await getStudentSubmittedExamsSummary(sid, now + 30_000);
+    const mine = summary.find((s) => s.examId === ex.exam.id);
+    assert.ok(mine);
+    assert.equal(mine.score10, 10);
+    assert.equal(mine.teacherComment, 'Làm tốt lắm!');
+  } finally {
+    await deleteExamById(ex.exam.id);
+  }
+});

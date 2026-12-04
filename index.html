@@ -578,7 +578,7 @@
         </div>
       </div>
 
-      <section class="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label="Hai phần học tập chính">
+      <section class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Ba phần học tập chính">
         <button type="button" id="section-btn-lecture" onclick="switchAppSection('lecture')" class="text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📚</span><span>PHẦN 1: BÀI GIẢNG</span></div>
@@ -592,6 +592,16 @@
             <div class="text-[11px] opacity-80 mt-0.5 truncate">Đề tự luyện Công văn 7991, làm bài &amp; theo dõi tiến độ</div>
           </div>
           <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">Ôn tập</span>
+        </button>
+        <button type="button" id="section-btn-assessment" onclick="switchAppSection('assessment')" class="text-left rounded-2xl border-2 border-purple-200 bg-white hover:bg-purple-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>✅</span><span id="section-assessment-title">PHẦN 3: KIỂM TRA ĐÁNH GIÁ</span></div>
+            <div class="text-[11px] opacity-80 mt-0.5 truncate">Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét</div>
+          </div>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span id="section-assessment-count" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold"></span>
+            <span class="px-2.5 py-1 rounded-xl bg-purple-100 text-purple-800 text-[11px] font-bold">Kiểm tra</span>
+          </div>
         </button>
       </section>
 
@@ -843,46 +853,6 @@
         </div>
 
         <div id="practice-list-wrapper" class="space-y-4">
-          <!-- Đề kiểm tra chống gian lận -->
-          <div id="anti-cheat-exams-section" class="bg-white rounded-2xl border border-indigo-200 p-5 shadow-xs space-y-3">
-            <div class="flex items-center justify-between">
-              <div>
-                <h3 class="text-sm font-bold text-indigo-950">🛡️ Đề kiểm tra (Chế độ chống gian lận)</h3>
-                <p class="text-xs text-slate-500">Đảo câu hỏi &amp; phương án, tính giờ máy chủ, tạm khóa AI đến khi nộp bài</p>
-              </div>
-              <button type="button" onclick="loadExamsList()" class="text-xs font-semibold text-indigo-600 hover:underline">↻ Làm mới</button>
-            </div>
-            <div id="anti-cheat-exams-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <p class="text-slate-400 italic">Chưa có đề kiểm tra nào cho khối lớp này.</p>
-            </div>
-          </div>
-
-          <!-- Khung làm bài kiểm tra chống gian lận -->
-          <div id="exam-runner-panel" class="hidden relative overflow-hidden select-none bg-white rounded-2xl border-2 border-indigo-300 p-5 shadow-sm space-y-4">
-            <div id="exam-watermark-layer" aria-hidden="true" class="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden"></div>
-            <div class="relative z-20 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-indigo-100">
-              <div>
-                <h3 id="exam-runner-title" class="text-sm sm:text-base font-extrabold text-indigo-950">Đang làm bài kiểm tra</h3>
-                <p id="exam-runner-meta" class="text-[11px] text-slate-500 mt-0.5"></p>
-              </div>
-              <div class="flex items-center gap-2">
-                <span id="exam-leave-badge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Rời trang: 0 lần</span>
-                <span id="exam-q-timer-badge" class="hidden px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold font-mono">Câu: 00:45</span>
-                <span id="exam-timer-badge" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold font-mono">15:00</span>
-              </div>
-            </div>
-            <div id="exam-leave-reminder" class="relative z-20 hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 font-medium"></div>
-            <div id="exam-questions-container" class="relative z-20 space-y-4 select-none" style="-webkit-user-select:none;user-select:none;" oncontextmenu="return false;" oncopy="return false;" oncut="return false;" onselectstart="return false;"></div>
-            <div id="exam-runner-actions" class="relative z-20 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div id="exam-one-by-one-nav" class="hidden flex items-center gap-2">
-                <button type="button" id="exam-prev-q-btn" onclick="advanceActiveExamQuestion('prev')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">← Câu trước</button>
-                <button type="button" id="exam-next-q-btn" onclick="advanceActiveExamQuestion('next')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Câu tiếp theo →</button>
-              </div>
-              <button type="button" id="exam-submit-btn" onclick="submitActiveExam(false)" class="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">Nộp bài &amp; Chấm điểm</button>
-            </div>
-            <div id="exam-result-box" class="relative z-20 hidden rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3"></div>
-          </div>
-
           <!-- Danh sách Đề HTML do Giáo viên tải lên -->
           <div id="uploaded-practices-section" class="hidden bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-3">
             <div class="flex items-center justify-between">
@@ -1035,6 +1005,72 @@
             <div>
               <div class="flex justify-between mb-1"><span class="font-medium text-slate-700">Hình học Đường tròn & Tứ giác nội tiếp</span><span class="font-bold text-indigo-600">68%</span></div>
               <div class="w-full h-2.5 bg-blue-50 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 rounded-full" style="width: 68%"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- VIEW 3B: PHẦN 3 - KIỂM TRA ĐÁNH GIÁ        -->
+      <!-- ========================================== -->
+      <section id="view-assessment" class="hidden space-y-5">
+        <div id="assessment-guest-gate" class="hidden bg-white rounded-2xl border border-purple-200 p-6 text-center space-y-3 shadow-xs">
+          <div class="text-2xl">🔒</div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Em cần đăng nhập để làm bài kiểm tra</h3>
+          <p class="text-xs text-slate-600">Hãy đăng nhập tài khoản học sinh để xem các đề kiểm tra được giao cho lớp của em, xem điểm và nhận xét của giáo viên.</p>
+          <button type="button" onclick="openAccountAuthModal('login')" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">Đăng nhập</button>
+        </div>
+
+        <div id="assessment-student-content" class="space-y-4">
+          <div id="anti-cheat-exams-section" class="bg-white rounded-2xl border border-purple-200 p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-purple-950">✅ Bài kiểm tra đang mở</h3>
+                <p class="text-xs text-slate-500">Đề kiểm tra giao cho lớp của em, đảo câu hỏi &amp; phương án, tính giờ máy chủ</p>
+              </div>
+              <button type="button" onclick="loadExamsList()" class="text-xs font-semibold text-purple-700 hover:underline">↻ Làm mới</button>
+            </div>
+            <div id="anti-cheat-exams-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <p class="text-slate-400 italic">Hiện chưa có bài kiểm tra nào đang mở cho lớp của em.</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-xs space-y-3">
+            <h3 class="text-sm font-bold text-amber-950">⏰ Sắp mở</h3>
+            <div id="assessment-upcoming-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <p class="text-slate-400 italic">Không có bài kiểm tra sắp mở.</p>
+            </div>
+          </div>
+
+          <div id="exam-runner-panel" class="hidden relative overflow-hidden select-none bg-white rounded-2xl border-2 border-purple-300 p-5 shadow-sm space-y-4">
+            <div id="exam-watermark-layer" aria-hidden="true" class="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden"></div>
+            <div class="relative z-20 flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-purple-100">
+              <div>
+                <h3 id="exam-runner-title" class="text-sm sm:text-base font-extrabold text-purple-950">Đang làm bài kiểm tra</h3>
+                <p id="exam-runner-meta" class="text-[11px] text-slate-500 mt-0.5"></p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="exam-leave-badge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold">Rời trang: 0 lần</span>
+                <span id="exam-q-timer-badge" class="hidden px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold font-mono">Câu: 00:45</span>
+                <span id="exam-timer-badge" class="px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-extrabold font-mono">15:00</span>
+              </div>
+            </div>
+            <div id="exam-leave-reminder" class="relative z-20 hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 font-medium"></div>
+            <div id="exam-questions-container" class="relative z-20 space-y-4 select-none" style="-webkit-user-select:none;user-select:none;" oncontextmenu="return false;" oncopy="return false;" oncut="return false;" onselectstart="return false;"></div>
+            <div id="exam-runner-actions" class="relative z-20 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div id="exam-one-by-one-nav" class="hidden flex items-center gap-2">
+                <button type="button" id="exam-prev-q-btn" onclick="advanceActiveExamQuestion('prev')" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition">← Câu trước</button>
+                <button type="button" id="exam-next-q-btn" onclick="advanceActiveExamQuestion('next')" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition">Câu tiếp theo →</button>
+              </div>
+              <button type="button" id="exam-submit-btn" onclick="submitActiveExam(false)" class="ml-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition">Nộp bài &amp; Chấm điểm</button>
+            </div>
+            <div id="exam-result-box" class="relative z-20 hidden rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-xs space-y-3">
+            <h3 class="text-sm font-bold text-emerald-950">📊 Đã làm (Điểm &amp; Nhận xét)</h3>
+            <div id="assessment-submitted-list" class="space-y-2.5 text-xs">
+              <p class="text-slate-400 italic">Em chưa nộp bài kiểm tra nào.</p>
             </div>
           </div>
         </div>
@@ -2295,6 +2331,10 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       document.title = currentLang === 'vi'
         ? 'Giáo viên AI Toán THCS | Trường THCS Hiệp Phước'
         : 'AI Math Teacher – Lower Secondary | Hiep Phuoc Secondary School';
+      const assessTitle = document.getElementById('section-assessment-title');
+      if (assessTitle) {
+        assessTitle.textContent = currentLang === 'en' ? 'PART 3: ASSESSMENT' : 'PHẦN 3: KIỂM TRA ĐÁNH GIÁ';
+      }
     }
 
     function setLanguageMode(lang, userInitiated = false) {
@@ -2749,7 +2789,18 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     }
 
     function switchAppSection(section) {
-      if (section === 'review') {
+      if (section === 'assessment') {
+        const curProfile = getAuthProfile();
+        if (curProfile && curProfile.role === 'admin') {
+          switchMainTab('admin');
+          setTimeout(() => {
+            document.getElementById('admin-exams-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          return;
+        }
+        switchMainTab('assessment');
+        loadExamsList();
+      } else if (section === 'review') {
         switchMainTab('practice');
       } else {
         switchMainTab('theory');
@@ -2760,14 +2811,20 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     function updateSectionButtonsUI(tab) {
       const lecBtn = document.getElementById('section-btn-lecture');
       const revBtn = document.getElementById('section-btn-review');
+      const assBtn = document.getElementById('section-btn-assessment');
       if (!lecBtn || !revBtn) return;
       const isReview = tab === 'practice' || tab === 'stats';
-      if (isReview) {
-        lecBtn.className = 'text-left rounded-2xl border-2 border-blue-200 bg-white hover:bg-blue-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
-        revBtn.className = 'text-left rounded-2xl border-2 border-emerald-600 bg-emerald-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3';
-      } else {
-        lecBtn.className = 'text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3';
-        revBtn.className = 'text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+      const isAssess = tab === 'assessment';
+      lecBtn.className = (!isReview && !isAssess)
+        ? 'text-left rounded-2xl border-2 border-blue-600 bg-blue-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
+        : 'text-left rounded-2xl border-2 border-blue-200 bg-white hover:bg-blue-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+      revBtn.className = isReview
+        ? 'text-left rounded-2xl border-2 border-emerald-600 bg-emerald-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
+        : 'text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
+      if (assBtn) {
+        assBtn.className = isAssess
+          ? 'text-left rounded-2xl border-2 border-purple-600 bg-purple-600 text-white p-4 shadow-sm transition flex items-center justify-between gap-3'
+          : 'text-left rounded-2xl border-2 border-purple-200 bg-white hover:bg-purple-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3';
       }
     }
 
@@ -2783,10 +2840,15 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           loadAdminExamData();
         }
       }
+      if (tab === 'assessment') {
+        const isLoggedIn = Boolean(getAuthToken());
+        document.getElementById('assessment-guest-gate')?.classList.toggle('hidden', isLoggedIn);
+        document.getElementById('assessment-student-content')?.classList.toggle('hidden', !isLoggedIn);
+      }
       if (window.MathSounds && document.readyState === 'complete') window.MathSounds.playClick();
       updateSectionButtonsUI(tab);
-      ['chat', 'theory', 'practice', 'glossary', 'stats', 'admin'].forEach(t => {
-        document.getElementById(`view-${t}`).classList.add('hidden');
+      ['chat', 'theory', 'practice', 'assessment', 'glossary', 'stats', 'admin'].forEach(t => {
+        document.getElementById(`view-${t}`)?.classList.add('hidden');
         const navBtn = document.getElementById(`nav-${t}`);
         if (navBtn) {
           navBtn.className = 'nav-item w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2.5 transition';
@@ -6090,30 +6152,77 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         cachedExams = [];
       }
       const listEl = document.getElementById('anti-cheat-exams-list');
+      const upcomingEl = document.getElementById('assessment-upcoming-list');
+      const countBadge = document.getElementById('section-assessment-count');
+      const submittedEl = document.getElementById('assessment-submitted-list');
+      const visible = cachedExams.filter(e => !e.grade || Number(e.grade) === Number(selectedGrade));
+      const openExams = visible.filter(e => !e.notOpenedYet && !e.closed);
+      const upcomingExams = visible.filter(e => e.notOpenedYet);
+
+      if (countBadge) {
+        if (getAuthToken() && openExams.length > 0) {
+          countBadge.textContent = `${openExams.length} bài đang mở`;
+          countBadge.classList.remove('hidden');
+        } else {
+          countBadge.classList.add('hidden');
+        }
+      }
+
       if (listEl) {
-        const visible = cachedExams.filter(e => !e.grade || Number(e.grade) === Number(selectedGrade));
-        listEl.innerHTML = visible.length
-          ? visible.map(e => {
+        listEl.innerHTML = openExams.length
+          ? openExams.map(e => {
             const effClose = e.classClosesAt ?? e.closesAt;
-            let actionHtml = `<button type="button" onclick="startExamSession('${e.id}')" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition">Bắt đầu</button>`;
-            let statusNote = '';
-            if (e.notOpenedYet) {
-              statusNote = ` · <span class="text-amber-700 font-semibold">Đề mở lúc ${escapeHtml(formatDateTimeDDMMYYYY(e.classOpensAt))}</span>`;
-              actionHtml = `<button type="button" disabled class="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-semibold shrink-0 cursor-not-allowed">Chưa mở</button>`;
-            } else if (e.closed) {
-              statusNote = ` · <span class="text-rose-700 font-semibold">Đã hết giờ mở đề</span>`;
-              actionHtml = `<button type="button" disabled class="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-semibold shrink-0 cursor-not-allowed">Đã đóng</button>`;
-            }
+            const rules = [];
+            if (e.singleAttempt) rules.push('Chỉ làm 1 lần');
+            if (e.oneByOne) rules.push('Hiện từng câu');
+            const maxL = e.maxLeaveCount !== undefined && e.maxLeaveCount !== null ? Number(e.maxLeaveCount) : 2;
+            rules.push(maxL > 0 ? `Rời trang tối đa ${maxL} lần` : 'Không giới hạn rời trang');
             return `
-            <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 flex items-center justify-between gap-3">
+            <div class="p-3.5 rounded-xl border border-purple-200 bg-purple-50/40 flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="font-bold text-indigo-950 truncate">${escapeHtml(e.title)}</div>
-                <div class="text-[11px] text-slate-600 mt-0.5">Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes} phút${e.singleAttempt ? ' · <span class="text-rose-700 font-semibold">Chỉ làm 1 lần</span>' : ''}${effClose ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(effClose))}` : ''}${statusNote}</div>
+                <div class="font-bold text-purple-950 truncate">${escapeHtml(e.title)}</div>
+                <div class="text-[11px] text-slate-600 mt-0.5">Toán ${e.grade} · ${e.questionCount} câu · ${e.durationMinutes} phút${effClose ? ` · Đóng: ${escapeHtml(formatDateTimeDDMMYYYY(effClose))}` : ''}</div>
+                <div class="text-[10px] text-purple-800 mt-0.5">${escapeHtml(rules.join(' · '))}</div>
               </div>
-              ${actionHtml}
+              <button type="button" onclick="startExamSession('${e.id}')" class="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shrink-0 transition">Bắt đầu</button>
             </div>`;
           }).join('')
-          : '<p class="text-slate-400 italic">Chưa có đề kiểm tra nào cho khối lớp này.</p>';
+          : '<p class="text-slate-400 italic">Hiện chưa có bài kiểm tra nào đang mở cho lớp của em.</p>';
+      }
+      if (upcomingEl) {
+        upcomingEl.innerHTML = upcomingExams.length
+          ? upcomingExams.map(e => `
+            <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-amber-950 truncate">${escapeHtml(e.title)}</div>
+                <div class="text-[11px] text-amber-800 mt-0.5">Mở lúc ${escapeHtml(formatDateTimeDDMMYYYY(e.classOpensAt))} · ${e.questionCount} câu · ${e.durationMinutes} phút</div>
+              </div>
+              <button type="button" disabled class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-500 text-xs font-semibold shrink-0 cursor-not-allowed">Chưa mở</button>
+            </div>
+          `).join('')
+          : '<p class="text-slate-400 italic">Không có bài kiểm tra sắp mở.</p>';
+      }
+      if (submittedEl && getAuthToken()) {
+        try {
+          const resMy = await fetch('/api/exams/my-attempts', { headers: getAuthHeaders() });
+          const dataMy = await resMy.json();
+          const myAtts = Array.isArray(dataMy.attempts) ? dataMy.attempts : [];
+          submittedEl.innerHTML = myAtts.length
+            ? myAtts.map(a => `
+              <div class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-bold text-emerald-950">${escapeHtml(a.examTitle)}</div>
+                  <div class="text-xs font-extrabold text-emerald-700">${a.score10}/10 (${a.score}/${a.total} câu)</div>
+                </div>
+                <div class="text-[11px] text-slate-600">Ngày làm: ${a.submittedAt ? escapeHtml(formatDateTimeDDMMYYYY(a.submittedAt)) : '—'} · Thời gian: ${a.durationSeconds}s · Rời trang: ${a.leaveCount} lần</div>
+                ${a.teacherComment ? `<div class="text-[11px] text-slate-800 bg-white rounded-lg p-2 border border-emerald-100"><b>Nhận xét của giáo viên:</b> ${escapeHtml(a.teacherComment)}</div>` : ''}
+                ${a.reviewLocked
+                  ? `<div class="text-[11px] text-amber-800">🔒 Đáp án &amp; lời giải sẽ mở sau ${a.reviewLockedUntil ? escapeHtml(formatDateTimeDDMMYYYY(a.reviewLockedUntil)) : 'giờ đóng đề'}.</div>`
+                  : `<button type="button" onclick="loadMyAttemptReview('${a.attemptId}', this)" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Xem đáp án &amp; lời giải</button><div id="my-review-${a.attemptId}" class="hidden pt-1"></div>`}
+              </div>
+            `).join('')
+            : '<p class="text-slate-400 italic">Em chưa nộp bài kiểm tra nào.</p>';
+        } catch {}
       }
       const admListEl = document.getElementById('admin-exams-list');
       if (admListEl) {
@@ -6135,6 +6244,23 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             </div>`;
           }).join('')
           : '<p class="text-slate-400 italic">Chưa có đề kiểm tra nào.</p>';
+      }
+    }
+
+    async function loadMyAttemptReview(attemptId, btnEl) {
+      const box = document.getElementById(`my-review-${attemptId}`);
+      if (!box) return;
+      if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+      try {
+        const res = await fetch(`/api/exams/review?attempt_id=${encodeURIComponent(attemptId)}`, { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { showToast(data.message || 'Chưa đến giờ mở đáp án.'); return; }
+        box.innerHTML = renderExamReviewListHtml(data.review);
+        box.classList.remove('hidden');
+        renderMathInContainer(box);
+        if (btnEl) btnEl.textContent = 'Ẩn đáp án & lời giải';
+      } catch {
+        showToast('Không thể kết nối máy chủ.');
       }
     }
 

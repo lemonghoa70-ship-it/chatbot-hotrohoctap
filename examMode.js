@@ -889,6 +889,36 @@ export async function listExamsForClient(grade = null, studentClass = null, nowM
   return filtered.map(sanitizeExamMeta);
 }
 
+export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.now()) {
+  if (!studentId) return [];
+  const [exams, allSubmitted] = await Promise.all([dbListExams(), dbListSubmittedAttempts()]);
+  const examMap = new Map(exams.map((e) => [e.id, e]));
+  const mine = allSubmitted.filter((a) => a.studentId === studentId);
+  return mine.map((a) => {
+    const exam = examMap.get(a.examId);
+    const total = a.total || exam?.questions?.length || 1;
+    const score10 = Math.round((Number(a.score || 0) / total) * 10 * 10) / 10;
+    const classClosesAt = exam ? getClassScheduleForStudent(exam, a.className, nowMs).closesAt : null;
+    const reviewLocked = Boolean(classClosesAt && nowMs < classClosesAt);
+    return {
+      attemptId: a.id,
+      examId: a.examId,
+      examTitle: exam?.title || a.examId,
+      grade: exam?.grade || null,
+      score: a.score,
+      total,
+      score10,
+      durationSeconds: a.durationSeconds || 0,
+      leaveCount: a.leaveCount || 0,
+      submittedAt: a.submittedAt,
+      submitReason: a.submitReason || '',
+      teacherComment: exam?.teacherComments?.[studentId] || '',
+      reviewLocked,
+      reviewLockedUntil: reviewLocked ? classClosesAt : null,
+    };
+  });
+}
+
 export async function getExamMetaById(examId) {
   const exam = await dbGetExamById(examId);
   return exam ? sanitizeExamMeta(exam) : null;
