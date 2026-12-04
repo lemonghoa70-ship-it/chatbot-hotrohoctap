@@ -112,6 +112,7 @@ function mapExamRow(row) {
     oneByOne: Boolean(row.one_by_one ?? row.oneByOne),
     perQuestionSeconds: Number(row.per_question_seconds ?? row.perQuestionSeconds ?? 0),
     noBacktrack: Boolean(row.no_backtrack ?? row.noBacktrack),
+    maxLeaveCount: row.max_leave_count !== undefined && row.max_leave_count !== null ? Number(row.max_leave_count) : (row.maxLeaveCount ?? 2),
     closesAt: row.closes_at != null ? Number(row.closes_at) : (row.closesAt ?? null),
     questions: Array.isArray(row.questions) ? row.questions : [],
     teacherComments: (row.teacher_comments && typeof row.teacher_comments === 'object')
@@ -143,6 +144,7 @@ function mapAttemptRow(row) {
     total: Number(row.total ?? 0),
     wrongSignature: row.wrong_signature ?? row.wrongSignature ?? '',
     autoSubmitted: Boolean(row.auto_submitted ?? row.autoSubmitted),
+    submitReason: row.submit_reason ?? row.submitReason ?? '',
   };
 }
 
@@ -177,6 +179,7 @@ async function dbSaveExam(exam) {
         one_by_one: Boolean(exam.oneByOne),
         per_question_seconds: Number(exam.perQuestionSeconds || 0),
         no_backtrack: Boolean(exam.noBacktrack),
+        max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
         closes_at: exam.closesAt ?? null,
         questions: exam.questions,
         teacher_comments: exam.teacherComments || {},
@@ -211,6 +214,7 @@ async function dbUpdateExam(exam) {
         one_by_one: Boolean(exam.oneByOne),
         per_question_seconds: Number(exam.perQuestionSeconds || 0),
         no_backtrack: Boolean(exam.noBacktrack),
+        max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
         closes_at: exam.closesAt ?? null,
         questions: exam.questions,
       },
@@ -286,6 +290,7 @@ async function dbInsertAttempt(attempt) {
         total: attempt.total,
         wrong_signature: attempt.wrongSignature,
         auto_submitted: attempt.autoSubmitted,
+        submit_reason: attempt.submitReason || '',
       },
     });
     return;
@@ -309,6 +314,7 @@ async function dbUpdateAttempt(attemptId, patch) {
     if ('wrongSignature' in patch) supaPatch.wrong_signature = patch.wrongSignature;
     if ('status' in patch) supaPatch.status = patch.status;
     if ('autoSubmitted' in patch) supaPatch.auto_submitted = patch.autoSubmitted;
+    if ('submitReason' in patch) supaPatch.submit_reason = patch.submitReason;
     await supaExamFetch(`/rest/v1/exam_attempts?id=eq.${encodeURIComponent(attemptId)}`, {
       method: 'PATCH',
       headers: { Prefer: 'return=minimal' },
@@ -476,6 +482,7 @@ export function sanitizeExamMeta(exam) {
     oneByOne: Boolean(exam.oneByOne),
     perQuestionSeconds: Number(exam.perQuestionSeconds || 0),
     noBacktrack: Boolean(exam.noBacktrack),
+    maxLeaveCount: exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2,
     closesAt: exam.closesAt ?? null,
     questionCount: (exam.questions || []).length,
     createdAt: exam.createdAt,
@@ -571,6 +578,7 @@ export async function createExam({
   oneByOne = false,
   perQuestionSeconds = 0,
   noBacktrack = false,
+  maxLeaveCount = 2,
   closesAt = null,
   questions = [],
 }) {
@@ -594,6 +602,7 @@ export async function createExam({
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
+    maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     questions: normalizedQuestions,
     createdAt: new Date().toISOString(),
@@ -612,6 +621,7 @@ export async function updateExam({
   oneByOne = false,
   perQuestionSeconds = 0,
   noBacktrack = false,
+  maxLeaveCount = 2,
   closesAt = null,
   questions = [],
 }) {
@@ -635,6 +645,7 @@ export async function updateExam({
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
+    maxLeaveCount: Math.max(0, Number.isFinite(Number(maxLeaveCount)) ? Number(maxLeaveCount) : 2),
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     questions: resolvedQuestions,
   };
@@ -722,6 +733,7 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
     oneByOne: Boolean(exam.oneByOne),
     perQuestionSeconds: perQSec,
     noBacktrack: Boolean(exam.noBacktrack),
+    maxLeaveCount: exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2,
     closesAt: exam.closesAt ?? null,
     currentQuestionIndex: curIdx,
     totalQuestions: allQuestions.length,
@@ -735,63 +747,78 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
   };
 }
 
+const startingAttemptLocks = new Map();
+
 export async function startExamAttempt({ examId, studentId, studentName = '', className = '', nowMs = Date.now() }) {
-  const exam = await dbGetExamById(examId);
-  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
-  if (!studentId) return { ok: false, status: 401, message: 'Vui lòng đăng nhập để làm bài kiểm tra.' };
+  const lockKey = `${studentId}::${examId}`;
+  const prev = startingAttemptLocks.get(lockKey) || Promise.resolve();
+  const run = prev.then(async () => {
+    const exam = await dbGetExamById(examId);
+    if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+    if (!studentId) return { ok: false, status: 401, message: 'Vui lòng đăng nhập để làm bài kiểm tra.' };
 
-  const active = await dbFindActiveAttempt(studentId, examId);
-  if (active) {
-    if (nowMs >= active.expiresAt) {
-      const graded = await submitExamAttempt({
-        attemptId: active.id,
-        studentId,
-        answers: active.answers || {},
-        autoSubmitted: true,
-        nowMs: active.expiresAt,
-      });
-      return { ok: true, expiredAndSubmitted: true, result: graded.result };
+    const active = await dbFindActiveAttempt(studentId, examId);
+    if (active) {
+      if (nowMs >= active.expiresAt) {
+        const graded = await submitExamAttempt({
+          attemptId: active.id,
+          studentId,
+          answers: active.answers || {},
+          autoSubmitted: true,
+          nowMs: active.expiresAt,
+        });
+        return { ok: true, expiredAndSubmitted: true, result: graded.result };
+      }
+      return { ok: true, resumed: true, attempt: buildStudentExamView(exam, active, nowMs) };
     }
-    return { ok: true, resumed: true, attempt: buildStudentExamView(exam, active, nowMs) };
-  }
 
-  if (exam.singleAttempt) {
-    const alreadySubmitted = await dbFindSubmittedAttempt(studentId, examId);
-    if (alreadySubmitted) {
-      return {
-        ok: false,
-        status: 409,
-        code: 'SINGLE_ATTEMPT_USED',
-        message: 'Đề kiểm tra này chỉ cho phép làm 1 lần, em đã nộp bài rồi.',
-      };
+    if (exam.singleAttempt) {
+      const alreadySubmitted = await dbFindSubmittedAttempt(studentId, examId);
+      if (alreadySubmitted) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'SINGLE_ATTEMPT_USED',
+          message: 'Đề kiểm tra này chỉ cho phép làm 1 lần, em đã nộp bài rồi.',
+        };
+      }
+    }
+
+    const seed = crypto.randomInt(1, 0x7fffffff);
+    const attempt = {
+      id: 'att_' + nowMs + '_' + Math.floor(Math.random() * 10000),
+      examId,
+      studentId,
+      studentName: String(studentName || '').trim(),
+      className: String(className || '').trim(),
+      seed,
+      startedAt: nowMs,
+      expiresAt: nowMs + exam.durationMinutes * 60 * 1000,
+      currentQuestionIndex: 0,
+      questionStartedAt: nowMs,
+      submittedAt: null,
+      durationSeconds: 0,
+      leaveCount: 0,
+      answers: {},
+      status: 'in_progress',
+      score: 0,
+      total: exam.questions.length,
+      wrongSignature: '',
+      autoSubmitted: false,
+      submitReason: '',
+    };
+
+    await dbInsertAttempt(attempt);
+    return { ok: true, resumed: false, attempt: buildStudentExamView(exam, attempt, nowMs) };
+  });
+  startingAttemptLocks.set(lockKey, run.catch(() => {}));
+  try {
+    return await run;
+  } finally {
+    if (startingAttemptLocks.get(lockKey) === run) {
+      startingAttemptLocks.delete(lockKey);
     }
   }
-
-  const seed = crypto.randomInt(1, 0x7fffffff);
-  const attempt = {
-    id: 'att_' + nowMs + '_' + Math.floor(Math.random() * 10000),
-    examId,
-    studentId,
-    studentName: String(studentName || '').trim(),
-    className: String(className || '').trim(),
-    seed,
-    startedAt: nowMs,
-    expiresAt: nowMs + exam.durationMinutes * 60 * 1000,
-    currentQuestionIndex: 0,
-    questionStartedAt: nowMs,
-    submittedAt: null,
-    durationSeconds: 0,
-    leaveCount: 0,
-    answers: {},
-    status: 'in_progress',
-    score: 0,
-    total: exam.questions.length,
-    wrongSignature: '',
-    autoSubmitted: false,
-  };
-
-  await dbInsertAttempt(attempt);
-  return { ok: true, resumed: false, attempt: buildStudentExamView(exam, attempt, nowMs) };
 }
 
 export async function getActiveExamAttemptForStudent(studentId, nowMs = Date.now()) {
@@ -891,13 +918,56 @@ export async function recordExamLeave({ attemptId, studentId, nowMs = Date.now()
       studentId: attempt.studentId,
       answers: attempt.answers || {},
       autoSubmitted: true,
+      submitReason: 'Hết thời gian làm bài',
       nowMs: attempt.expiresAt,
     });
     return { ok: false, status: 409, expiredAndSubmitted: true, result: graded.result };
   }
+  const exam = await dbGetExamById(attempt.examId);
+  const maxLeave = exam && exam.maxLeaveCount !== undefined && exam.maxLeaveCount !== null ? Number(exam.maxLeaveCount) : 2;
   const nextCount = (attempt.leaveCount || 0) + 1;
   await dbUpdateAttempt(attempt.id, { leaveCount: nextCount });
-  return { ok: true, leaveCount: nextCount };
+  attempt.leaveCount = nextCount;
+
+  if (maxLeave > 0 && nextCount >= maxLeave) {
+    const submitReason = 'Thu bài do rời trang quá số lần cho phép';
+    const graded = await submitExamAttempt({
+      attemptId: attempt.id,
+      studentId: attempt.studentId,
+      answers: attempt.answers || {},
+      autoSubmitted: true,
+      submitReason,
+      nowMs,
+    });
+    return {
+      ok: true,
+      leaveCount: nextCount,
+      maxLeaveCount: maxLeave,
+      autoSubmitted: true,
+      submitReason,
+      result: graded.result,
+    };
+  }
+  return { ok: true, leaveCount: nextCount, maxLeaveCount: maxLeave, autoSubmitted: false };
+}
+
+export async function reopenExamAttempt({ attemptId, nowMs = Date.now() }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const nextExpiresAt = nowMs >= attempt.expiresAt
+    ? nowMs + Math.max(5, Number(exam.durationMinutes || 15)) * 60 * 1000
+    : attempt.expiresAt;
+  await dbUpdateAttempt(attempt.id, {
+    status: 'in_progress',
+    leaveCount: 0,
+    submittedAt: null,
+    autoSubmitted: false,
+    submitReason: '',
+    expiresAt: nextExpiresAt,
+  });
+  return { ok: true, attemptId: attempt.id, expiresAt: nextExpiresAt };
 }
 
 function parseTfBool(val) {
@@ -914,19 +984,26 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
     const expected = q.correctBooleans || [];
     const letters = ['a', 'b', 'c', 'd'];
     const chosenArr = stmts.map((_, i) => parseTfBool(rawChosen && typeof rawChosen === 'object' ? rawChosen[i] : null));
-    const allAnswered = chosenArr.length === stmts.length && chosenArr.every((v) => v !== null);
-    const isCorrect = allAnswered && expected.length === stmts.length && chosenArr.every((v, i) => v === Boolean(expected[i]));
+    const anyAnswered = chosenArr.some((v) => v !== null);
+    let subCorrect = 0;
+    for (let i = 0; i < stmts.length; i++) {
+      if (chosenArr[i] !== null && chosenArr[i] === Boolean(expected[i])) subCorrect += 1;
+    }
+    const points = stmts.length > 0 ? Math.round((subCorrect / stmts.length) * 100) / 100 : 0;
+    const isCorrect = stmts.length > 0 && subCorrect === stmts.length;
     const fmt = (arr) => arr.map((v, i) => `${letters[i]}) ${v === null ? '—' : v ? 'Đ' : 'S'}`).join(', ');
     return {
       isCorrect,
-      wrongKey: `${q.id}:${chosenArr.map((v) => (v === null ? '_' : v ? 'T' : 'F')).join('')}`,
+      points,
+      wrongKey: !isCorrect && anyAnswered ? `${q.id}:${chosenArr.map((v) => (v === null ? '_' : v ? 'T' : 'F')).join('')}` : null,
       reviewItem: {
         qId: q.id,
         prompt: q.prompt,
         image: q.image || undefined,
-        chosenOption: chosenArr.some((v) => v !== null) ? fmt(chosenArr) : null,
+        chosenOption: anyAnswered ? fmt(chosenArr) : null,
         correctOption: fmt(expected.map(Boolean)),
         isCorrect,
+        points,
         explanation: q.explanation || '',
       },
     };
@@ -935,9 +1012,11 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
   if (q.type === 'short_answer') {
     const chosenStr = rawChosen === undefined || rawChosen === null ? '' : String(rawChosen).trim();
     const isCorrect = isShortAnswerMatch(chosenStr, q.correctAnswer);
+    const points = isCorrect ? 1 : 0;
     return {
       isCorrect,
-      wrongKey: `${q.id}:${chosenStr || 'none'}`,
+      points,
+      wrongKey: !isCorrect && chosenStr ? `${q.id}:${chosenStr.toLowerCase()}` : null,
       reviewItem: {
         qId: q.id,
         prompt: q.prompt,
@@ -945,6 +1024,7 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
         chosenOption: chosenStr || null,
         correctOption: q.correctAnswer || '',
         isCorrect,
+        points,
         explanation: q.explanation || '',
       },
     };
@@ -956,9 +1036,11 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
       ? optOrder[chosenDisplayIdx]
       : null;
   const isCorrect = chosenOrigIdx !== null && chosenOrigIdx === q.correctIndex;
+  const points = isCorrect ? 1 : 0;
   return {
     isCorrect,
-    wrongKey: `${q.id}:${chosenOrigIdx === null ? 'none' : chosenOrigIdx}`,
+    points,
+    wrongKey: !isCorrect && chosenOrigIdx !== null ? `${q.id}:${chosenOrigIdx}` : null,
     reviewItem: {
       qId: q.id,
       prompt: q.prompt,
@@ -966,12 +1048,13 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
       chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
       correctOption: q.options[q.correctIndex],
       isCorrect,
+      points,
       explanation: q.explanation || '',
     },
   };
 }
 
-export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, nowMs = Date.now() }) {
+export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, submitReason = '', nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
   if (!attempt || (studentId && attempt.studentId !== studentId)) {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
@@ -993,6 +1076,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
         durationSeconds: attempt.durationSeconds,
         leaveCount: attempt.leaveCount,
         autoSubmitted: attempt.autoSubmitted,
+        submitReason: attempt.submitReason || '',
       },
     };
   }
@@ -1004,7 +1088,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
 
   const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
   const mergedAnswers = { ...(attempt.answers || {}), ...(answers || {}) };
-  let correctCount = 0;
+  let totalPoints = 0;
   const wrongPairs = [];
   const review = [];
 
@@ -1013,21 +1097,24 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
     const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
     const optOrder = optionOrders[origQi] || [];
     const rawChosen = mergedAnswers[q.id] ?? mergedAnswers[String(displayQi)];
-    const { isCorrect, wrongKey, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
-    if (isCorrect) correctCount += 1;
-    else wrongPairs.push(wrongKey);
+    const { points, wrongKey, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+    totalPoints += points;
+    if (wrongKey) wrongPairs.push(wrongKey);
     review.push(reviewItem);
   }
 
+  const finalScore = Math.round(totalPoints * 100) / 100;
+  const finalReason = String(submitReason || (isExpired ? 'Hết thời gian làm bài' : '')).trim();
   const patch = {
     answers: mergedAnswers,
     submittedAt: nowMs,
     durationSeconds,
-    score: correctCount,
+    score: finalScore,
     total: exam.questions.length,
     wrongSignature: wrongPairs.sort().join('|'),
     status: 'submitted',
     autoSubmitted: Boolean(autoSubmitted || isExpired),
+    submitReason: finalReason,
   };
 
   await dbUpdateAttempt(attempt.id, patch);
@@ -1045,11 +1132,48 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       durationSeconds: patch.durationSeconds,
       leaveCount: attempt.leaveCount || 0,
       autoSubmitted: patch.autoSubmitted,
+      submitReason: finalReason,
       reviewLocked,
       reviewLockedUntil: reviewLocked ? exam.closesAt : null,
       review: reviewLocked ? null : review,
     },
   };
+}
+
+export async function regradeExamAttempts(examId) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const submitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
+  const changes = [];
+  for (const att of submitted) {
+    const { questionOrder, optionOrders } = buildShuffledMapping(exam, att.seed);
+    let totalPoints = 0;
+    const wrongPairs = [];
+    for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
+      const origQi = questionOrder[displayQi];
+      const q = materializeQuestion(exam.questions[origQi], att.seed, origQi);
+      const optOrder = optionOrders[origQi] || [];
+      const rawChosen = (att.answers || {})[q.id] ?? (att.answers || {})[String(displayQi)];
+      const { points, wrongKey } = gradeQuestionForReview(q, optOrder, rawChosen);
+      totalPoints += points;
+      if (wrongKey) wrongPairs.push(wrongKey);
+    }
+    const newScore = Math.round(totalPoints * 100) / 100;
+    const newSig = wrongPairs.sort().join('|');
+    if (newScore !== att.score || newSig !== att.wrongSignature) {
+      await dbUpdateAttempt(att.id, { score: newScore, wrongSignature: newSig, total: exam.questions.length });
+    }
+    changes.push({
+      attemptId: att.id,
+      studentId: att.studentId,
+      studentName: att.studentName,
+      className: att.className,
+      oldScore: att.score,
+      newScore,
+      total: exam.questions.length,
+    });
+  }
+  return { ok: true, count: changes.length, changes };
 }
 
 export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Date.now() }) {
@@ -1106,33 +1230,64 @@ export async function saveExamTeacherComment({ examId, studentId, comment }) {
   return { ok: true, teacherComments };
 }
 
-function buildSigUsersMap(submitted) {
-  const sigUsersMap = new Map();
+function buildWrongMatchesMap(submitted) {
+  // Map attemptId -> [{ studentName, className, sharedCount }] when >= 3 non-blank wrong answers match
+  const byExam = new Map();
   for (const a of submitted) {
     if (!a.wrongSignature) continue;
-    const key = `${a.examId}::${a.wrongSignature}`;
-    if (!sigUsersMap.has(key)) sigUsersMap.set(key, new Set());
-    sigUsersMap.get(key).add(a.studentId);
+    const set = new Set(String(a.wrongSignature).split('|').filter((tok) => tok && !tok.endsWith(':none')));
+    if (set.size < 3) continue;
+    if (!byExam.has(a.examId)) byExam.set(a.examId, []);
+    byExam.get(a.examId).push({ attempt: a, wrongSet: set });
   }
-  return sigUsersMap;
+  const matches = new Map();
+  for (const entries of byExam.values()) {
+    for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        const A = entries[i];
+        const B = entries[j];
+        if (A.attempt.studentId === B.attempt.studentId) continue;
+        let shared = 0;
+        for (const tok of A.wrongSet) {
+          if (B.wrongSet.has(tok)) shared += 1;
+        }
+        if (shared >= 3) {
+          if (!matches.has(A.attempt.id)) matches.set(A.attempt.id, []);
+          if (!matches.has(B.attempt.id)) matches.set(B.attempt.id, []);
+          matches.get(A.attempt.id).push({
+            studentName: B.attempt.studentName || 'Học sinh',
+            className: B.attempt.className || '—',
+            sharedCount: shared,
+          });
+          matches.get(B.attempt.id).push({
+            studentName: A.attempt.studentName || 'Học sinh',
+            className: A.attempt.className || '—',
+            sharedCount: shared,
+          });
+        }
+      }
+    }
+  }
+  return matches;
 }
 
-function computeAttemptFlags(a, exam, sigUsersMap) {
+function computeAttemptFlags(a, exam, wrongMatchesMap) {
   const qCount = exam ? exam.questions.length : (a.total || 1);
   const tooFastThreshold = Math.max(15, qCount * 5);
   const reasons = [];
+  if (a.submitReason) {
+    reasons.push(a.submitReason);
+  }
   if ((a.durationSeconds || 0) < tooFastThreshold) {
     reasons.push(`Làm quá nhanh (${a.durationSeconds}s < ${tooFastThreshold}s)`);
   }
   if ((a.leaveCount || 0) >= 3) {
     reasons.push(`Rời trang ${a.leaveCount} lần`);
   }
-  if (a.wrongSignature) {
-    const key = `${a.examId}::${a.wrongSignature}`;
-    const users = sigUsersMap.get(key);
-    if (users && users.size >= 2) {
-      reasons.push('Chuỗi đáp án sai giống hệt bài khác');
-    }
+  const matched = wrongMatchesMap.get(a.id);
+  if (matched && matched.length > 0) {
+    const names = matched.map((m) => `${m.studentName} (${m.className}, ${m.sharedCount} câu)`).join(', ');
+    reasons.push(`Chuỗi đáp án sai giống hệt bài của ${names}`);
   }
   return reasons;
 }
@@ -1140,11 +1295,11 @@ function computeAttemptFlags(a, exam, sigUsersMap) {
 export async function getAdminExamAttemptsReport() {
   const [exams, submitted] = await Promise.all([dbListExams(), dbListSubmittedAttempts()]);
   const examMap = new Map(exams.map((e) => [e.id, e]));
-  const sigUsersMap = buildSigUsersMap(submitted);
+  const wrongMatchesMap = buildWrongMatchesMap(submitted);
 
   return submitted.map((a) => {
     const exam = examMap.get(a.examId);
-    const reasons = computeAttemptFlags(a, exam, sigUsersMap);
+    const reasons = computeAttemptFlags(a, exam, wrongMatchesMap);
     return {
       attemptId: a.id,
       examId: a.examId,
@@ -1157,6 +1312,7 @@ export async function getAdminExamAttemptsReport() {
       durationSeconds: a.durationSeconds,
       leaveCount: a.leaveCount || 0,
       autoSubmitted: Boolean(a.autoSubmitted),
+      submitReason: a.submitReason || '',
       submittedAt: a.submittedAt,
       needsReview: reasons.length > 0,
       reviewReasons: reasons,
@@ -1190,7 +1346,7 @@ export async function buildExamClassReport({ examId, className = '', students = 
   });
 
   const allSubmitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
-  const sigUsersMap = buildSigUsersMap(allSubmitted);
+  const wrongMatchesMap = buildWrongMatchesMap(allSubmitted);
   const latestByStudent = new Map();
   for (const a of allSubmitted) {
     const prev = latestByStudent.get(a.studentId);
@@ -1233,16 +1389,18 @@ export async function buildExamClassReport({ examId, className = '', students = 
     questionOrder.forEach((origQi, dIdx) => displayIdxByOrig.set(origQi, dIdx));
 
     const items = [];
-    let correctCount = 0;
+    let totalPoints = 0;
     for (let origQi = 0; origQi < qCount; origQi++) {
       const q = materializeQuestion(exam.questions[origQi], att.seed, origQi);
       const optOrder = optionOrders[origQi] || [];
       const displayQi = displayIdxByOrig.get(origQi);
       const rawChosen = (att.answers || {})[q.id] ?? (att.answers || {})[String(displayQi)];
-      const { isCorrect, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+      const { isCorrect, points, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+      totalPoints += points;
       if (isCorrect) {
-        correctCount += 1;
         qCorrectCounts[origQi] += 1;
+      } else if (points > 0) {
+        qCorrectCounts[origQi] += points;
       }
       let subItems = null;
       if (q.type === 'true_false') {
@@ -1274,15 +1432,16 @@ export async function buildExamClassReport({ examId, className = '', students = 
       });
     }
 
+    const finalScore = Math.round(totalPoints * 100) / 100;
     const total = qCount || att.total || 1;
-    const score10 = Math.round((correctCount / total) * 10 * 10) / 10;
+    const score10 = Math.round((finalScore / total) * 10 * 10) / 10;
     scores10.push(score10);
     if (score10 >= 8) levels.gioi += 1;
     else if (score10 >= 6.5) levels.kha += 1;
     else if (score10 >= 5) levels.tb += 1;
     else levels.yeu += 1;
 
-    const reasons = computeAttemptFlags(att, exam, sigUsersMap);
+    const reasons = computeAttemptFlags(att, exam, wrongMatchesMap);
     if (reasons.length > 0) {
       flaggedAttempts.push({
         studentId: sid,
@@ -1302,11 +1461,12 @@ export async function buildExamClassReport({ examId, className = '', students = 
       attempted: true,
       attemptId: att.id,
       submittedAt: att.submittedAt,
-      score: correctCount,
+      score: finalScore,
       total,
       score10,
       durationSeconds: att.durationSeconds || 0,
       leaveCount: att.leaveCount || 0,
+      submitReason: att.submitReason || '',
       needsReview: reasons.length > 0,
       reviewReasons: reasons,
       teacherComment,

@@ -151,6 +151,7 @@ create table if not exists public.exams (
   one_by_one boolean not null default false,
   per_question_seconds integer not null default 0,
   no_backtrack boolean not null default false,
+  max_leave_count integer not null default 2,
   closes_at bigint,
   questions jsonb not null default '[]'::jsonb,
   teacher_comments jsonb not null default '{}'::jsonb,
@@ -173,10 +174,11 @@ create table if not exists public.exam_attempts (
   leave_count integer not null default 0,
   answers jsonb not null default '{}'::jsonb,
   status text not null default 'in_progress' check (status in ('in_progress', 'submitted')),
-  score integer not null default 0,
+  score numeric(6,2) not null default 0,
   total integer not null default 0,
   wrong_signature text not null default '',
   auto_submitted boolean not null default false,
+  submit_reason text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -185,11 +187,15 @@ alter table public.exams add column if not exists per_question_seconds integer n
 alter table public.exams add column if not exists no_backtrack boolean not null default false;
 alter table public.exams add column if not exists closes_at bigint;
 alter table public.exams add column if not exists teacher_comments jsonb not null default '{}'::jsonb;
+alter table public.exams add column if not exists max_leave_count integer not null default 2;
 alter table public.exam_attempts add column if not exists current_question_index integer not null default 0;
 alter table public.exam_attempts add column if not exists question_started_at bigint;
+alter table public.exam_attempts add column if not exists submit_reason text not null default '';
+alter table public.exam_attempts alter column score type numeric(6,2) using score::numeric(6,2);
 
 create index if not exists idx_exam_attempts_student_status on public.exam_attempts (student_id, status);
 create index if not exists idx_exam_attempts_exam_id on public.exam_attempts (exam_id);
+create unique index if not exists idx_exam_attempts_one_active on public.exam_attempts (exam_id, student_id) where status = 'in_progress';
 
 alter table public.exams enable row level security;
 alter table public.exam_attempts enable row level security;

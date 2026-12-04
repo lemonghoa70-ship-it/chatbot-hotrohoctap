@@ -205,7 +205,10 @@ export function parseExamDocxBuffer(arrayBufferOrUint8) {
 export function normalizeShortAnswer(val) {
   const raw = String(val ?? '').trim();
   if (!raw) return { raw: '', isNum: false, num: NaN, text: '' };
-  const numCandidate = raw.replace(/\s+/g, '').replace(/,/g, '.');
+  const strippedUnit = raw
+    .replace(/\s*(?:°|độ|do|cm²|cm\^2|cm2|m²|m\^2|m2|mm|cm|dm|km|m|đơn vị|don vi|đv|dv)\s*$/i, '')
+    .trim();
+  const numCandidate = strippedUnit.replace(/\s+/g, '').replace(/,/g, '.');
   if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(numCandidate)) {
     const num = Number(numCandidate);
     if (Number.isFinite(num)) {

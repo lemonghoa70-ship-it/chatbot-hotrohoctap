@@ -572,6 +572,7 @@ test('23. Exam mode: admin report flags "Cần xem lại" for too-fast, >=3 leav
     grade: 9,
     durationMinutes: 10,
     singleAttempt: false,
+    maxLeaveCount: 0,
     questions: [
       { id: 'q1', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 },
       { id: 'q2', prompt: '2+2=?', options: ['3', '4', '5', '6'], correctIndex: 1 },
@@ -1282,6 +1283,114 @@ test('33. Exam class score report: filters exact 9/3, 10-point scale, per-questi
     assert.equal(await callEndpoint('GET', `/api/admin/exams/class-report?exam_id=${encodeURIComponent(examId)}&class_name=9/3`), 403);
     assert.equal(await callEndpoint('POST', '/api/admin/exams/save-comment', { exam_id: examId, student_id: students[0].id, comment: 'hack' }), 403);
     assert.equal(await callEndpoint('POST', '/api/admin/exams/generate-comment', { exam_id: examId, student_id: students[0].id }), 403);
+  } finally {
+    await deleteExamById(examId);
+  }
+});
+
+test('34. Bài 14 fixes: maxLeaveCount auto-submit & reopen, 7-question grading (shuffled MCQ + partial TF + 275°/4 cm), concurrent start lock, >=3 shared wrong answers', async () => {
+  const { reopenExamAttempt, regradeExamAttempts, getAdminExamAttemptsReport } = await import('../examMode.js');
+  const now = Date.now();
+
+  // Đề Bài 14 thật: 4 trắc nghiệm + 1 Đúng/Sai 4 ý + 2 trả lời ngắn (275 và 4)
+  const created = await createExam({
+    title: 'Bài 14: Cung và dây cung',
+    grade: 9,
+    durationMinutes: 20,
+    singleAttempt: true,
+    maxLeaveCount: 2,
+    questions: [
+      { id: 'q_1', type: 'static', prompt: 'Câu 1 TN', options: ['Sai 1', 'Đúng 1', 'Sai 2', 'Sai 3'], correctIndex: 1 },
+      { id: 'q_2', type: 'static', prompt: 'Câu 2 TN', options: ['Đúng 2', 'Sai A', 'Sai B', 'Sai C'], correctIndex: 0 },
+      { id: 'q_3', type: 'static', prompt: 'Câu 3 TN', options: ['Sai X', 'Sai Y', 'Đúng 3', 'Sai Z'], correctIndex: 2 },
+      { id: 'q_4', type: 'static', prompt: 'Câu 4 TN', options: ['Sai P', 'Sai Q', 'Sai R', 'Đúng 4'], correctIndex: 3 },
+      { id: 'q_5', type: 'true_false', prompt: 'Câu 5 Đ/S', options: ['Ý a', 'Ý b', 'Ý c', 'Ý d'], correctBooleans: [true, false, true, false] },
+      { id: 'q_6', type: 'short_answer', prompt: 'Số đo cung lớn (độ)', correctAnswer: '275' },
+      { id: 'q_7', type: 'short_answer', prompt: 'Độ dài dây (cm)', correctAnswer: '4' },
+    ],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+
+  try {
+    // 1) Chống bấm "Bắt đầu" 2 lần cùng lúc -> chỉ tạo đúng 1 lượt thi
+    const sidRace = `hs_linh_${now}`;
+    const [rA, rB] = await Promise.all([
+      startExamAttempt({ examId, studentId: sidRace, studentName: 'Nguyễn Phan Trúc Linh', className: '9/16', nowMs: now }),
+      startExamAttempt({ examId, studentId: sidRace, studentName: 'Nguyễn Phan Trúc Linh', className: '9/16', nowMs: now }),
+    ]);
+    assert.equal(rA.attempt.attemptId, rB.attempt.attemptId);
+
+    // 2) Rời trang lần 1 -> cảnh báo; lần 2 (đạt maxLeaveCount=2) -> tự động nộp bài
+    const l1 = await recordExamLeave({ attemptId: rA.attempt.attemptId, studentId: sidRace, nowMs: now + 10_000 });
+    assert.equal(l1.ok, true);
+    assert.equal(l1.autoSubmitted, false);
+    assert.equal(l1.leaveCount, 1);
+
+    const l2 = await recordExamLeave({ attemptId: rA.attempt.attemptId, studentId: sidRace, nowMs: now + 20_000 });
+    assert.equal(l2.ok, true);
+    assert.equal(l2.autoSubmitted, true);
+    assert.equal(l2.submitReason, 'Thu bài do rời trang quá số lần cho phép');
+
+    // Giáo viên bấm "Cho làm tiếp"
+    const reopened = await reopenExamAttempt({ attemptId: rA.attempt.attemptId, nowMs: now + 30_000 });
+    assert.equal(reopened.ok, true);
+
+    // Làm đúng hết 7/7 (kể cả đảo phương án MCQ + "275°" + "4 cm")
+    const resumed = await startExamAttempt({ examId, studentId: sidRace, studentName: 'Nguyễn Phan Trúc Linh', className: '9/16', nowMs: now + 31_000 });
+    assert.equal(resumed.resumed, true);
+    const findDispOpt = (qId, expectedLabel) => resumed.attempt.questions.find((q) => q.qId === qId).options.find((o) => o.label === expectedLabel).displayOptionIndex;
+    const ansFull = {
+      q_1: findDispOpt('q_1', 'Đúng 1'),
+      q_2: findDispOpt('q_2', 'Đúng 2'),
+      q_3: findDispOpt('q_3', 'Đúng 3'),
+      q_4: findDispOpt('q_4', 'Đúng 4'),
+      q_5: ['Đ', 'S', 'Đ', 'S'],
+      q_6: '275°',
+      q_7: '4 cm',
+    };
+    const subFull = await submitExamAttempt({ attemptId: rA.attempt.attemptId, studentId: sidRace, answers: ansFull, nowMs: now + 90_000 });
+    assert.equal(subFull.result.score, 7);
+    assert.equal(subFull.result.total, 7);
+
+    // 3) Chấm từng ý Đúng/Sai (2/4 ý = 0.5đ) + " 275 " và "4,0" đều đúng
+    const sidPartial = `hs_part_${now}`;
+    const sPart = await startExamAttempt({ examId, studentId: sidPartial, studentName: 'HS Partial', className: '9/16', nowMs: now });
+    const subPart = await submitExamAttempt({
+      attemptId: sPart.attempt.attemptId,
+      studentId: sidPartial,
+      answers: { q_5: ['Đ', 'S', 'S', 'Đ'], q_6: ' 275 ', q_7: '4,0' },
+      nowMs: now + 60_000,
+    });
+    assert.equal(subPart.result.score, 2.5); // 0.5 (TF 2/4 ý) + 1 (q_6) + 1 (q_7)
+
+    // 4) Cờ "Chuỗi đáp án sai giống hệt": 3 câu sai giống nhau (không tính bỏ trống) + hiện tên bài trùng
+    const sidC1 = `hs_c1_${now}`;
+    const sidC2 = `hs_c2_${now}`;
+    const sC1 = await startExamAttempt({ examId, studentId: sidC1, studentName: 'Trần A', className: '9/1', nowMs: now });
+    const sC2 = await startExamAttempt({ examId, studentId: sidC2, studentName: 'Lê B', className: '9/1', nowMs: now });
+    const wrongOf = (sObj, qId, wrongLabel) => sObj.attempt.questions.find((q) => q.qId === qId).options.find((o) => o.label === wrongLabel).displayOptionIndex;
+    await submitExamAttempt({
+      attemptId: sC1.attempt.attemptId,
+      studentId: sidC1,
+      answers: { q_1: wrongOf(sC1, 'q_1', 'Sai 1'), q_2: wrongOf(sC1, 'q_2', 'Sai A'), q_3: wrongOf(sC1, 'q_3', 'Sai X') },
+      nowMs: now + 60_000,
+    });
+    await submitExamAttempt({
+      attemptId: sC2.attempt.attemptId,
+      studentId: sidC2,
+      answers: { q_1: wrongOf(sC2, 'q_1', 'Sai 1'), q_2: wrongOf(sC2, 'q_2', 'Sai A'), q_3: wrongOf(sC2, 'q_3', 'Sai X') },
+      nowMs: now + 60_000,
+    });
+
+    const rep = await getAdminExamAttemptsReport();
+    const repC1 = rep.find((r) => r.studentId === sidC1);
+    assert.equal(repC1.needsReview, true);
+    assert.ok(repC1.reviewReasons.some((msg) => msg.includes('Lê B (9/1, 3 câu)')));
+
+    const regraded = await regradeExamAttempts(examId);
+    assert.equal(regraded.ok, true);
+    assert.ok(regraded.count >= 4);
   } finally {
     await deleteExamById(examId);
   }
