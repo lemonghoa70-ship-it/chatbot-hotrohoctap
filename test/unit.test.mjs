@@ -1649,3 +1649,89 @@ test('37. Part 3 Assessment card & view: 3-column layout, English label, guest l
     await deleteExamById(ex.exam.id);
   }
 });
+
+test('38. Part 3 rules: skip & jump back to unanswered, confirmed answer locked (403), timeout submittedAt, separate answersOpenAt (403 before / detailed + whyWrong after)', async () => {
+  const { confirmExamAnswer, getActiveExamAttemptForStudent, getStudentSubmittedExamsSummary } = await import('../examMode.js');
+  const now = Date.now();
+  const closesAt = now + 180_000;
+  const answersOpenAt = now + 360_000; // Mở đáp án muộn hơn giờ đóng đề
+
+  const created = await createExam({
+    title: 'Đề luật mới Phần 3',
+    grade: 9,
+    durationMinutes: 1, // 60s
+    oneByOne: true,
+    assignedClasses: ['9/3'],
+    classSchedules: {
+      '9/3': { opensAt: now - 60_000, closesAt, answersOpenAt },
+    },
+    questions: [
+      { id: 'q_1', type: 'short_answer', prompt: '1+1=?', correctAnswer: '2', explanation: '1 cộng 1 bằng 2' },
+      { id: 'q_2', type: 'short_answer', prompt: '2+3=?', correctAnswer: '5', explanation: '2 cộng 3 bằng 5' },
+      { id: 'q_3', type: 'short_answer', prompt: '3+4=?', correctAnswer: '7', explanation: '3 cộng 4 bằng 7' },
+    ],
+  });
+  assert.equal(created.ok, true);
+  const examId = created.exam.id;
+  const sid1 = `hs_lock_${now}`;
+  const sidTimeout = `hs_to_${now}`;
+
+  try {
+    // 1) Bỏ qua câu 2 -> nhảy sang câu 3 -> quay lại câu 2 làm được
+    const s1 = await startExamAttempt({ examId, studentId: sid1, studentName: 'HS Lock', className: '9/3', nowMs: now });
+    const q1Id = s1.attempt.questions[0].qId;
+
+    // Xác nhận câu 1 -> nhảy sang câu 2 (index 1)
+    const c1 = await confirmExamAnswer({ attemptId: s1.attempt.attemptId, studentId: sid1, questionId: q1Id, answer: '2', targetIndex: 1, nowMs: now + 2000 });
+    assert.equal(c1.ok, true);
+    assert.ok(c1.attempt.lockedQuestions.includes(q1Id));
+    const q2Id = c1.attempt.questions[0].qId;
+
+    // Cố tình sửa lại câu 1 đã khóa -> 403 ANSWER_LOCKED
+    const overwriteQ1 = await confirmExamAnswer({ attemptId: s1.attempt.attemptId, studentId: sid1, questionId: q1Id, answer: '99', nowMs: now + 3000 });
+    assert.equal(overwriteQ1.ok, false);
+    assert.equal(overwriteQ1.status, 403);
+    assert.equal(overwriteQ1.code, 'ANSWER_LOCKED');
+
+    // Bỏ qua câu 2 (không gửi đáp án), nhảy sang câu 3 (index 2)
+    const skipQ2 = await confirmExamAnswer({ attemptId: s1.attempt.attemptId, studentId: sid1, questionId: q2Id, answer: undefined, targetIndex: 2, nowMs: now + 4000 });
+    assert.equal(skipQ2.ok, true);
+    assert.equal(skipQ2.attempt.lockedQuestions.includes(q2Id), false);
+
+    // Quay lại câu 2 (index 1) và xác nhận đáp án SAI ('999') để lát kiểm tra "Vì sao sai"
+    const backToQ2 = await confirmExamAnswer({ attemptId: s1.attempt.attemptId, studentId: sid1, questionId: undefined, answer: undefined, targetIndex: 1, nowMs: now + 5000 });
+    assert.equal(backToQ2.attempt.questions[0].qId, q2Id);
+    const lockQ2 = await confirmExamAnswer({ attemptId: s1.attempt.attemptId, studentId: sid1, questionId: q2Id, answer: '999', nowMs: now + 6000 });
+    assert.ok(lockQ2.attempt.lockedQuestions.includes(q2Id));
+
+    // 2) Nộp bài trước answersOpenAt -> thấy điểm, KHÔNG thấy đáp án
+    const sub1 = await submitExamAttempt({ attemptId: s1.attempt.attemptId, studentId: sid1, answers: {}, nowMs: now + 10_000 });
+    assert.equal(sub1.ok, true);
+    assert.equal(sub1.result.reviewLocked, true);
+    assert.equal(sub1.result.review, null);
+    assert.equal(sub1.result.reviewLockedUntil, answersOpenAt);
+
+    // 3) Sau giờ đóng đề (closesAt + 1s) nhưng TRƯỚC giờ mở đáp án (answersOpenAt - 1s) -> API review vẫn 403
+    const revBeforeAnsOpen = await getExamReviewAfterClose({ attemptId: s1.attempt.attemptId, studentId: sid1, nowMs: closesAt + 1000 });
+    assert.equal(revBeforeAnsOpen.ok, false);
+    assert.equal(revBeforeAnsOpen.status, 403);
+
+    // 4) Sau answersOpenAt -> thấy chi tiết đúng/sai + gọi endpoint /api/exams/review sinh "Vì sao sai"
+    const revAfter = await getExamReviewAfterClose({ attemptId: s1.attempt.attemptId, studentId: sid1, nowMs: answersOpenAt + 1000 });
+    assert.equal(revAfter.ok, true);
+    assert.equal(revAfter.review.length, 3);
+    assert.ok(revAfter.review.some((r) => r.qId === q2Id && r.isCorrect === false && r.chosenOption === '999'));
+
+    // 5) Hết giờ -> tự nộp đúng submittedAt === expiresAt, lý do "Tự nộp khi hết thời gian"
+    const sTo = await startExamAttempt({ examId, studentId: sidTimeout, studentName: 'HS Timeout', className: '9/3', nowMs: now });
+    const exactExpiresAt = sTo.attempt.expiresAt;
+    const activeAfterTimeout = await getActiveExamAttemptForStudent(sidTimeout, exactExpiresAt + 10_000);
+    assert.equal(activeAfterTimeout, null);
+    const toSum = (await getStudentSubmittedExamsSummary(sidTimeout, exactExpiresAt + 10_000)).find((x) => x.examId === examId);
+    assert.ok(toSum);
+    assert.equal(toSum.submittedAt, exactExpiresAt);
+    assert.equal(toSum.submitReason, 'Tự nộp khi hết thời gian');
+  } finally {
+    await deleteExamById(examId);
+  }
+});

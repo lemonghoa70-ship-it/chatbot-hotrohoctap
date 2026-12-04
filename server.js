@@ -53,6 +53,8 @@ import {
   regradeExamAttempts,
   checkExamDatabaseSchema,
   getStudentSubmittedExamsSummary,
+  confirmExamAnswer,
+  saveAttemptWhyWrongCache,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
@@ -1971,6 +1973,20 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, r);
     }
 
+    if (req.method === 'POST' && pathname === '/api/exams/confirm-answer') {
+      const auth = await authenticateRequest(req);
+      const body = await readRequestBody(req);
+      const r = await confirmExamAnswer({
+        attemptId: body.attempt_id,
+        studentId: auth?.userId || body.student_id,
+        questionId: body.question_id,
+        answer: body.answer,
+        targetIndex: body.target_index ?? null,
+      });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
     if (req.method === 'POST' && pathname === '/api/exams/advance') {
       const auth = await authenticateRequest(req);
       const body = await readRequestBody(req);
@@ -1980,6 +1996,7 @@ export async function handleRequest(req, res) {
         questionId: body.question_id,
         chosenOptionIndex: body.chosen_option_index,
         direction: body.direction || 'next',
+        targetIndex: body.target_index ?? null,
       });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
@@ -1993,6 +2010,40 @@ export async function handleRequest(req, res) {
         studentId: auth?.userId || parsedUrl.query?.student_id || '',
       });
       if (!r.ok) return sendJson(res, r.status || 400, r);
+
+      const wrongItems = (r.review || []).filter((it) => !it.isCorrect && !it.whyWrong);
+      if (wrongItems.length > 0) {
+        const whyCache = { ...(r.whyWrongCache || {}) };
+        const gradeNum = Number(r.grade || 9);
+        const apiKey = keys.length > 0 ? keys[0] : null;
+        for (const it of wrongItems) {
+          const fallbackWhy = it.chosenOption
+            ? `Em đã chọn "${it.chosenOption}", chưa khớp với đáp án đúng "${it.correctOption}". Em hãy kiểm tra lại điều kiện đề bài và thực hiện lại các bước tính toán cẩn thận nhé.`
+            : `Em chưa trả lời câu này. Đáp án đúng là "${it.correctOption}"${it.explanation ? ` (${it.explanation})` : ''}.`;
+          if (apiKey) {
+            try {
+              const prompt = [
+                buildScopeInstruction(gradeNum, 'vi'),
+                `Học sinh làm sai câu hỏi Toán ${gradeNum} sau. Hãy giải thích ngắn gọn trong 2-3 câu: em đã nhầm ở đâu khi chọn "${it.chosenOption || 'bỏ trống'}" và cách làm đúng để ra "${it.correctOption}". Không bịa thông tin ngoài đề.`,
+                `Đề bài: ${it.prompt}`,
+                it.explanation ? `Lời giải giáo viên: ${it.explanation}` : '',
+              ].filter(Boolean).join('\n');
+              const aiWhy = await callGeminiChat({
+                apiKey,
+                grade: `Toán ${gradeNum}`,
+                messages: [{ role: 'user', content: prompt }],
+              });
+              whyCache[it.qId] = aiWhy && String(aiWhy).trim().length > 15 ? String(aiWhy).trim() : fallbackWhy;
+            } catch {
+              whyCache[it.qId] = fallbackWhy;
+            }
+          } else {
+            whyCache[it.qId] = fallbackWhy;
+          }
+          it.whyWrong = whyCache[it.qId];
+        }
+        await saveAttemptWhyWrongCache({ attemptId, whyWrongCache: whyCache });
+      }
       return sendJson(res, 200, r);
     }
 

@@ -143,6 +143,8 @@ function mapAttemptRow(row) {
     durationSeconds: Number(row.duration_seconds ?? row.durationSeconds ?? 0),
     leaveCount: Number(row.leave_count ?? row.leaveCount ?? 0),
     answers: row.answers || {},
+    lockedQuestions: Array.isArray(row.locked_questions) ? row.locked_questions : (Array.isArray(row.lockedQuestions) ? row.lockedQuestions : []),
+    whyWrongCache: (row.why_wrong_cache && typeof row.why_wrong_cache === 'object') ? row.why_wrong_cache : (row.whyWrongCache || {}),
     status: row.status,
     score: Number(row.score ?? 0),
     total: Number(row.total ?? 0),
@@ -202,6 +204,8 @@ export const REQUIRED_EXAM_SCHEMA = {
     duration_seconds: 'integer not null default 0',
     leave_count: 'integer not null default 0',
     answers: "jsonb not null default '{}'::jsonb",
+    locked_questions: "jsonb not null default '[]'::jsonb",
+    why_wrong_cache: "jsonb not null default '{}'::jsonb",
     status: "text not null default 'in_progress'",
     score: 'numeric(6,2) not null default 0',
     total: 'integer not null default 0',
@@ -426,6 +430,8 @@ async function dbInsertAttempt(attempt) {
         duration_seconds: attempt.durationSeconds,
         leave_count: attempt.leaveCount,
         answers: attempt.answers,
+        locked_questions: Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : [],
+        why_wrong_cache: attempt.whyWrongCache || {},
         status: attempt.status,
         score: attempt.score,
         total: attempt.total,
@@ -446,6 +452,8 @@ async function dbUpdateAttempt(attemptId, patch) {
     const supaPatch = {};
     if ('leaveCount' in patch) supaPatch.leave_count = patch.leaveCount;
     if ('answers' in patch) supaPatch.answers = patch.answers;
+    if ('lockedQuestions' in patch) supaPatch.locked_questions = patch.lockedQuestions;
+    if ('whyWrongCache' in patch) supaPatch.why_wrong_cache = patch.whyWrongCache;
     if ('currentQuestionIndex' in patch) supaPatch.current_question_index = patch.currentQuestionIndex;
     if ('questionStartedAt' in patch) supaPatch.question_started_at = patch.questionStartedAt;
     if ('submittedAt' in patch) supaPatch.submitted_at = patch.submittedAt;
@@ -724,9 +732,15 @@ function normalizeClassSchedulesInput(assignedClasses, classSchedules) {
       if (!s || typeof s !== 'object') continue;
       const op = s.opensAt ? (typeof s.opensAt === 'number' ? s.opensAt : new Date(s.opensAt).getTime()) : null;
       const cl = s.closesAt ? (typeof s.closesAt === 'number' ? s.closesAt : new Date(s.closesAt).getTime()) : null;
+      let ao = s.answersOpenAt ? (typeof s.answersOpenAt === 'number' ? s.answersOpenAt : new Date(s.answersOpenAt).getTime()) : cl;
+      const cleanOp = Number.isFinite(op) ? op : null;
+      const cleanCl = Number.isFinite(cl) ? cl : null;
+      let cleanAo = Number.isFinite(ao) ? ao : cleanCl;
+      if (cleanCl !== null && cleanAo !== null && cleanAo < cleanCl) cleanAo = cleanCl;
       outSched[cls] = {
-        opensAt: Number.isFinite(op) ? op : null,
-        closesAt: Number.isFinite(cl) ? cl : null,
+        opensAt: cleanOp,
+        closesAt: cleanCl,
+        answersOpenAt: cleanAo,
       };
     }
   }
@@ -738,15 +752,17 @@ export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now(
   const cls = String(studentClass || '').trim();
   if (assigned.length > 0) {
     if (!cls || !assigned.includes(cls)) {
-      return { allowed: false, reason: 'NOT_ASSIGNED', opensAt: null, closesAt: null, notOpenedYet: false, closed: false };
+      return { allowed: false, reason: 'NOT_ASSIGNED', opensAt: null, closesAt: null, answersOpenAt: null, notOpenedYet: false, closed: false };
     }
     const sched = exam.classSchedules?.[cls] || {};
     const opensAt = sched.opensAt != null ? Number(sched.opensAt) : null;
     const closesAt = sched.closesAt != null ? Number(sched.closesAt) : (exam.closesAt ?? null);
+    const answersOpenAt = sched.answersOpenAt != null ? Number(sched.answersOpenAt) : closesAt;
     return {
       allowed: true,
       opensAt,
       closesAt,
+      answersOpenAt: (closesAt !== null && answersOpenAt !== null && answersOpenAt < closesAt) ? closesAt : answersOpenAt,
       notOpenedYet: Boolean(opensAt && nowMs < opensAt),
       closed: Boolean(closesAt && nowMs >= closesAt),
     };
@@ -756,6 +772,7 @@ export function getClassScheduleForStudent(exam, studentClass, nowMs = Date.now(
     allowed: true,
     opensAt: null,
     closesAt,
+    answersOpenAt: closesAt,
     notOpenedYet: false,
     closed: Boolean(closesAt && nowMs >= closesAt),
   };
@@ -880,6 +897,7 @@ export async function listExamsForClient(grade = null, studentClass = null, nowM
         ...sanitizeExamMeta(e),
         classOpensAt: sched.opensAt,
         classClosesAt: sched.closesAt,
+        classAnswersOpenAt: sched.answersOpenAt,
         notOpenedYet: sched.notOpenedYet,
         closed: sched.closed,
       });
@@ -898,8 +916,8 @@ export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.no
     const exam = examMap.get(a.examId);
     const total = a.total || exam?.questions?.length || 1;
     const score10 = Math.round((Number(a.score || 0) / total) * 10 * 10) / 10;
-    const classClosesAt = exam ? getClassScheduleForStudent(exam, a.className, nowMs).closesAt : null;
-    const reviewLocked = Boolean(classClosesAt && nowMs < classClosesAt);
+    const answersOpenAt = exam ? getClassScheduleForStudent(exam, a.className, nowMs).answersOpenAt : null;
+    const reviewLocked = Boolean(answersOpenAt && nowMs < answersOpenAt);
     return {
       attemptId: a.id,
       examId: a.examId,
@@ -910,11 +928,12 @@ export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.no
       score10,
       durationSeconds: a.durationSeconds || 0,
       leaveCount: a.leaveCount || 0,
+      startedAt: a.startedAt,
       submittedAt: a.submittedAt,
       submitReason: a.submitReason || '',
       teacherComment: exam?.teacherComments?.[studentId] || '',
       reviewLocked,
-      reviewLockedUntil: reviewLocked ? classClosesAt : null,
+      reviewLockedUntil: reviewLocked ? answersOpenAt : null,
     };
   });
 }
@@ -997,6 +1016,8 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
     expiresAt: attempt.expiresAt,
     remainingSeconds,
     leaveCount: attempt.leaveCount || 0,
+    lockedQuestions: Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : [],
+    savedAnswers: attempt.answers || {},
     seed: attempt.seed,
     questions: visibleQuestions,
   };
@@ -1118,12 +1139,28 @@ export async function getActiveExamAttemptForStudent(studentId, nowMs = Date.now
   return buildStudentExamView(exam, active, nowMs);
 }
 
-export async function advanceExamQuestion({
+function isAnswerCompleteForQuestion(q, val) {
+  if (val === undefined || val === null) return false;
+  if (q?.type === 'true_false') {
+    const len = (q.options || []).length || 4;
+    if (!Array.isArray(val) && typeof val !== 'object') return false;
+    for (let i = 0; i < len; i++) {
+      if (parseTfBool(val[i]) === null) return false;
+    }
+    return true;
+  }
+  if (q?.type === 'short_answer') {
+    return String(val).trim() !== '';
+  }
+  return val !== '' && Number.isInteger(Number(val));
+}
+
+export async function confirmExamAnswer({
   attemptId,
   studentId,
   questionId,
-  chosenOptionIndex,
-  direction = 'next',
+  answer,
+  targetIndex = null,
   nowMs = Date.now(),
 }) {
   const attempt = await dbFindAttemptById(attemptId);
@@ -1139,6 +1176,71 @@ export async function advanceExamQuestion({
       studentId: attempt.studentId,
       answers: attempt.answers || {},
       autoSubmitted: true,
+      submitReason: 'Tự nộp khi hết thời gian',
+      nowMs: attempt.expiresAt,
+    });
+    return { ok: true, expiredAndSubmitted: true, result: graded.result };
+  }
+
+  const answers = { ...(attempt.answers || {}) };
+  const lockedSet = new Set(Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : []);
+  const qObj = (exam.questions || []).find((q) => q.id === questionId);
+
+  if (questionId && answer !== undefined) {
+    if (lockedSet.has(questionId)) {
+      if (JSON.stringify(answers[questionId]) !== JSON.stringify(answer)) {
+        return { ok: false, status: 403, code: 'ANSWER_LOCKED', message: 'Câu hỏi này đã được xác nhận và khóa, không thể sửa lại.' };
+      }
+    } else if (isAnswerCompleteForQuestion(qObj, answer)) {
+      answers[questionId] = answer;
+      lockedSet.add(questionId);
+    }
+  }
+
+  const totalQ = exam.questions.length;
+  const curIdx = Number(attempt.currentQuestionIndex || 0);
+  const nextIdx = targetIndex !== null && targetIndex !== undefined && Number.isInteger(Number(targetIndex))
+    ? Math.max(0, Math.min(totalQ - 1, Number(targetIndex)))
+    : curIdx;
+
+  const lockedQuestions = Array.from(lockedSet);
+  await dbUpdateAttempt(attempt.id, {
+    answers,
+    lockedQuestions,
+    currentQuestionIndex: nextIdx,
+    questionStartedAt: nextIdx !== curIdx ? nowMs : (attempt.questionStartedAt || nowMs),
+  });
+  attempt.answers = answers;
+  attempt.lockedQuestions = lockedQuestions;
+  attempt.currentQuestionIndex = nextIdx;
+  if (nextIdx !== curIdx) attempt.questionStartedAt = nowMs;
+
+  return { ok: true, attempt: buildStudentExamView(exam, attempt, nowMs) };
+}
+
+export async function advanceExamQuestion({
+  attemptId,
+  studentId,
+  questionId,
+  chosenOptionIndex,
+  direction = 'next',
+  targetIndex = null,
+  nowMs = Date.now(),
+}) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt || (studentId && attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
+    return { ok: false, status: 404, message: 'Không tìm thấy bài làm đang mở.' };
+  }
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+
+  if (nowMs >= attempt.expiresAt) {
+    const graded = await submitExamAttempt({
+      attemptId: attempt.id,
+      studentId: attempt.studentId,
+      answers: attempt.answers || {},
+      autoSubmitted: true,
+      submitReason: 'Tự nộp khi hết thời gian',
       nowMs: attempt.expiresAt,
     });
     return { ok: true, expiredAndSubmitted: true, result: graded.result };
@@ -1149,19 +1251,30 @@ export async function advanceExamQuestion({
   }
 
   const answers = { ...(attempt.answers || {}) };
+  const lockedSet = new Set(Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : []);
   const perQSec = Number(exam.perQuestionSeconds || 0);
   const qStart = attempt.questionStartedAt || attempt.startedAt;
   const withinPerQTime = perQSec <= 0 || nowMs <= qStart + perQSec * 1000 + 1500;
+  const qObj = (exam.questions || []).find((q) => q.id === questionId);
 
   if (questionId && chosenOptionIndex !== undefined && chosenOptionIndex !== null && withinPerQTime) {
-    answers[questionId] = chosenOptionIndex;
+    if (lockedSet.has(questionId)) {
+      if (JSON.stringify(answers[questionId]) !== JSON.stringify(chosenOptionIndex)) {
+        return { ok: false, status: 403, code: 'ANSWER_LOCKED', message: 'Câu hỏi này đã được xác nhận và khóa, không thể sửa lại.' };
+      }
+    } else if (isAnswerCompleteForQuestion(qObj, chosenOptionIndex)) {
+      answers[questionId] = chosenOptionIndex;
+      lockedSet.add(questionId);
+    }
   }
 
   const totalQ = exam.questions.length;
   const curIdx = Number(attempt.currentQuestionIndex || 0);
-  const nextIdx = direction === 'prev' ? curIdx - 1 : curIdx + 1;
+  const nextIdx = targetIndex !== null && targetIndex !== undefined && Number.isInteger(Number(targetIndex))
+    ? Number(targetIndex)
+    : (direction === 'prev' ? curIdx - 1 : curIdx + 1);
 
-  if (direction === 'next' && nextIdx >= totalQ) {
+  if (targetIndex === null && direction === 'next' && nextIdx >= totalQ) {
     const graded = await submitExamAttempt({
       attemptId: attempt.id,
       studentId: attempt.studentId,
@@ -1173,12 +1286,15 @@ export async function advanceExamQuestion({
   }
 
   const clampedIdx = Math.max(0, Math.min(totalQ - 1, nextIdx));
+  const lockedQuestions = Array.from(lockedSet);
   await dbUpdateAttempt(attempt.id, {
     answers,
+    lockedQuestions,
     currentQuestionIndex: clampedIdx,
     questionStartedAt: nowMs,
   });
   attempt.answers = answers;
+  attempt.lockedQuestions = lockedQuestions;
   attempt.currentQuestionIndex = clampedIdx;
   attempt.questionStartedAt = nowMs;
 
@@ -1342,6 +1458,9 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
 
   if (attempt.status === 'submitted') {
+    const ansOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+    const revLocked = Boolean(ansOpenAt && nowMs < ansOpenAt);
+    const total = attempt.total || exam.questions.length || 1;
     return {
       ok: true,
       alreadySubmitted: true,
@@ -1351,21 +1470,34 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
         examTitle: exam.title,
         score: attempt.score,
         total: attempt.total,
+        score10: Math.round((Number(attempt.score || 0) / total) * 10 * 10) / 10,
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt,
         durationSeconds: attempt.durationSeconds,
         leaveCount: attempt.leaveCount,
         autoSubmitted: attempt.autoSubmitted,
         submitReason: attempt.submitReason || '',
+        reviewLocked: revLocked,
+        reviewLockedUntil: revLocked ? ansOpenAt : null,
+        review: null,
       },
     };
   }
 
   const maxSec = exam.durationMinutes * 60;
-  const effectiveNow = Math.min(nowMs, attempt.expiresAt);
-  const durationSeconds = Math.max(1, Math.min(maxSec, Math.round((effectiveNow - attempt.startedAt) / 1000)));
   const isExpired = nowMs >= attempt.expiresAt;
+  const effectiveNow = isExpired ? attempt.expiresAt : Math.min(nowMs, attempt.expiresAt);
+  const durationSeconds = Math.max(1, Math.min(maxSec, Math.round((effectiveNow - attempt.startedAt) / 1000)));
+  const finalSubmittedAt = isExpired ? attempt.expiresAt : nowMs;
 
   const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
+  const lockedSet = new Set(Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : []);
   const mergedAnswers = { ...(attempt.answers || {}), ...(answers || {}) };
+  for (const lockedQId of lockedSet) {
+    if (attempt.answers && Object.prototype.hasOwnProperty.call(attempt.answers, lockedQId)) {
+      mergedAnswers[lockedQId] = attempt.answers[lockedQId];
+    }
+  }
   let totalPoints = 0;
   const wrongPairs = [];
   const review = [];
@@ -1382,10 +1514,12 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
   }
 
   const finalScore = Math.round(totalPoints * 100) / 100;
-  const finalReason = String(submitReason || (isExpired ? 'Hết thời gian làm bài' : '')).trim();
+  const total = exam.questions.length || 1;
+  const score10 = Math.round((finalScore / total) * 10 * 10) / 10;
+  const finalReason = String(submitReason || (isExpired ? 'Tự nộp khi hết thời gian' : 'Tự nộp bài')).trim();
   const patch = {
     answers: mergedAnswers,
-    submittedAt: nowMs,
+    submittedAt: finalSubmittedAt,
     durationSeconds,
     score: finalScore,
     total: exam.questions.length,
@@ -1397,8 +1531,8 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
 
   await dbUpdateAttempt(attempt.id, patch);
 
-  const classClosesAt = getClassScheduleForStudent(exam, attempt.className, nowMs).closesAt;
-  const reviewLocked = Boolean(classClosesAt && nowMs < classClosesAt);
+  const answersOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+  const reviewLocked = Boolean(answersOpenAt && nowMs < answersOpenAt);
 
   return {
     ok: true,
@@ -1408,12 +1542,15 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       examTitle: exam.title,
       score: patch.score,
       total: patch.total,
+      score10,
+      startedAt: attempt.startedAt,
+      submittedAt: finalSubmittedAt,
       durationSeconds: patch.durationSeconds,
       leaveCount: attempt.leaveCount || 0,
       autoSubmitted: patch.autoSubmitted,
       submitReason: finalReason,
       reviewLocked,
-      reviewLockedUntil: reviewLocked ? classClosesAt : null,
+      reviewLockedUntil: reviewLocked ? answersOpenAt : null,
       review: reviewLocked ? null : review,
     },
   };
@@ -1462,18 +1599,19 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
   }
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
-  const classClosesAt = getClassScheduleForStudent(exam, attempt.className, nowMs).closesAt;
-  if (classClosesAt && nowMs < classClosesAt) {
+  const answersOpenAt = getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
+  if (answersOpenAt && nowMs < answersOpenAt) {
     return {
       ok: false,
       status: 403,
       code: 'REVIEW_LOCKED_UNTIL_CLOSE',
-      closesAt: classClosesAt,
-      message: 'Chưa hết thời gian làm bài của đề cho lớp của em, chưa thể xem đáp án/lời giải.',
+      closesAt: answersOpenAt,
+      message: 'Chưa đến giờ mở đáp án cho lớp của em, chưa thể xem kết quả chi tiết.',
     };
   }
   const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
   const ans = attempt.answers || {};
+  const whyCache = attempt.whyWrongCache || {};
   const review = [];
   for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
     const origQi = questionOrder[displayQi];
@@ -1481,9 +1619,37 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
     const optOrder = optionOrders[origQi] || [];
     const rawChosen = ans[q.id] ?? ans[String(displayQi)];
     const { reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
-    review.push(reviewItem);
+    review.push({
+      ...reviewItem,
+      qType: q.type || 'static',
+      whyWrong: whyCache[q.id] || '',
+    });
   }
-  return { ok: true, score: attempt.score, total: attempt.total, review };
+  const total = attempt.total || exam.questions.length || 1;
+  const score10 = Math.round((Number(attempt.score || 0) / total) * 10 * 10) / 10;
+  return {
+    ok: true,
+    attemptId: attempt.id,
+    examId: exam.id,
+    examTitle: exam.title,
+    grade: exam.grade,
+    score: attempt.score,
+    total: attempt.total,
+    score10,
+    startedAt: attempt.startedAt,
+    submittedAt: attempt.submittedAt,
+    durationSeconds: attempt.durationSeconds,
+    leaveCount: attempt.leaveCount || 0,
+    submitReason: attempt.submitReason || 'Tự nộp bài',
+    teacherComment: exam.teacherComments?.[attempt.studentId] || '',
+    whyWrongCache: whyCache,
+    review,
+  };
+}
+
+export async function saveAttemptWhyWrongCache({ attemptId, whyWrongCache }) {
+  if (!attemptId || !whyWrongCache || typeof whyWrongCache !== 'object') return;
+  await dbUpdateAttempt(attemptId, { whyWrongCache });
 }
 
 export async function saveExamTeacherComment({ examId, studentId, comment }) {
