@@ -588,7 +588,7 @@
         </button>
         <button type="button" id="section-btn-review" onclick="switchAppSection('review')" class="text-left rounded-2xl border-2 border-emerald-200 bg-white hover:bg-emerald-50/60 text-slate-800 p-4 shadow-xs transition flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📝</span><span>PHẦN 2: BÀI ÔN ĐỂ ÔN TẬP</span></div>
+            <div class="text-xs sm:text-sm font-extrabold flex items-center gap-1.5"><span>📝</span><span id="section-review-title">PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ</span></div>
             <div class="text-[11px] opacity-80 mt-0.5 truncate">Đề tự luyện Công văn 7991, làm bài &amp; theo dõi tiến độ</div>
           </div>
           <span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">Ôn tập</span>
@@ -2331,6 +2331,10 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       document.title = currentLang === 'vi'
         ? 'Giáo viên AI Toán THCS | Trường THCS Hiệp Phước'
         : 'AI Math Teacher – Lower Secondary | Hiep Phuoc Secondary School';
+      const reviewTitle = document.getElementById('section-review-title');
+      if (reviewTitle) {
+        reviewTitle.textContent = currentLang === 'en' ? 'PART 2: PRACTICE' : 'PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ';
+      }
       const assessTitle = document.getElementById('section-assessment-title');
       if (assessTitle) {
         assessTitle.textContent = currentLang === 'en' ? 'PART 3: ASSESSMENT' : 'PHẦN 3: KIỂM TRA ĐÁNH GIÁ';
