@@ -1261,10 +1261,26 @@
                 </div>
               </div>
 
+              <div id="adm-exam-schema-alert" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs text-rose-900 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span id="adm-exam-schema-msg" class="font-bold"></span>
+                  <button type="button" onclick="copyAdminExamSchemaSql()" class="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-semibold">📋 Sao chép SQL</button>
+                </div>
+                <pre id="adm-exam-schema-sql" class="p-2 rounded-lg bg-white border border-rose-200 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap select-all"></pre>
+              </div>
+
+              <div id="adm-exam-draft-banner" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                <span id="adm-exam-draft-msg" class="font-semibold"></span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="restorePendingExamDraft()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold">Khôi phục</button>
+                  <button type="button" onclick="discardPendingExamDraft()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-semibold">Bỏ nháp</button>
+                </div>
+              </div>
+
               <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
                 <div class="sm:col-span-2">
                   <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Tên đề kiểm tra</label>
-                  <input type="text" id="adm-exam-title" placeholder="Tên đề (vd: Kiểm tra 15p Chương I)" class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white" />
+                  <input type="text" id="adm-exam-title" oninput="scheduleSaveExamDraft()" placeholder="Tên đề (vd: Kiểm tra 15p Chương I)" class="w-full rounded-lg border border-indigo-200 px-2.5 py-1.5 text-xs bg-white" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Khối lớp</label>
@@ -6513,6 +6529,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       const jsonEl = document.getElementById('adm-exam-questions-json');
       if (jsonEl) jsonEl.value = JSON.stringify(adminDraftQuestions, null, 2);
       renderAdminExamPreview(errors);
+      if (typeof scheduleSaveExamDraft === 'function') scheduleSaveExamDraft();
     }
 
     function syncAdminExamPreviewFromJson() {
@@ -6958,13 +6975,203 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         const text = await res.text();
         let data = {};
         try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text }; }
-        if (!res.ok || !data.ok) { showToast(data.message || `Không lưu được đề (mã ${res.status}).`); return; }
+        if (!res.ok || !data.ok) {
+          if (data.sql) showAdminExamSchemaAlert(data.message, data.sql);
+          showToast(data.message || `Không lưu được đề (mã ${res.status}).`);
+          return;
+        }
+        hideAdminExamSchemaAlert();
+        await clearExamDraftFromIndexedDb();
+        document.getElementById('adm-exam-draft-banner')?.classList.add('hidden');
         cancelEditAdminExam();
         showToast(data.warning || (endpoint.endsWith('/update') ? 'Đã cập nhật đề kiểm tra!' : 'Đã lưu đề kiểm tra mới!'));
         loadExamsList();
       } catch (err) {
         showToast('Lỗi kết nối khi lưu đề: ' + (err?.message || ''));
       }
+    }
+
+    let pendingRestorableExamDraft = null;
+    let examDraftSaveTimer = null;
+
+    function openExamDraftDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') { resolve(null); return; }
+        const req = indexedDB.open('trogiang_exam_drafts', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveExamDraftToIndexedDb(draft) {
+      try {
+        const db = await openExamDraftDb();
+        if (!db) return;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('drafts', 'readwrite');
+          tx.objectStore('drafts').put(draft, 'current');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {}
+    }
+
+    async function loadExamDraftFromIndexedDb() {
+      try {
+        const db = await openExamDraftDb();
+        if (!db) return null;
+        return await new Promise((resolve) => {
+          const tx = db.transaction('drafts', 'readonly');
+          const req = tx.objectStore('drafts').get('current');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch {
+        return null;
+      }
+    }
+
+    async function clearExamDraftFromIndexedDb() {
+      pendingRestorableExamDraft = null;
+      try {
+        const db = await openExamDraftDb();
+        if (!db) return;
+        await new Promise((resolve) => {
+          const tx = db.transaction('drafts', 'readwrite');
+          tx.objectStore('drafts').delete('current');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch {}
+    }
+
+    function collectExamFormDraftPayload() {
+      const title = document.getElementById('adm-exam-title')?.value.trim() || '';
+      const grade = Number(document.getElementById('adm-exam-grade')?.value || 9);
+      const durationMinutes = Number(document.getElementById('adm-exam-duration')?.value || 20);
+      const singleAttempt = Boolean(document.getElementById('adm-exam-single-attempt')?.checked);
+      const oneByOne = Boolean(document.getElementById('adm-exam-one-by-one')?.checked);
+      const noBacktrack = Boolean(document.getElementById('adm-exam-no-backtrack')?.checked);
+      const perQuestionSeconds = Number(document.getElementById('adm-exam-per-q-sec')?.value || 0);
+      const maxLeaveEl = document.getElementById('adm-exam-max-leave');
+      const maxLeaveCount = maxLeaveEl && maxLeaveEl.value !== '' ? Number(maxLeaveEl.value) : 2;
+      const closesAtRaw = document.getElementById('adm-exam-closes-at')?.value || '';
+      const closesAt = closesAtRaw ? new Date(closesAtRaw).getTime() : null;
+      const { assignedClasses, classSchedules } = collectAdminExamAssignments();
+      return {
+        title,
+        grade,
+        durationMinutes,
+        singleAttempt,
+        oneByOne,
+        noBacktrack,
+        perQuestionSeconds,
+        maxLeaveCount,
+        closesAt,
+        assignedClasses,
+        classSchedules,
+        questions: Array.isArray(adminDraftQuestions) ? adminDraftQuestions : [],
+        editingAdminExamId: editingAdminExamId || null,
+        updatedAt: Date.now(),
+      };
+    }
+
+    function scheduleSaveExamDraft() {
+      if (examDraftSaveTimer) clearTimeout(examDraftSaveTimer);
+      examDraftSaveTimer = setTimeout(() => {
+        const draft = collectExamFormDraftPayload();
+        if (draft.title || (draft.questions && draft.questions.length > 0)) {
+          saveExamDraftToIndexedDb(draft);
+        }
+      }, 250);
+    }
+
+    function restoreExamDraftPayload(draft) {
+      if (!draft) return;
+      populateAdminExamForm({
+        id: draft.editingAdminExamId || null,
+        title: draft.title || '',
+        grade: draft.grade || 9,
+        durationMinutes: draft.durationMinutes || 20,
+        singleAttempt: Boolean(draft.singleAttempt),
+        oneByOne: Boolean(draft.oneByOne),
+        noBacktrack: Boolean(draft.noBacktrack),
+        perQuestionSeconds: draft.perQuestionSeconds || 0,
+        maxLeaveCount: draft.maxLeaveCount ?? 2,
+        closesAt: draft.closesAt || null,
+        assignedClasses: draft.assignedClasses || [],
+        classSchedules: draft.classSchedules || {},
+        questions: draft.questions || [],
+      }, { isEdit: Boolean(draft.editingAdminExamId) });
+    }
+
+    async function checkAndPromptExamDraft() {
+      if (adminDraftQuestions.length > 0 || (document.getElementById('adm-exam-title')?.value.trim())) return;
+      const draft = await loadExamDraftFromIndexedDb();
+      if (!draft || (!draft.title && !(draft.questions && draft.questions.length))) return;
+      pendingRestorableExamDraft = draft;
+      const banner = document.getElementById('adm-exam-draft-banner');
+      const msg = document.getElementById('adm-exam-draft-msg');
+      if (msg) {
+        const qLen = Array.isArray(draft.questions) ? draft.questions.length : 0;
+        const timeText = draft.updatedAt ? formatDateTimeDDMMYYYY(draft.updatedAt) : '';
+        msg.textContent = `📝 Có bản nháp đề chưa lưu: "${draft.title || 'Chưa đặt tên'}" (${qLen} câu${timeText ? `, lưu lúc ${timeText}` : ''}). Khôi phục?`;
+      }
+      banner?.classList.remove('hidden');
+    }
+
+    function restorePendingExamDraft() {
+      if (pendingRestorableExamDraft) {
+        restoreExamDraftPayload(pendingRestorableExamDraft);
+        showToast('Đã khôi phục bản nháp đề kiểm tra!');
+      }
+      document.getElementById('adm-exam-draft-banner')?.classList.add('hidden');
+    }
+
+    async function discardPendingExamDraft() {
+      await clearExamDraftFromIndexedDb();
+      document.getElementById('adm-exam-draft-banner')?.classList.add('hidden');
+    }
+
+    function showAdminExamSchemaAlert(message, sql) {
+      const box = document.getElementById('adm-exam-schema-alert');
+      const msgEl = document.getElementById('adm-exam-schema-msg');
+      const sqlEl = document.getElementById('adm-exam-schema-sql');
+      if (!box || !msgEl || !sqlEl) return;
+      msgEl.textContent = `⚠️ ${message || 'Cơ sở dữ liệu thiếu cột, hãy chạy SQL sau:'}`;
+      sqlEl.textContent = sql || '';
+      box.classList.remove('hidden');
+    }
+
+    function hideAdminExamSchemaAlert() {
+      document.getElementById('adm-exam-schema-alert')?.classList.add('hidden');
+    }
+
+    async function copyAdminExamSchemaSql() {
+      const sql = document.getElementById('adm-exam-schema-sql')?.textContent || '';
+      if (!sql) return;
+      try {
+        await navigator.clipboard.writeText(sql);
+        showToast('Đã sao chép đoạn SQL! Hãy dán vào Supabase SQL Editor và bấm Run.');
+      } catch {
+        showToast('Không tự sao chép được, thầy/cô bôi đen đoạn SQL để copy nhé.');
+      }
+    }
+
+    async function checkAdminExamSchema() {
+      if (!getAuthToken()) return;
+      try {
+        const res = await fetch('/api/admin/schema-check', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          if (!data.ready && data.sql) showAdminExamSchemaAlert(data.messageVi, data.sql);
+          else hideAdminExamSchemaAlert();
+        }
+      } catch {}
     }
 
     async function deleteAdminExam(id) {
@@ -7281,6 +7488,8 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     async function loadAdminExamData() {
       await loadExamsList();
       renderAdminExamAssignClassesGrid();
+      checkAdminExamSchema();
+      checkAndPromptExamDraft();
       const examSel = document.getElementById('adm-monitor-exam-filter');
       if (examSel) {
         const cur = examSel.value;

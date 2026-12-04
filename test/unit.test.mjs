@@ -1483,3 +1483,99 @@ test('35. Per-class exam assignment & schedules: exact 9/3 vs 9/13 & 9/1 (403), 
     await deleteExamById(legacy.exam.id);
   }
 });
+
+test('36. Schema-check reports exact missing columns & Vietnamese SQL, draft restores after reload, save error preserves form', async () => {
+  const { checkExamDatabaseSchema, REQUIRED_EXAM_SCHEMA } = await import('../examMode.js');
+
+  // 1) Thiếu cột -> schema-check báo đúng tên cột, thông báo tiếng Việt, và SQL kèm notify pgrst
+  const examsWithoutNew = Object.keys(REQUIRED_EXAM_SCHEMA.exams).filter(
+    (c) => c !== 'teacher_comments' && c !== 'assigned_classes'
+  );
+  const attemptsWithoutNew = Object.keys(REQUIRED_EXAM_SCHEMA.exam_attempts).filter(
+    (c) => c !== 'submit_reason'
+  );
+  const check = await checkExamDatabaseSchema(async () => ({
+    exams: examsWithoutNew,
+    exam_attempts: attemptsWithoutNew,
+  }));
+  assert.equal(check.ready, false);
+  assert.deepEqual(check.missing.exams, ['assigned_classes', 'teacher_comments']);
+  assert.deepEqual(check.missing.exam_attempts, ['submit_reason']);
+  assert.match(check.messageVi, /Cơ sở dữ liệu thiếu cột/);
+  assert.match(check.sql, /alter table public\.exams add column if not exists teacher_comments/i);
+  assert.match(check.sql, /alter table public\.exams add column if not exists assigned_classes/i);
+  assert.match(check.sql, /alter table public\.exam_attempts add column if not exists submit_reason/i);
+  assert.ok(check.sql.trim().endsWith("notify pgrst, 'reload schema';"));
+
+  // /api/admin/schema-check trả 403 cho học sinh
+  let status = 200;
+  const req = { method: 'GET', url: '/api/admin/schema-check', headers: {}, [Symbol.asyncIterator]: async function* () {} };
+  await handleRequest(req, { writeHead(c) { status = c; }, end() {} });
+  assert.equal(status, 403);
+
+  // 2) Nháp được khôi phục sau khi tải lại & 3) Lưu đề lỗi không mất dữ liệu form
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /id="adm-exam-schema-alert"/);
+  assert.match(html, /id="adm-exam-draft-banner"/);
+  assert.match(html, /indexedDB\.open\('trogiang_exam_drafts'/);
+
+  const restoreMatch = html.match(/function restoreExamDraftPayload\(draft\) \{[\s\S]*?\n    \}/);
+  assert.ok(restoreMatch);
+  let restoredExamArg = null;
+  const restoreFn = new Function('populateAdminExamForm', `${restoreMatch[0]}\nreturn restoreExamDraftPayload;`)((ex) => {
+    restoredExamArg = ex;
+  });
+  const savedDraft = {
+    title: 'Đề nháp Bài 14',
+    grade: 9,
+    durationMinutes: 20,
+    assignedClasses: ['9/3'],
+    classSchedules: { '9/3': { opensAt: 1000, closesAt: 2000 } },
+    questions: [{ id: 'q_1', type: 'static', prompt: 'Câu 1', image: 'data:image/png;base64,AAA', options: ['A', 'B', 'C', 'D'], correctIndex: 0 }],
+  };
+  restoreFn(savedDraft);
+  assert.equal(restoredExamArg.title, 'Đề nháp Bài 14');
+  assert.equal(restoredExamArg.questions[0].image, 'data:image/png;base64,AAA');
+  assert.deepEqual(restoredExamArg.assignedClasses, ['9/3']);
+
+  // Kiểm tra saveAdminExam không xóa dữ liệu form khi API báo lỗi (!res.ok || !data.ok)
+  const saveMatch = html.match(/async function saveAdminExam\(\) \{[\s\S]*?\n    \}/);
+  assert.ok(saveMatch);
+  let cancelCalled = false;
+  let clearedDraft = false;
+  let alertShown = false;
+  const fakeDoc = {
+    getElementById: (id) => {
+      if (id === 'adm-exam-title') return { value: 'Đề lỗi SQL' };
+      if (id === 'adm-exam-grade') return { value: '9' };
+      if (id === 'adm-exam-duration') return { value: '20' };
+      if (id === 'adm-exam-max-leave') return { value: '2' };
+      return { value: '', checked: false };
+    },
+  };
+  const saveFn = new Function(
+    'document', 'window', 'adminDraftQuestions', 'editingAdminExamId',
+    'collectAdminExamAssignments', 'fetch', 'getAuthHeaders',
+    'showAdminExamSchemaAlert', 'hideAdminExamSchemaAlert',
+    'clearExamDraftFromIndexedDb', 'cancelEditAdminExam', 'showToast', 'loadExamsList',
+    `${saveMatch[0]}\nreturn saveAdminExam;`
+  )(
+    fakeDoc,
+    { ExamImportTools: { validateParsedQuestions: () => [] } },
+    savedDraft.questions,
+    null,
+    () => ({ assignedClasses: ['9/3'], classSchedules: {} }),
+    async () => ({ ok: false, status: 500, text: async () => JSON.stringify({ ok: false, message: 'Thiếu cột teacher_comments', sql: 'alter table ...' }) }),
+    (h) => h,
+    () => { alertShown = true; },
+    () => {},
+    async () => { clearedDraft = true; },
+    () => { cancelCalled = true; },
+    () => {},
+    () => {}
+  );
+  await saveFn();
+  assert.equal(alertShown, true);
+  assert.equal(cancelCalled, false);
+  assert.equal(clearedDraft, false);
+});

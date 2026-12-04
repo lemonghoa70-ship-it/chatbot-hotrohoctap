@@ -169,6 +169,124 @@ async function dbGetExamById(examId) {
   return readExamsStore().find((e) => e.id === examId) || null;
 }
 
+export const REQUIRED_EXAM_SCHEMA = {
+  exams: {
+    id: 'text primary key',
+    title: 'text not null',
+    grade: 'integer not null default 9',
+    duration_minutes: 'integer not null default 15',
+    single_attempt: 'boolean not null default false',
+    one_by_one: 'boolean not null default false',
+    per_question_seconds: 'integer not null default 0',
+    no_backtrack: 'boolean not null default false',
+    max_leave_count: 'integer not null default 2',
+    closes_at: 'bigint',
+    assigned_classes: "text[] not null default '{}'",
+    class_schedules: "jsonb not null default '{}'::jsonb",
+    questions: "jsonb not null default '[]'::jsonb",
+    teacher_comments: "jsonb not null default '{}'::jsonb",
+    created_at: 'timestamptz not null default now()',
+  },
+  exam_attempts: {
+    id: 'text primary key',
+    exam_id: 'text not null',
+    student_id: 'text not null',
+    student_name: "text not null default ''",
+    class_name: "text not null default ''",
+    seed: 'bigint not null default 1',
+    started_at: 'bigint not null default 0',
+    expires_at: 'bigint not null default 0',
+    current_question_index: 'integer not null default 0',
+    question_started_at: 'bigint',
+    submitted_at: 'bigint',
+    duration_seconds: 'integer not null default 0',
+    leave_count: 'integer not null default 0',
+    answers: "jsonb not null default '{}'::jsonb",
+    status: "text not null default 'in_progress'",
+    score: 'numeric(6,2) not null default 0',
+    total: 'integer not null default 0',
+    wrong_signature: "text not null default ''",
+    auto_submitted: 'boolean not null default false',
+    submit_reason: "text not null default ''",
+    created_at: 'timestamptz not null default now()',
+  },
+};
+
+export function buildMissingColumnsSql(missing) {
+  const lines = [];
+  for (const table of ['exams', 'exam_attempts']) {
+    const cols = missing?.[table] || [];
+    for (const col of cols) {
+      const def = REQUIRED_EXAM_SCHEMA[table]?.[col];
+      if (def) {
+        lines.push(`alter table public.${table} add column if not exists ${col} ${def};`);
+      }
+    }
+  }
+  if (lines.length > 0) {
+    lines.push("notify pgrst, 'reload schema';");
+  }
+  return lines.join('\n');
+}
+
+export async function checkExamDatabaseSchema(inspectColumnsFn = null) {
+  if (!inspectColumnsFn && !isSupabaseExamConfigured()) {
+    return {
+      ok: true,
+      storageMode: 'local',
+      ready: true,
+      missing: { exams: [], exam_attempts: [] },
+      messageVi: '',
+      sql: '',
+    };
+  }
+
+  let actualCols = { exams: null, exam_attempts: null };
+  if (typeof inspectColumnsFn === 'function') {
+    actualCols = await inspectColumnsFn();
+  } else {
+    const baseUrl = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+    const resp = await fetch(`${baseUrl}/rest/v1/`, {
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, Accept: 'application/openapi+json' },
+    });
+    if (resp.ok) {
+      const spec = await resp.json().catch(() => null);
+      const defs = spec?.definitions || {};
+      if (defs.exams?.properties) actualCols.exams = Object.keys(defs.exams.properties);
+      if (defs.exam_attempts?.properties) actualCols.exam_attempts = Object.keys(defs.exam_attempts.properties);
+    }
+  }
+
+  const missing = { exams: [], exam_attempts: [] };
+  for (const table of ['exams', 'exam_attempts']) {
+    const present = Array.isArray(actualCols?.[table]) ? new Set(actualCols[table]) : null;
+    if (!present) continue;
+    for (const col of Object.keys(REQUIRED_EXAM_SCHEMA[table])) {
+      if (!present.has(col)) missing[table].push(col);
+    }
+  }
+
+  const allMissing = [
+    ...missing.exams.map((c) => `exams.${c}`),
+    ...missing.exam_attempts.map((c) => `exam_attempts.${c}`),
+  ];
+  const ready = allMissing.length === 0;
+  const sql = ready ? '' : buildMissingColumnsSql(missing);
+  const messageVi = ready
+    ? ''
+    : `Cơ sở dữ liệu thiếu cột (${allMissing.join(', ')}), hãy chạy đoạn SQL sau trong Supabase SQL Editor:`;
+
+  return {
+    ok: true,
+    storageMode: 'supabase',
+    ready,
+    missing,
+    messageVi,
+    sql,
+  };
+}
+
 async function supaExamWriteWithSchemaFallback(restPath, method, body) {
   try {
     await supaExamFetch(restPath, { method, headers: { Prefer: 'return=minimal' }, body });
@@ -176,11 +294,17 @@ async function supaExamWriteWithSchemaFallback(restPath, method, body) {
   } catch (err) {
     const msg = String(err?.message || '');
     if (/PGRST204|Could not find the|column .* does not exist/i.test(msg)) {
-      const optionalCols = ['max_leave_count', 'assigned_classes', 'class_schedules', 'teacher_comments', 'one_by_one', 'per_question_seconds', 'no_backtrack', 'closes_at'];
-      const fallbackBody = { ...body };
-      for (const col of optionalCols) delete fallbackBody[col];
-      await supaExamFetch(restPath, { method, headers: { Prefer: 'return=minimal' }, body: fallbackBody });
-      return { schemaWarning: 'Đã lưu đề (cần chạy SQL cập nhật bảng exams trên Supabase để lưu đủ cột mới).' };
+      const schemaInfo = await checkExamDatabaseSchema().catch(() => null);
+      const colMatch = msg.match(/find the '([^']+)' column/i);
+      const fallbackMsg = colMatch
+        ? `Cơ sở dữ liệu thiếu cột "${colMatch[1]}" trên bảng exams, hãy chạy SQL cập nhật trong Supabase SQL Editor.`
+        : 'Cơ sở dữ liệu thiếu cột mới trên Supabase, hãy chạy SQL cập nhật trong Supabase SQL Editor.';
+      const e = new Error(schemaInfo?.messageVi || fallbackMsg);
+      e.code = 'SCHEMA_MISSING_COLUMNS';
+      e.status = 500;
+      e.sql = schemaInfo?.sql || buildMissingColumnsSql({ exams: Object.keys(REQUIRED_EXAM_SCHEMA.exams), exam_attempts: [] });
+      e.missing = schemaInfo?.missing || null;
+      throw e;
     }
     throw err;
   }

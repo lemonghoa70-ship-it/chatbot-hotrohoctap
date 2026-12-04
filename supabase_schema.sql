@@ -197,6 +197,15 @@ alter table public.exam_attempts add column if not exists question_started_at bi
 alter table public.exam_attempts add column if not exists submit_reason text not null default '';
 alter table public.exam_attempts alter column score type numeric(6,2) using score::numeric(6,2);
 
+with ranked as (
+  select id, row_number() over (partition by exam_id, student_id order by started_at desc) as rn
+  from public.exam_attempts
+  where status = 'in_progress'
+)
+update public.exam_attempts
+set status = 'submitted', auto_submitted = true, submit_reason = 'Đóng lượt trùng lặp'
+where id in (select id from ranked where rn > 1);
+
 create index if not exists idx_exam_attempts_student_status on public.exam_attempts (student_id, status);
 create index if not exists idx_exam_attempts_exam_id on public.exam_attempts (exam_id);
 create unique index if not exists idx_exam_attempts_one_active on public.exam_attempts (exam_id, student_id) where status = 'in_progress';

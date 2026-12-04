@@ -51,6 +51,7 @@ import {
   buildExamClassReport,
   reopenExamAttempt,
   regradeExamAttempts,
+  checkExamDatabaseSchema,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
@@ -2006,6 +2007,15 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, r);
     }
 
+    if (req.method === 'GET' && pathname === '/api/admin/schema-check') {
+      const auth = await authenticateRequest(req);
+      if (!auth || auth.profile?.role !== 'admin') {
+        return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền kiểm tra cấu trúc dữ liệu.' });
+      }
+      const report = await checkExamDatabaseSchema();
+      return sendJson(res, 200, report);
+    }
+
     if (pathname.startsWith('/api/admin/exams')) {
       const auth = await authenticateRequest(req);
       if (!auth || auth.profile?.role !== 'admin') {
@@ -2018,7 +2028,13 @@ export async function handleRequest(req, res) {
           if (!r.ok) return sendJson(res, r.status || 400, r);
           return sendJson(res, 200, r);
         } catch (err) {
-          return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi máy chủ khi tạo đề.' });
+          return sendJson(res, err?.status || 500, {
+            ok: false,
+            code: err?.code,
+            message: err?.message || 'Lỗi máy chủ khi tạo đề.',
+            sql: err?.sql,
+            missing: err?.missing,
+          });
         }
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/update') {
@@ -2028,7 +2044,13 @@ export async function handleRequest(req, res) {
           if (!r.ok) return sendJson(res, r.status || 400, r);
           return sendJson(res, 200, r);
         } catch (err) {
-          return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi máy chủ khi cập nhật đề.' });
+          return sendJson(res, err?.status || 500, {
+            ok: false,
+            code: err?.code,
+            message: err?.message || 'Lỗi máy chủ khi cập nhật đề.',
+            sql: err?.sql,
+            missing: err?.missing,
+          });
         }
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/detail') {
