@@ -169,34 +169,47 @@ async function dbGetExamById(examId) {
   return readExamsStore().find((e) => e.id === examId) || null;
 }
 
+async function supaExamWriteWithSchemaFallback(restPath, method, body) {
+  try {
+    await supaExamFetch(restPath, { method, headers: { Prefer: 'return=minimal' }, body });
+    return { schemaWarning: null };
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/PGRST204|Could not find the|column .* does not exist/i.test(msg)) {
+      const optionalCols = ['max_leave_count', 'assigned_classes', 'class_schedules', 'teacher_comments', 'one_by_one', 'per_question_seconds', 'no_backtrack', 'closes_at'];
+      const fallbackBody = { ...body };
+      for (const col of optionalCols) delete fallbackBody[col];
+      await supaExamFetch(restPath, { method, headers: { Prefer: 'return=minimal' }, body: fallbackBody });
+      return { schemaWarning: 'Đã lưu đề (cần chạy SQL cập nhật bảng exams trên Supabase để lưu đủ cột mới).' };
+    }
+    throw err;
+  }
+}
+
 async function dbSaveExam(exam) {
   if (isSupabaseExamConfigured()) {
-    await supaExamFetch('/rest/v1/exams', {
-      method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: {
-        id: exam.id,
-        title: exam.title,
-        grade: exam.grade,
-        duration_minutes: exam.durationMinutes,
-        single_attempt: exam.singleAttempt,
-        one_by_one: Boolean(exam.oneByOne),
-        per_question_seconds: Number(exam.perQuestionSeconds || 0),
-        no_backtrack: Boolean(exam.noBacktrack),
-        max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
-        closes_at: exam.closesAt ?? null,
-        assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
-        class_schedules: exam.classSchedules || {},
-        questions: exam.questions,
-        teacher_comments: exam.teacherComments || {},
-        created_at: exam.createdAt,
-      },
+    return await supaExamWriteWithSchemaFallback('/rest/v1/exams', 'POST', {
+      id: exam.id,
+      title: exam.title,
+      grade: exam.grade,
+      duration_minutes: exam.durationMinutes,
+      single_attempt: exam.singleAttempt,
+      one_by_one: Boolean(exam.oneByOne),
+      per_question_seconds: Number(exam.perQuestionSeconds || 0),
+      no_backtrack: Boolean(exam.noBacktrack),
+      max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
+      closes_at: exam.closesAt ?? null,
+      assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
+      class_schedules: exam.classSchedules || {},
+      questions: exam.questions,
+      teacher_comments: exam.teacherComments || {},
+      created_at: exam.createdAt,
     });
-    return;
   }
   const list = readExamsStore();
   list.unshift(exam);
   writeExamsStore(list);
+  return { schemaWarning: null };
 }
 
 async function dbDeleteExam(examId) {
@@ -209,25 +222,20 @@ async function dbDeleteExam(examId) {
 
 async function dbUpdateExam(exam) {
   if (isSupabaseExamConfigured()) {
-    await supaExamFetch(`/rest/v1/exams?id=eq.${encodeURIComponent(exam.id)}`, {
-      method: 'PATCH',
-      headers: { Prefer: 'return=minimal' },
-      body: {
-        title: exam.title,
-        grade: exam.grade,
-        duration_minutes: exam.durationMinutes,
-        single_attempt: exam.singleAttempt,
-        one_by_one: Boolean(exam.oneByOne),
-        per_question_seconds: Number(exam.perQuestionSeconds || 0),
-        no_backtrack: Boolean(exam.noBacktrack),
-        max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
-        closes_at: exam.closesAt ?? null,
-        assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
-        class_schedules: exam.classSchedules || {},
-        questions: exam.questions,
-      },
+    return await supaExamWriteWithSchemaFallback(`/rest/v1/exams?id=eq.${encodeURIComponent(exam.id)}`, 'PATCH', {
+      title: exam.title,
+      grade: exam.grade,
+      duration_minutes: exam.durationMinutes,
+      single_attempt: exam.singleAttempt,
+      one_by_one: Boolean(exam.oneByOne),
+      per_question_seconds: Number(exam.perQuestionSeconds || 0),
+      no_backtrack: Boolean(exam.noBacktrack),
+      max_leave_count: exam.maxLeaveCount !== undefined ? Number(exam.maxLeaveCount) : 2,
+      closes_at: exam.closesAt ?? null,
+      assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
+      class_schedules: exam.classSchedules || {},
+      questions: exam.questions,
     });
-    return;
   }
   const list = readExamsStore();
   const idx = list.findIndex((e) => e.id === exam.id);
@@ -237,6 +245,7 @@ async function dbUpdateExam(exam) {
     list.unshift(exam);
   }
   writeExamsStore(list);
+  return { schemaWarning: null };
 }
 
 async function dbFindAttemptById(attemptId) {

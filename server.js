@@ -2012,16 +2012,24 @@ export async function handleRequest(req, res) {
         return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/create') {
-        const body = await readRequestBody(req);
-        const r = await createExam(body);
-        if (!r.ok) return sendJson(res, r.status || 400, r);
-        return sendJson(res, 200, r);
+        try {
+          const body = await readRequestBody(req);
+          const r = await createExam(body);
+          if (!r.ok) return sendJson(res, r.status || 400, r);
+          return sendJson(res, 200, r);
+        } catch (err) {
+          return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi máy chủ khi tạo đề.' });
+        }
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/update') {
-        const body = await readRequestBody(req);
-        const r = await updateExam(body);
-        if (!r.ok) return sendJson(res, r.status || 400, r);
-        return sendJson(res, 200, r);
+        try {
+          const body = await readRequestBody(req);
+          const r = await updateExam(body);
+          if (!r.ok) return sendJson(res, r.status || 400, r);
+          return sendJson(res, 200, r);
+        } catch (err) {
+          return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi máy chủ khi cập nhật đề.' });
+        }
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/detail') {
         const exam = await getAdminExamDetail(parsedUrl.query?.id);

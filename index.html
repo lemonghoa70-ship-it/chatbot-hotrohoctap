@@ -6910,6 +6910,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
     async function saveAdminExam() {
       const title = document.getElementById('adm-exam-title')?.value.trim();
+      if (!title) { showToast('Vui lòng nhập tên đề kiểm tra.'); return; }
       const grade = Number(document.getElementById('adm-exam-grade')?.value || 9);
       const durationMinutes = Number(document.getElementById('adm-exam-duration')?.value || 20);
       const singleAttempt = Boolean(document.getElementById('adm-exam-single-attempt')?.checked);
@@ -6928,6 +6929,10 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           try { questions = JSON.parse(rawJson); } catch { showToast('JSON câu hỏi chưa đúng định dạng.'); return; }
         }
       }
+      if (!questions.length) {
+        showToast('Vui lòng tải hoặc dán câu hỏi trước khi lưu đề.');
+        return;
+      }
 
       const errs = window.ExamImportTools?.validateParsedQuestions ? window.ExamImportTools.validateParsedQuestions(questions) : [];
       if (errs.length) {
@@ -6944,16 +6949,22 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
       const endpoint = editingAdminExamId ? '/api/admin/exams/update' : '/api/admin/exams/create';
       const payload = { id: editingAdminExamId, title, grade, durationMinutes, singleAttempt, oneByOne, noBacktrack, perQuestionSeconds, maxLeaveCount, closesAt, assignedClasses, classSchedules, questions };
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được đề.'); return; }
-      cancelEditAdminExam();
-      showToast(endpoint.endsWith('/update') ? 'Đã cập nhật đề kiểm tra!' : 'Đã lưu đề kiểm tra mới!');
-      loadExamsList();
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload)
+        });
+        const text = await res.text();
+        let data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text }; }
+        if (!res.ok || !data.ok) { showToast(data.message || `Không lưu được đề (mã ${res.status}).`); return; }
+        cancelEditAdminExam();
+        showToast(data.warning || (endpoint.endsWith('/update') ? 'Đã cập nhật đề kiểm tra!' : 'Đã lưu đề kiểm tra mới!'));
+        loadExamsList();
+      } catch (err) {
+        showToast('Lỗi kết nối khi lưu đề: ' + (err?.message || ''));
+      }
     }
 
     async function deleteAdminExam(id) {
