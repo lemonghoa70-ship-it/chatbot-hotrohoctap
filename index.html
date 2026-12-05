@@ -6126,6 +6126,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (!rootEl || !sourceTerms.length) return;
       if (rootEl.id === 'glossary-cards-container' || rootEl.closest('#view-glossary')) return;
       if (rootEl.closest('#exam-score-report-modal, #exam-score-print-root, #exam-score-preview-container, .exam-score-page') || rootEl.querySelector?.('.exam-score-page')) return;
+      if (!rootEl.closest('#exam-result-box') && !String(rootEl.id || '').startsWith('my-review-') && rootEl.closest('#exam-runner-panel, #exam-questions-container')) return;
 
       const candidates = [];
       const termLookup = new Map();
@@ -6656,6 +6657,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
 
       const tfLetters = ['a', 'b', 'c', 'd'];
+      const optLetters = ['A', 'B', 'C', 'D'];
       qBox.innerHTML = activeExamAttempt.questions.map((q, idx) => {
         const isLocked = lockedSet.has(q.qId);
         const disAttr = isLocked ? 'disabled' : '';
@@ -6667,17 +6669,17 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
               <span class="flex-1 min-w-[180px]"><b>${tfLetters[si] || (si + 1)})</b> ${escapeHtml(st.label)}</span>
               <div class="flex items-center gap-3 shrink-0">
                 <label class="inline-flex items-center gap-1 cursor-pointer font-semibold text-emerald-700">
-                  <input type="radio" ${disAttr} name="exam_tf_${q.qId}_${si}" value="Đ" ${curTf[si] === 'Đ' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'Đ')" /> Đúng
+                  <input type="radio" ${disAttr} name="exam_tf_${q.qId}_${si}" value="Đ" ${curTf[si] === 'Đ' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'Đ'); syncExamConfirmBtn('${q.qId}')" /> Đúng
                 </label>
                 <label class="inline-flex items-center gap-1 cursor-pointer font-semibold text-rose-700">
-                  <input type="radio" ${disAttr} name="exam_tf_${q.qId}_${si}" value="S" ${curTf[si] === 'S' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'S')" /> Sai
+                  <input type="radio" ${disAttr} name="exam_tf_${q.qId}_${si}" value="S" ${curTf[si] === 'S' ? 'checked' : ''} onchange="setExamTfAnswer('${q.qId}', ${si}, 'S'); syncExamConfirmBtn('${q.qId}')" /> Sai
                 </label>
               </div>
             </div>
           `).join('')}</div>`;
         } else if (q.type === 'short_answer') {
           const curVal = activeExamAnswers[q.qId] ?? '';
-          bodyHtml = `<div><input type="text" ${disAttr} value="${escapeHtml(String(curVal))}" oninput="activeExamAnswers['${q.qId}'] = this.value" placeholder="Nhập đáp án của em (vd: 2,5)" class="w-full sm:w-64 rounded-xl border border-indigo-200 px-3 py-2 text-xs bg-white font-semibold disabled:bg-slate-100" /></div>`;
+          bodyHtml = `<div><input type="text" ${disAttr} value="${escapeHtml(String(curVal))}" oninput="activeExamAnswers['${q.qId}'] = this.value; syncExamConfirmBtn('${q.qId}')" placeholder="Nhập đáp án của em (vd: 2,5)" class="w-full sm:w-64 rounded-xl border border-indigo-200 px-3 py-2 text-xs bg-white font-semibold disabled:bg-slate-100" /></div>`;
         } else if (q.type === 'essay') {
           const curObj = (activeExamAnswers[q.qId] && typeof activeExamAnswers[q.qId] === 'object') ? activeExamAnswers[q.qId] : { images: [] };
           const imgs = Array.isArray(curObj.images) ? curObj.images : [];
@@ -6698,22 +6700,28 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           </div>`;
         } else {
           bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            ${(q.options || []).map(opt => `
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer text-xs">
-                <input type="radio" ${disAttr} name="exam_q_${q.qId}" value="${opt.displayOptionIndex}" ${activeExamAnswers[q.qId] === opt.displayOptionIndex ? 'checked' : ''} onchange="activeExamAnswers['${q.qId}'] = ${opt.displayOptionIndex}" class="text-indigo-600" />
-                <span>${escapeHtml(opt.label)}</span>
+            ${(q.options || []).map((opt, optIdx) => `
+              <label class="flex items-start gap-2 p-2.5 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 cursor-pointer text-xs">
+                <input type="radio" ${disAttr} name="exam_q_${q.qId}" value="${opt.displayOptionIndex}" ${activeExamAnswers[q.qId] === opt.displayOptionIndex ? 'checked' : ''} onchange="activeExamAnswers['${q.qId}'] = ${opt.displayOptionIndex}; syncExamConfirmBtn('${q.qId}')" class="mt-0.5 text-indigo-600 shrink-0" />
+                <span class="font-bold text-indigo-900 shrink-0">${optLetters[optIdx] || (optIdx + 1)}.</span>
+                <span class="min-w-0 break-words">${escapeHtml(opt.label)}</span>
               </label>
             `).join('')}
           </div>`;
         }
+        const canConfirm = isExamQuestionAnswered(q);
         const footerControls = isLocked
           ? `<div class="text-[11px] font-bold text-emerald-700">🔒 Đã xác nhận &amp; khóa đáp án</div>`
-          : `<div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" onclick="confirmExamQuestion('${q.qId}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">✓ Xác nhận</button>
-              ${activeExamAttempt.oneByOne ? `<button type="button" onclick="jumpToExamQuestion(${((activeExamAttempt.currentQuestionIndex || 0) + 1) % totalQ})" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-semibold transition">Câu sau →</button>` : ''}
+          : `<div class="space-y-1 pt-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="exam-confirm-btn-${q.qId}" ${canConfirm ? '' : 'disabled'} onclick="confirmExamQuestion('${q.qId}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition ${canConfirm ? '' : 'opacity-50 cursor-not-allowed'}">✓ Xác nhận</button>
+                ${activeExamAttempt.oneByOne ? `<button type="button" onclick="jumpToExamQuestion(${((activeExamAttempt.currentQuestionIndex || 0) + 1) % totalQ})" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-semibold transition">Câu sau →</button>` : ''}
+                <span id="exam-confirm-hint-${q.qId}" class="text-[11px] text-amber-700 font-medium ${canConfirm ? 'hidden' : ''}">Em hãy chọn một đáp án</span>
+              </div>
+              <div id="exam-confirm-err-${q.qId}" class="hidden text-[11px] text-rose-700 font-semibold"></div>
             </div>`;
         return `
-          <div id="exam-q-card-${q.qId}" class="p-4 rounded-xl border ${isLocked ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/70'} space-y-2.5">
+          <div id="exam-q-card-${q.qId}" class="p-3 sm:p-4 rounded-xl border ${isLocked ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/70'} space-y-2.5 overflow-hidden">
             <div class="text-xs sm:text-sm font-bold text-slate-900">Câu ${(q.displayIndex ?? idx) + 1}: ${escapeHtml(q.prompt)}</div>
             ${renderQuestionImageHtml(q.image)}
             ${bodyHtml}
@@ -6725,8 +6733,51 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       startExamTimer();
     }
 
+    function isExamQuestionAnswered(q) {
+      if (!q) return false;
+      const ans = activeExamAnswers[q.qId];
+      if (q.type === 'true_false') {
+        const need = Array.isArray(q.statements) ? q.statements.length : 4;
+        return Array.isArray(ans) && ans.filter(v => v === 'Đ' || v === 'S').length >= need;
+      }
+      if (q.type === 'short_answer') {
+        return String(ans ?? '').trim() !== '';
+      }
+      if (q.type === 'essay') {
+        return Array.isArray(ans?.images) && ans.images.length > 0;
+      }
+      return ans !== undefined && ans !== null && ans !== '';
+    }
+
+    function syncExamConfirmBtn(qId) {
+      const q = activeExamAttempt?.questions?.find(x => x.qId === qId);
+      const btn = document.getElementById(`exam-confirm-btn-${qId}`);
+      const hint = document.getElementById(`exam-confirm-hint-${qId}`);
+      const errEl = document.getElementById(`exam-confirm-err-${qId}`);
+      if (errEl) errEl.classList.add('hidden');
+      if (!q || !btn) return;
+      const ok = isExamQuestionAnswered(q);
+      btn.disabled = !ok;
+      btn.classList.toggle('opacity-50', !ok);
+      btn.classList.toggle('cursor-not-allowed', !ok);
+      if (hint) hint.classList.toggle('hidden', ok);
+    }
+
     async function confirmExamQuestion(qId, targetIndex = null) {
       if (!activeExamAttempt) return;
+      const q = activeExamAttempt.questions?.find(x => x.qId === qId);
+      if (q && !isExamQuestionAnswered(q)) {
+        syncExamConfirmBtn(qId);
+        showToast('Em hãy chọn một đáp án trước khi xác nhận.');
+        return;
+      }
+      const btn = document.getElementById(`exam-confirm-btn-${qId}`);
+      const errEl = document.getElementById(`exam-confirm-err-${qId}`);
+      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang lưu...';
+      }
       const ans = activeExamAnswers[qId];
       try {
         const res = await fetch('/api/exams/confirm-answer', {
@@ -6734,8 +6785,14 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ attempt_id: activeExamAttempt.attemptId, question_id: qId, answer: ans, target_index: targetIndex })
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok) { showToast(data.message || 'Không xác nhận được câu trả lời.'); return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          const msg = data.message || `Không lưu được đáp án (mã lỗi ${res.status}). Vui lòng bấm Xác nhận lại.`;
+          if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+          showToast(msg);
+          if (btn) { btn.disabled = false; btn.textContent = '✓ Xác nhận'; }
+          return;
+        }
         if (data.expiredAndSubmitted && data.result) {
           activeExamAttempt = null;
           activeExamAnswers = {};
@@ -6745,12 +6802,25 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           return;
         }
         if (data.attempt) {
+          const prevOrder = activeExamAttempt.questions || [];
           activeExamAttempt = data.attempt;
           renderExamRunner();
           showToast('Đã xác nhận & khóa câu trả lời!');
+          if (!activeExamAttempt.oneByOne) {
+            const lockedNow = new Set(activeExamAttempt.lockedQuestions || []);
+            const curPos = prevOrder.findIndex(x => x.qId === qId);
+            const nextUnanswered = prevOrder.slice(curPos + 1).find(x => !lockedNow.has(x.qId))
+              || prevOrder.find(x => !lockedNow.has(x.qId));
+            if (nextUnanswered) {
+              document.getElementById(`exam-q-card-${nextUnanswered.qId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
         }
       } catch {
-        showToast('Không thể kết nối máy chủ.');
+        const msg = 'Lỗi kết nối mạng khi lưu đáp án. Em hãy kiểm tra mạng rồi bấm Xác nhận lại.';
+        if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+        showToast(msg);
+        if (btn) { btn.disabled = false; btn.textContent = '✓ Xác nhận'; }
       }
     }
 
@@ -6780,9 +6850,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (/^<svg\b/i.test(raw)) {
         const clean = window.ExamImportTools?.sanitizeSvg ? window.ExamImportTools.sanitizeSvg(raw) : raw;
         if (!clean) return '';
-        return `<div class="my-2 flex justify-center"><div class="exam-question-img w-full max-w-[360px] mx-auto [&>svg]:w-full [&>svg]:h-auto [&>svg]:max-w-[360px]">${clean}</div></div>`;
+        return `<div class="my-2 flex justify-center w-full overflow-hidden"><div class="exam-question-img w-full max-w-[360px] max-h-[300px] mx-auto flex items-center justify-center overflow-hidden [&>svg]:max-w-full [&>svg]:max-h-[300px] [&>svg]:w-auto [&>svg]:h-auto [&>svg]:block">${clean}</div></div>`;
       }
-      return `<div class="my-2 flex justify-center"><img src="${escapeHtml(raw)}" alt="Hình minh họa câu hỏi" class="exam-question-img block mx-auto w-full max-w-[360px] h-auto rounded-lg border border-slate-200 bg-white" /></div>`;
+      return `<div class="my-2 flex justify-center w-full"><img src="${escapeHtml(raw)}" alt="Hình minh họa câu hỏi" class="exam-question-img block mx-auto w-auto max-w-full sm:max-w-[360px] max-h-[300px] object-contain rounded-lg border border-slate-200 bg-white" /></div>`;
     }
 
     function setExamTfAnswer(qId, stmtIdx, val) {

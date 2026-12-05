@@ -2080,10 +2080,63 @@ Bước 2: Kết luận $x = \\pm 2$ (0,5đ)`);
     // Regrade preserves confirmed scores
     const rg = await regradeExamAttempts(periodicCreated.exam.id);
     assert.equal(rg.ok, true);
-    const rev = await getExamReviewAfterClose({ attemptId: pAtt.attempt.attemptId, studentId: 'stu_p42' });
+    const rev = await getExamReviewAfterClose({ attemptId: pAtt.attemptId || pAtt.attempt.attemptId, studentId: 'stu_p42' });
     assert.equal(rev.score, 7.85);
   } finally {
     await deleteExamById(periodicCreated.exam.id);
     await deleteExamById(regularCreated.exam.id);
+  }
+});
+
+test('43. Exam runner with images (Bài 15 10q): <=360x300 image bounds, A/B/C/D prefixes, confirm UX, auto-advance, no glossary', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const { confirmExamAnswer } = await import('../examMode.js');
+
+  // 1) Image bounds max-w-[360px] max-h-[300px] for both SVG and img
+  assert.ok(html.includes('max-w-[360px]') && html.includes('max-h-[300px]'));
+  assert.ok(html.includes('object-contain'));
+
+  // 2) A, B, C, D prefix rendering and confirm button hint/error handling
+  assert.ok(html.includes("const optLetters = ['A', 'B', 'C', 'D']"));
+  assert.ok(html.includes('Em hãy chọn một đáp án'));
+  assert.ok(html.includes('exam-confirm-err-'));
+  assert.ok(html.includes("rootEl.closest('#exam-runner-panel, #exam-questions-container')"));
+
+  // 3) Bài 15 with 10 questions each having an SVG/image -> all 4 options present, confirm locks & jumps to next unanswered
+  const bai15Qs = Array.from({ length: 10 }, (_, i) => ({
+    id: `b15_q${i + 1}`,
+    type: 'static',
+    prompt: `Bài 15 Câu ${i + 1}: Tính góc ở tâm?`,
+    image: `<svg width="800" height="600" viewBox="0 0 800 600"><circle cx="400" cy="300" r="200"/></svg>`,
+    options: ['30°', '45°', '60°', '90°'],
+    correctIndex: 2,
+  }));
+  const created = await createExam({
+    title: 'Bài 15 (10 câu có hình)',
+    grade: 9,
+    oneByOne: true,
+    durationMinutes: 20,
+    assignedClasses: ['9/1'],
+    questions: bai15Qs,
+  });
+  try {
+    const started = await startExamAttempt({ examId: created.exam.id, studentId: 'stu_b15', studentName: 'HS B15', className: '9/1' });
+    assert.equal(started.ok, true);
+    assert.equal(started.attempt.totalQuestions, 10);
+    assert.equal(started.attempt.questions[0].options.length, 4);
+    assert.ok(started.attempt.questions[0].image);
+
+    const firstQId = started.attempt.questions[0].qId;
+    const confirmed = await confirmExamAnswer({
+      attemptId: started.attempt.attemptId,
+      studentId: 'stu_b15',
+      questionId: firstQId,
+      answer: 0,
+    });
+    assert.equal(confirmed.ok, true);
+    assert.ok(confirmed.attempt.lockedQuestions.includes(firstQId));
+    assert.equal(confirmed.attempt.currentQuestionIndex, 1);
+  } finally {
+    await deleteExamById(created.exam.id);
   }
 });

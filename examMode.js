@@ -1398,9 +1398,20 @@ export async function confirmExamAnswer({
 
   const totalQ = exam.questions.length;
   const curIdx = Number(attempt.currentQuestionIndex || 0);
-  const nextIdx = targetIndex !== null && targetIndex !== undefined && Number.isInteger(Number(targetIndex))
+  let nextIdx = targetIndex !== null && targetIndex !== undefined && Number.isInteger(Number(targetIndex))
     ? Math.max(0, Math.min(totalQ - 1, Number(targetIndex)))
     : curIdx;
+  if ((targetIndex === null || targetIndex === undefined) && exam.oneByOne && questionId && lockedSet.has(questionId)) {
+    const { questionOrder } = buildShuffledMapping(exam, attempt.seed);
+    for (let i = 1; i <= totalQ; i++) {
+      const cand = (curIdx + i) % totalQ;
+      const origQ = exam.questions[questionOrder[cand]];
+      if (origQ && !lockedSet.has(origQ.id)) {
+        nextIdx = cand;
+        break;
+      }
+    }
+  }
 
   const lockedQuestions = Array.from(lockedSet);
   await dbUpdateAttempt(attempt.id, {
