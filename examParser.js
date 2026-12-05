@@ -237,6 +237,9 @@ function normalizeQuestionHeaderType(tagRaw) {
   if (t.includes('tra loi ngan') || t.includes('short')) {
     return 'short_answer';
   }
+  if (t.includes('tu luan') || t.includes('essay')) {
+    return 'essay';
+  }
   if (t.includes('tham so') || t.includes('param')) {
     return 'param_quadratic';
   }
@@ -271,6 +274,8 @@ export function validateParsedQuestions(questions) {
       if (!String(q.correctAnswer || '').trim()) {
         errors.push({ questionIndex: idx, questionNumber: num, message: `${label} (Trả lời ngắn): Thiếu đáp án (thêm "Đáp án: ...").` });
       }
+    } else if (q.type === 'essay') {
+      // Tự luận chỉ cần có nội dung câu hỏi
     } else if (q.type === 'param_quadratic') {
       const tmpl = String(q.promptTemplate || q.prompt || '');
       if (!/\{s\}/.test(tmpl) || !/\{p\}/.test(tmpl)) {
@@ -327,9 +332,12 @@ export function parseExamText(rawText, imageMap = []) {
   const questions = blocks.map((blk, idx) => {
     const allLines = [blk.firstLine, ...blk.lines].filter((l, i) => i === 0 ? true : l !== '');
     let explanation = '';
+    let gradingGuide = '';
+    let maxScore = null;
     let image = '';
     const bodyLines = [];
     let inExplanation = false;
+    let inGradingGuide = false;
     let svgBuffer = null;
 
     for (const l of allLines) {
@@ -361,10 +369,26 @@ export function parseExamText(rawText, imageMap = []) {
         }
         continue;
       }
+      const scoreMatch = l.match(/^(?:Điểm|Diem)\s*:\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:điểm|diem|đ|d)?$/i);
+      if (scoreMatch && !inExplanation && !inGradingGuide) {
+        const num = Number(scoreMatch[1].replace(',', '.'));
+        if (Number.isFinite(num) && num >= 0) maxScore = num;
+        continue;
+      }
+      const guideMatch = l.match(/^(?:Hướng dẫn chấm|Huong dan cham|HDC)\s*:\s*(.*)$/i);
+      if (guideMatch) {
+        inGradingGuide = true;
+        inExplanation = false;
+        gradingGuide = guideMatch[1].trim();
+        continue;
+      }
       const expMatch = l.match(/^(?:Lời giải|Loi giai|Giải thích|Giai thich)\s*:\s*(.*)$/i);
       if (expMatch) {
         inExplanation = true;
+        inGradingGuide = false;
         explanation = expMatch[1].trim();
+      } else if (inGradingGuide) {
+        gradingGuide = gradingGuide ? `${gradingGuide}\n${l}` : l;
       } else if (inExplanation) {
         explanation = explanation ? `${explanation}\n${l}` : l;
       } else {
@@ -383,8 +407,21 @@ export function parseExamText(rawText, imageMap = []) {
     if (!qType) {
       if (hasTrueFalseItems) qType = 'true_false';
       else if (hasShortAnsLine && !hasMcqOptions) qType = 'short_answer';
+      else if (gradingGuide && !hasMcqOptions && !hasShortAnsLine) qType = 'essay';
       else if (/\{s\}/.test(bodyLines.join(' ')) && /\{p\}/.test(bodyLines.join(' '))) qType = 'param_quadratic';
       else qType = 'static';
+    }
+
+    if (qType === 'essay') {
+      return withImage({
+        id: `q_${idx + 1}`,
+        type: 'essay',
+        level: 'van_dung',
+        prompt: bodyLines.join('\n').trim(),
+        maxScore: maxScore !== null ? maxScore : undefined,
+        gradingGuide,
+        explanation,
+      });
     }
 
     if (qType === 'true_false') {

@@ -1375,6 +1375,40 @@
                 </div>
               </div>
 
+              <!-- Cấu trúc chấm điểm đề -->
+              <div id="adm-scoring-structure-box" class="p-3 rounded-xl bg-white border border-indigo-200 space-y-2 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-bold text-indigo-950">📐 Cấu trúc chấm điểm:</span>
+                  <select id="adm-scoring-preset" onchange="onAdminScoringPresetChange()" class="rounded-lg border border-indigo-200 px-2.5 py-1 text-xs bg-white font-semibold">
+                    <option value="">Mặc định (1 điểm/câu — đề cũ)</option>
+                    <option value="periodic_90">Kiểm tra định kì 90 phút (12 TN, 2 Đ/S, 4 TLN, 3 TL)</option>
+                    <option value="regular_15">Kiểm tra thường xuyên 10–20 phút (6 TN, 2 Đ/S, 2 TLN)</option>
+                    <option value="custom">Tùy chỉnh điểm từng loại câu</option>
+                  </select>
+                </div>
+                <div id="adm-scoring-custom-fields" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  <div>
+                    <label class="block text-[10px] font-semibold text-slate-600">Điểm mỗi câu TN</label>
+                    <input type="number" step="0.05" min="0" id="adm-ss-mcq" value="0.25" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-semibold text-slate-600">Điểm mỗi câu TL ngắn</label>
+                    <input type="number" step="0.05" min="0" id="adm-ss-short" value="0.5" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-semibold text-slate-600">Điểm mặc định Tự luận</label>
+                    <input type="number" step="0.25" min="0" id="adm-ss-essay" value="1" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" />
+                  </div>
+                  <div class="col-span-2 sm:col-span-4 grid grid-cols-4 gap-1.5">
+                    <div><label class="block text-[10px] text-slate-600">Đ/S 1 ý</label><input type="number" step="0.05" min="0" id="adm-ss-tf1" value="0.1" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" /></div>
+                    <div><label class="block text-[10px] text-slate-600">Đ/S 2 ý</label><input type="number" step="0.05" min="0" id="adm-ss-tf2" value="0.25" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" /></div>
+                    <div><label class="block text-[10px] text-slate-600">Đ/S 3 ý</label><input type="number" step="0.05" min="0" id="adm-ss-tf3" value="0.5" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" /></div>
+                    <div><label class="block text-[10px] text-slate-600">Đ/S 4 ý</label><input type="number" step="0.05" min="0" id="adm-ss-tf4" value="1.0" oninput="updateAdminScoringSummary()" class="w-full rounded border border-slate-300 px-2 py-1 text-xs" /></div>
+                  </div>
+                </div>
+                <div id="adm-scoring-structure-summary" class="text-[11px] text-slate-600"></div>
+              </div>
+
               <!-- Xem trước đề & Báo lỗi từng câu -->
               <div id="adm-exam-preview-box" class="hidden p-3 rounded-xl bg-white border border-indigo-200 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
@@ -1537,6 +1571,10 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                   <button type="button" onclick="downloadExamScorePdf()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">📄 Tải PDF</button>
                   <button type="button" onclick="downloadExamScoreWord()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">📝 Tải Word</button>
                   <button type="button" onclick="downloadExamScoreExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">📊 Tải Excel tổng hợp</button>
+                  <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="exam-score-round1-cb" onchange="renderExamScoreReportUI()" class="rounded border-slate-300" />
+                    <span>Làm tròn 1 chữ số thập phân</span>
+                  </label>
                   <button type="button" onclick="generateAllExamClassAiComments()" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold ml-auto">✨ AI soạn nhận xét cả lớp</button>
                 </div>
                 <div class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-100">
@@ -1553,6 +1591,19 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                   <div id="exam-score-comments-editor" class="bg-white rounded-xl border border-slate-200 p-4 space-y-2"></div>
                   <div id="exam-score-preview-container" class="space-y-4"></div>
                 </div>
+              </div>
+            </div>
+            <!-- MODAL CHẤM TỰ LUẬN -->
+            <div id="exam-essay-grading-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+              <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs text-slate-900">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-slate-200 bg-slate-50">
+                  <div>
+                    <h4 class="text-sm font-bold text-slate-900">✍️ Chấm bài Tự luận</h4>
+                    <div id="exam-essay-modal-subtitle" class="text-[11px] text-slate-600"></div>
+                  </div>
+                  <button type="button" onclick="closeExamEssayGradingModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">✕ Đóng</button>
+                </div>
+                <div id="exam-essay-grading-body" class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-100"></div>
               </div>
             </div>
               <div class="flex flex-wrap items-center gap-2 text-xs pt-1">
@@ -6446,6 +6497,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                 <button type="button" onclick="quickActionAdminExam('${e.id}', 'open_now')" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">▶ Mở đề ngay</button>
                 <button type="button" onclick="quickActionAdminExam('${e.id}', 'close_now')" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold">⏹ Đóng đề ngay</button>
                 ${!isPractice ? `<button type="button" onclick="quickActionAdminExam('${e.id}', 'open_answers_now')" class="px-2 py-0.5 rounded bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold">👁 Mở đáp án ngay</button>` : ''}
+                <button type="button" onclick="openExamEssayGradingModal('${e.id}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold">✍️ Chấm tự luận</button>
                 <button type="button" onclick="openExamScoreReportModal('${e.id}')" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">📊 Phiếu điểm</button>
                 <button type="button" onclick="regradeAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold" title="Chấm lại tất cả bài đã nộp">🔄 Chấm lại</button>
                 <button type="button" onclick="editAdminExam('${e.id}')" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">Sửa</button>
@@ -6626,6 +6678,24 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         } else if (q.type === 'short_answer') {
           const curVal = activeExamAnswers[q.qId] ?? '';
           bodyHtml = `<div><input type="text" ${disAttr} value="${escapeHtml(String(curVal))}" oninput="activeExamAnswers['${q.qId}'] = this.value" placeholder="Nhập đáp án của em (vd: 2,5)" class="w-full sm:w-64 rounded-xl border border-indigo-200 px-3 py-2 text-xs bg-white font-semibold disabled:bg-slate-100" /></div>`;
+        } else if (q.type === 'essay') {
+          const curObj = (activeExamAnswers[q.qId] && typeof activeExamAnswers[q.qId] === 'object') ? activeExamAnswers[q.qId] : { images: [] };
+          const imgs = Array.isArray(curObj.images) ? curObj.images : [];
+          bodyHtml = `<div class="space-y-2">
+            <div class="text-[11px] text-indigo-800 font-semibold">✍️ Làm bài trên giấy, chụp ảnh rõ nét và tải lên (${q.maxPoints || 1} điểm):</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-semibold cursor-pointer ${isLocked ? 'opacity-50 pointer-events-none' : ''}">
+                📷 Chụp / Tải ảnh bài làm (chọn nhiều ảnh)
+                <input type="file" accept="image/*" multiple ${disAttr} class="hidden" onchange="uploadStudentEssayImages('${q.qId}', this)" />
+              </label>
+              <span class="text-[11px] text-slate-600">${imgs.length ? `Đã tải ${imgs.length} ảnh` : 'Chưa có ảnh'}</span>
+            </div>
+            ${imgs.length ? `<div class="flex flex-wrap gap-2">${imgs.map((src, imIdx) => `
+              <div class="relative border border-slate-200 rounded-lg overflow-hidden bg-white p-1">
+                <img src="${src}" alt="Bài làm tự luận ${imIdx + 1}" class="max-h-36 rounded object-contain" />
+                ${!isLocked ? `<button type="button" onclick="removeStudentEssayImage('${q.qId}', ${imIdx})" class="mt-1 w-full px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold">Xóa ảnh</button>` : ''}
+              </div>`).join('')}</div>` : ''}
+          </div>`;
         } else {
           bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             ${(q.options || []).map(opt => `
@@ -6718,6 +6788,58 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     function setExamTfAnswer(qId, stmtIdx, val) {
       if (!Array.isArray(activeExamAnswers[qId])) activeExamAnswers[qId] = [];
       activeExamAnswers[qId][stmtIdx] = val;
+    }
+
+    function compressEssayImageFile(file, maxDim = 1280, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không đọc được ảnh.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => resolve(String(reader.result || ''));
+          img.onload = () => {
+            let w = img.width || 1;
+            let h = img.height || 1;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) { resolve(String(reader.result || '')); return; }
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadStudentEssayImages(qId, input) {
+      const files = Array.from(input?.files || []);
+      if (!files.length) return;
+      const cur = (activeExamAnswers[qId] && typeof activeExamAnswers[qId] === 'object')
+        ? { images: [...(activeExamAnswers[qId].images || [])] }
+        : { images: [] };
+      for (const f of files.slice(0, 5)) {
+        try {
+          const compressed = await compressEssayImageFile(f);
+          if (compressed) cur.images.push(compressed);
+        } catch {}
+      }
+      activeExamAnswers[qId] = cur;
+      renderExamRunner();
+    }
+
+    function removeStudentEssayImage(qId, idx) {
+      const cur = activeExamAnswers[qId];
+      if (!cur || !Array.isArray(cur.images)) return;
+      cur.images.splice(idx, 1);
+      renderExamRunner();
     }
 
     async function advanceActiveExamQuestion(direction = 'next') {
@@ -6856,19 +6978,45 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           ${dataOrReview.teacherComment ? `<div class="p-2 rounded bg-emerald-50 border border-emerald-200"><b>Nhận xét của giáo viên:</b> ${escapeHtml(dataOrReview.teacherComment)}</div>` : ''}
         </div>` : '';
 
-      const itemsHtml = review.map((r, i) => `
+      const itemsHtml = review.map((r, i) => {
+        const ptsBadge = r.maxPoints !== undefined
+          ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800">${formatExamScoreDisplay(r.points ?? 0)}/${formatExamScoreDisplay(r.maxPoints)}đ</span>`
+          : '';
+        const tfSubInfo = r.qType === 'true_false' && r.subCorrect !== undefined
+          ? ` <span class="text-[11px] text-indigo-700 font-semibold">(${r.subCorrect}/${r.subTotal || 4} ý đúng → ${formatExamScoreDisplay(r.points ?? 0)}đ)</span>`
+          : '';
+        const essayImgsHtml = r.qType === 'essay' && Array.isArray(r.studentImages) && r.studentImages.length
+          ? `<div class="flex flex-wrap gap-2 pt-1">${r.studentImages.map(src => `<img src="${src}" class="max-h-36 rounded border border-slate-200" />`).join('')}</div>`
+          : '';
+        const essayNoteHtml = r.qType === 'essay'
+          ? (r.essayPending
+              ? '<div class="text-[11px] text-amber-800 font-semibold">⏳ Tự luận đang chờ giáo viên chấm &amp; xác nhận.</div>'
+              : (r.confirmedComment ? `<div class="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded p-1.5"><b>Nhận xét tự luận:</b> ${escapeHtml(r.confirmedComment)}</div>` : ''))
+          : '';
+        return `
         <div class="p-2.5 rounded-lg bg-white border ${r.isCorrect ? 'border-emerald-200' : 'border-rose-200'} space-y-1">
           <div class="flex items-center justify-between gap-2">
             <b>Câu ${i + 1}: ${escapeHtml(r.prompt)}</b>
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${r.isCorrect ? 'Đúng' : 'Sai'}</span>
+            <div class="flex items-center gap-1 shrink-0">${ptsBadge}<span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.essayPending ? 'bg-amber-100 text-amber-800' : (r.isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">${r.essayPending ? 'Đang chấm' : (r.isCorrect ? 'Đúng' : 'Sai')}</span></div>
           </div>
           ${renderQuestionImageHtml(r.image)}
-          <div>Em đã chọn: <b>${escapeHtml(r.chosenOption || 'Chưa trả lời')}</b> · Đáp án đúng: <span class="text-emerald-700 font-bold">${escapeHtml(r.correctOption || '')}</span></div>
+          <div>Em đã chọn: <b>${escapeHtml(r.chosenOption || 'Chưa trả lời')}</b>${tfSubInfo} · Đáp án đúng: <span class="text-emerald-700 font-bold">${escapeHtml(r.correctOption || '')}</span></div>
+          ${essayImgsHtml}
+          ${essayNoteHtml}
           ${r.explanation ? `<div class="text-slate-700"><b>Lời giải giáo viên:</b> ${escapeHtml(r.explanation)}</div>` : ''}
           ${!r.isCorrect && r.whyWrong ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-950"><b>💡 Vì sao sai:</b> ${escapeHtml(r.whyWrong)}</div>` : ''}
         </div>
-      `).join('');
+      `;
+      }).join('');
       return `<div class="space-y-2 pt-2 border-t border-emerald-200 text-xs">${headerHtml}${itemsHtml}</div>`;
+    }
+
+    function formatExamScoreDisplay(val, decimals = 2) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return '—';
+      const factor = decimals === 1 ? 10 : 100;
+      const rounded = Math.round(n * factor) / factor;
+      return rounded.toFixed(decimals === 1 ? 1 : 2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',');
     }
 
     function printStudentExamDetailBox(btnEl) {
@@ -6896,10 +7044,13 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         : '';
       const reviewHtml = !result.reviewLocked && Array.isArray(result.review) ? renderExamReviewListHtml(result) : '';
       const isPractice = result.examMode === 'practice';
+      const scoreText = result.essayPending
+        ? `Điểm phần trắc nghiệm: <strong class="text-indigo-700">${formatExamScoreDisplay(result.objectiveScore ?? result.score)}/${formatExamScoreDisplay(result.objectiveMax ?? result.total)}</strong> – <span class="text-amber-700 font-bold">Tự luận đang chấm</span>`
+        : `Điểm: <strong class="text-emerald-700">${formatExamScoreDisplay(score10)}/10</strong> (${formatExamScoreDisplay(result.score)}/${formatExamScoreDisplay(result.total)})`;
       resBox.innerHTML = `
         <div class="text-sm font-extrabold text-emerald-900">✅ Đã nộp bài: ${escapeHtml(result.examTitle || '')} ${isPractice ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Làm thử (không tính phiếu điểm chính thức)</span>' : ''}</div>
         ${result.submitReason ? `<div class="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">${escapeHtml(result.submitReason)}</div>` : ''}
-        <div class="text-xs text-slate-700">Điểm: <strong class="text-emerald-700">${score10}/10</strong> (${result.score}/${result.total} câu) · Thời gian làm: <strong>${result.durationSeconds}s</strong> · Giờ nộp: <strong>${escapeHtml(subTimeStr)}</strong> · Rời trang: <strong>${result.leaveCount || 0} lần</strong></div>
+        <div class="text-xs text-slate-700">${scoreText} · Thời gian làm: <strong>${result.durationSeconds}s</strong> · Giờ nộp: <strong>${escapeHtml(subTimeStr)}</strong> · Rời trang: <strong>${result.leaveCount || 0} lần</strong></div>
         ${lockedHtml}
         ${reviewHtml}
       `;
@@ -7035,6 +7186,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
       if (!adminDraftQuestions.length) {
         box.classList.add('hidden');
+        if (typeof updateAdminScoringSummary === 'function') updateAdminScoringSummary();
         return;
       }
       box.classList.remove('hidden');
@@ -7076,6 +7228,11 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           }).join('')}</div>`;
         } else if (q.type === 'short_answer') {
           previewBody = `<div class="text-xs text-slate-700">Đáp án chuẩn: <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${escapeHtml(q.correctAnswer || 'Chưa có')}</span></div>`;
+        } else if (q.type === 'essay') {
+          previewBody = `<div class="space-y-1 text-xs">
+            <div class="text-indigo-900 font-semibold">✍️ Tự luận${q.maxScore != null ? ` (${q.maxScore} điểm)` : ''}</div>
+            ${q.gradingGuide ? `<div class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-950 whitespace-pre-wrap"><b>Hướng dẫn chấm (chỉ GV thấy):</b> ${escapeHtml(q.gradingGuide)}</div>` : ''}
+          </div>`;
         } else if (q.type === 'param_quadratic') {
           previewBody = `<div class="text-xs text-indigo-800 bg-indigo-50 px-2.5 py-1.5 rounded-lg">🎲 Câu tham số (nghiệm nguyên từ <b>${q.minRoot ?? -5}</b> đến <b>${q.maxRoot ?? 5}</b> — mỗi học sinh một bộ số)</div>`;
         } else {
@@ -7084,11 +7241,18 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             return `<div class="p-1.5 rounded border ${isAns ? 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900' : 'border-slate-200 bg-white'}">${optLetters[oi] || (oi + 1)}. ${escapeHtml(opt)} ${isAns ? '✓' : ''}</div>`;
           }).join('')}</div>`;
         }
+        const qLvl = q.level || (q.type === 'true_false' || q.type === 'short_answer' ? 'thong_hieu' : (q.type === 'essay' ? 'van_dung' : 'nhan_biet'));
+        const lvlLabelMap = { nhan_biet: 'Nhận biết', thong_hieu: 'Thông hiểu', van_dung: 'Vận dụng' };
         return `
           <div class="p-3 rounded-xl border ${borderCls} space-y-2">
             <div class="flex items-start justify-between gap-2">
-              <div class="text-xs font-bold text-slate-900">Câu ${qi + 1}: ${escapeHtml(q.promptTemplate || q.prompt || '')}</div>
+              <div class="text-xs font-bold text-slate-900">Câu ${qi + 1} <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-semibold">${lvlLabelMap[qLvl] || 'Nhận biết'}</span>: ${escapeHtml(q.promptTemplate || q.prompt || '')}</div>
               <div class="flex items-center gap-1 shrink-0">
+                <select onchange="updatePreviewQuestionField(${qi}, 'level', this.value)" class="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] bg-white font-semibold" title="Mức độ nhận thức">
+                  <option value="nhan_biet" ${qLvl === 'nhan_biet' ? 'selected' : ''}>Nhận biết</option>
+                  <option value="thong_hieu" ${qLvl === 'thong_hieu' ? 'selected' : ''}>Thông hiểu</option>
+                  <option value="van_dung" ${qLvl === 'van_dung' ? 'selected' : ''}>Vận dụng</option>
+                </select>
                 <button type="button" onclick="toggleEditPreviewQuestion(${qi})" class="px-2 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold">Sửa</button>
                 <button type="button" onclick="removePreviewQuestion(${qi})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">Xóa</button>
               </div>
@@ -7106,7 +7270,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                 </label>
                 ${q.image ? `<button type="button" onclick="removePreviewQuestionImage(${qi})" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-semibold">🗑️ Xóa hình</button>` : ''}
               </div>
-              ${q.type === 'short_answer'
+              ${q.type === 'essay'
+                ? `<div class="space-y-1.5"><input type="number" step="0.25" min="0" value="${q.maxScore ?? ''}" onchange="updatePreviewQuestionField(${qi}, 'maxScore', this.value === '' ? undefined : Number(this.value))" class="w-36 rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Điểm câu tự luận" /><textarea rows="2" onchange="updatePreviewQuestionField(${qi}, 'gradingGuide', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Hướng dẫn chấm (chỉ giáo viên thấy)">${escapeHtml(q.gradingGuide || '')}</textarea></div>`
+                : (q.type === 'short_answer'
                 ? `<input type="text" value="${escapeHtml(q.correctAnswer || '')}" onchange="updatePreviewQuestionField(${qi}, 'correctAnswer', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Đáp án đúng (vd: 2,5)" />`
                 : (q.type === 'param_quadratic'
                   ? `<div class="flex gap-2"><input type="number" value="${q.minRoot ?? -5}" onchange="updatePreviewQuestionField(${qi}, 'minRoot', Number(this.value))" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white" /><input type="number" value="${q.maxRoot ?? 5}" onchange="updatePreviewQuestionField(${qi}, 'maxRoot', Number(this.value))" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white" /></div>`
@@ -7116,13 +7282,14 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                           ? `<select onchange="updatePreviewTfBool(${qi}, ${oi}, this.value)" class="rounded border border-slate-300 px-1.5 py-0.5 text-xs bg-white"><option value="true" ${q.correctBooleans?.[oi] === true ? 'selected' : ''}>Đúng</option><option value="false" ${q.correctBooleans?.[oi] === false ? 'selected' : ''}>Sai</option></select>`
                           : `<input type="radio" name="adm_q_corr_${qi}" ${q.correctIndex === oi ? 'checked' : ''} onchange="updatePreviewQuestionField(${qi}, 'correctIndex', ${oi})" />`}
                         <input type="text" value="${escapeHtml(q.options?.[oi] || '')}" onchange="updatePreviewOption(${qi}, ${oi}, this.value)" class="flex-1 rounded border border-slate-300 px-2 py-0.5 text-xs bg-white" placeholder="Phương án ${optLetters[oi]}" />
-                      </div>`).join('')}</div>`)}
+                      </div>`).join('')}</div>`))}
               <input type="text" value="${escapeHtml(q.explanation || '')}" onchange="updatePreviewQuestionField(${qi}, 'explanation', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Lời giải (không bắt buộc)" />
             </div>
           </div>
         `;
       }).join('');
       renderMathInContainer(listEl);
+      if (typeof updateAdminScoringSummary === 'function') updateAdminScoringSummary();
     }
 
     function toggleEditPreviewQuestion(qi) {
@@ -7517,6 +7684,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (closesAtInput) closesAtInput.value = toDatetimeLocalValue(exam.closesAt);
       updateAdminExamClosesAtPreview();
       setAdminExamMode(exam.examMode === 'practice' ? 'practice' : 'official');
+      if (typeof populateAdminScoringStructure === 'function') populateAdminScoringStructure(exam.scoringStructure || null);
       if (duplicate) {
         adminClassSchedulesDraft = {};
         adminUsePerClassSchedule = false;
@@ -7564,6 +7732,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       adminUsePerClassSchedule = false;
       resetCommonScheduleInputs(null);
       setAdminExamMode('official');
+      if (typeof populateAdminScoringStructure === 'function') populateAdminScoringStructure(null);
       togglePerClassScheduleTable(false);
       renderAdminExamAssignClassesGrid([], {});
       applyParsedExamQuestions([]);
@@ -7596,6 +7765,110 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       } catch {
         showToast('Lỗi kết nối máy chủ.');
       }
+    }
+
+    function onAdminScoringPresetChange() {
+      const preset = document.getElementById('adm-scoring-preset')?.value || '';
+      const customBox = document.getElementById('adm-scoring-custom-fields');
+      const durEl = document.getElementById('adm-exam-duration');
+      if (customBox) customBox.classList.toggle('hidden', preset !== 'custom');
+      if (preset === 'periodic_90' && durEl && !editingAdminExamId) durEl.value = '90';
+      if (preset === 'regular_15' && durEl && !editingAdminExamId) durEl.value = '15';
+      updateAdminScoringSummary();
+    }
+
+    function collectAdminScoringStructure() {
+      const preset = document.getElementById('adm-scoring-preset')?.value || '';
+      if (!preset) return null;
+      if (preset === 'periodic_90') {
+        return {
+          preset: 'periodic_90',
+          mcqPoints: 0.25,
+          tfProgressive: { 1: 0.1, 2: 0.25, 3: 0.5, 4: 1.0 },
+          shortPoints: 0.5,
+          essayPoints: 1.0,
+          expectedCounts: { mcq: 12, tf: 2, short: 4, essay: 3 },
+        };
+      }
+      if (preset === 'regular_15') {
+        return {
+          preset: 'regular_15',
+          mcqPoints: 0.5,
+          tfProgressive: { 1: 0.25, 2: 0.5, 3: 1.0, 4: 1.5 },
+          shortPoints: 2.0,
+          essayPoints: 0,
+          expectedCounts: { mcq: 6, tf: 2, short: 2, essay: 0 },
+        };
+      }
+      return {
+        preset: 'custom',
+        mcqPoints: Number(document.getElementById('adm-ss-mcq')?.value || 0.25),
+        shortPoints: Number(document.getElementById('adm-ss-short')?.value || 0.5),
+        essayPoints: Number(document.getElementById('adm-ss-essay')?.value || 1),
+        tfProgressive: {
+          1: Number(document.getElementById('adm-ss-tf1')?.value || 0.1),
+          2: Number(document.getElementById('adm-ss-tf2')?.value || 0.25),
+          3: Number(document.getElementById('adm-ss-tf3')?.value || 0.5),
+          4: Number(document.getElementById('adm-ss-tf4')?.value || 1.0),
+        },
+        expectedCounts: null,
+      };
+    }
+
+    function populateAdminScoringStructure(ss) {
+      const sel = document.getElementById('adm-scoring-preset');
+      const customBox = document.getElementById('adm-scoring-custom-fields');
+      if (!sel) return;
+      if (!ss || !ss.preset) {
+        sel.value = '';
+        if (customBox) customBox.classList.add('hidden');
+      } else {
+        sel.value = ss.preset;
+        if (customBox) customBox.classList.toggle('hidden', ss.preset !== 'custom');
+        if (ss.preset === 'custom') {
+          const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v ?? ''); };
+          setV('adm-ss-mcq', ss.mcqPoints ?? 0.25);
+          setV('adm-ss-short', ss.shortPoints ?? 0.5);
+          setV('adm-ss-essay', ss.essayPoints ?? 1);
+          setV('adm-ss-tf1', ss.tfProgressive?.[1] ?? 0.1);
+          setV('adm-ss-tf2', ss.tfProgressive?.[2] ?? 0.25);
+          setV('adm-ss-tf3', ss.tfProgressive?.[3] ?? 0.5);
+          setV('adm-ss-tf4', ss.tfProgressive?.[4] ?? 1.0);
+        }
+      }
+      updateAdminScoringSummary();
+    }
+
+    function updateAdminScoringSummary() {
+      const sumEl = document.getElementById('adm-scoring-structure-summary');
+      if (!sumEl) return;
+      const ss = collectAdminScoringStructure();
+      const qs = Array.isArray(adminDraftQuestions) ? adminDraftQuestions : [];
+      if (!ss) {
+        sumEl.innerHTML = qs.length ? `Đang dùng cách chấm cũ: <b>${qs.length} câu</b> × 1 điểm.` : 'Chưa chọn cấu trúc chấm điểm (giữ mặc định 1 điểm/câu).';
+        return;
+      }
+      const counts = { mcq: 0, tf: 0, short: 0, essay: 0 };
+      let totalPts = 0;
+      qs.forEach(q => {
+        if (q.type === 'true_false') { counts.tf++; totalPts += Number(ss.tfProgressive?.[4] || 1); }
+        else if (q.type === 'short_answer') { counts.short++; totalPts += Number(ss.shortPoints || 0); }
+        else if (q.type === 'essay') { counts.essay++; totalPts += q.maxScore != null ? Number(q.maxScore) : Number(ss.essayPoints || 1); }
+        else { counts.mcq++; totalPts += Number(ss.mcqPoints || 0); }
+      });
+      totalPts = Math.round(totalPts * 100) / 100;
+      const mismatches = [];
+      if (ss.expectedCounts) {
+        const labels = { mcq: 'trắc nghiệm', tf: 'Đúng/Sai', short: 'trả lời ngắn', essay: 'tự luận' };
+        for (const k of ['mcq', 'tf', 'short', 'essay']) {
+          if (Number(ss.expectedCounts[k] || 0) !== counts[k]) {
+            mismatches.push(`Cấu trúc cần ${ss.expectedCounts[k]} câu ${labels[k]}, đề có ${counts[k]}`);
+          }
+        }
+      }
+      const warnTotal = Math.abs(totalPts - 10) > 0.001 ? `<span class="text-amber-700 font-bold">⚠️ Tổng điểm hiện tại là ${formatExamScoreDisplay(totalPts)} (khác 10 điểm).</span>` : `<span class="text-emerald-700 font-bold">✅ Tổng điểm: ${formatExamScoreDisplay(totalPts)}/10</span>`;
+      const warnCount = mismatches.length ? `<div class="text-rose-700 font-semibold mt-0.5">⚠️ ${mismatches.map(escapeHtml).join(' · ')}</div>` : '';
+      sumEl.innerHTML = `<div>Thực tế: <b>${counts.mcq}</b> TN, <b>${counts.tf}</b> Đ/S, <b>${counts.short}</b> TL ngắn, <b>${counts.essay}</b> Tự luận · ${warnTotal}</div>${warnCount}`;
     }
 
     async function editAdminExam(id) {
@@ -7657,8 +7930,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         showToast('💡 Nhắc nhở: Nên đặt giờ mở đáp án sau khi lớp cuối cùng làm xong để tránh lộ đề.');
       }
 
+      const scoringStructure = typeof collectAdminScoringStructure === 'function' ? collectAdminScoringStructure() : null;
       const endpoint = editingAdminExamId ? '/api/admin/exams/update' : '/api/admin/exams/create';
-      const payload = { id: editingAdminExamId, title, grade, examMode: mode, durationMinutes, singleAttempt, oneByOne, noBacktrack, perQuestionSeconds, maxLeaveCount, closesAt, assignedClasses, classSchedules, questions };
+      const payload = { id: editingAdminExamId, title, grade, examMode: mode, durationMinutes, singleAttempt, oneByOne, noBacktrack, perQuestionSeconds, maxLeaveCount, closesAt, assignedClasses, classSchedules, scoringStructure, questions };
       try {
         const res = await fetch(endpoint, {
           method: 'POST',
@@ -7909,6 +8183,95 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       document.getElementById('exam-score-report-modal')?.classList.add('hidden');
     }
 
+    let currentEssayExamId = null;
+    async function openExamEssayGradingModal(examId) {
+      currentEssayExamId = examId;
+      const modal = document.getElementById('exam-essay-grading-modal');
+      const body = document.getElementById('exam-essay-grading-body');
+      const sub = document.getElementById('exam-essay-modal-subtitle');
+      if (!modal || !body) return;
+      modal.classList.remove('hidden');
+      body.innerHTML = '<p class="text-slate-500">Đang tải bài tự luận...</p>';
+      try {
+        const res = await fetch(`/api/admin/exams/essay-queue?exam_id=${encodeURIComponent(examId)}`, { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { body.innerHTML = `<p class="text-rose-600">${escapeHtml(data.message || 'Không tải được dữ liệu.')}</p>`; return; }
+        if (sub) sub.textContent = `${data.exam?.title || ''} · ${data.essayQuestions?.length || 0} câu tự luận · ${data.attempts?.length || 0} bài đã nộp`;
+        if (!data.essayQuestions?.length) {
+          body.innerHTML = '<p class="text-slate-500 italic">Đề này không có câu tự luận.</p>';
+          return;
+        }
+        if (!data.attempts?.length) {
+          body.innerHTML = '<p class="text-slate-500 italic">Chưa có học sinh nào nộp bài.</p>';
+          return;
+        }
+        body.innerHTML = data.attempts.map(att => `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div class="font-bold text-slate-900">${escapeHtml(att.studentName)} (${escapeHtml(att.className)})</div>
+              <div class="text-xs font-bold text-indigo-700">Tổng điểm hiện tại: ${formatExamScoreDisplay(att.score)}/${formatExamScoreDisplay(att.total)}</div>
+            </div>
+            ${att.items.map(it => `
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-bold text-slate-900">Câu ${it.qNumber} (${it.maxPoints} điểm): ${escapeHtml(it.prompt)}</div>
+                  <button type="button" onclick="runEssayAiProposal('${att.attemptId}', '${it.qId}')" class="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold">🤖 AI gợi ý chấm</button>
+                </div>
+                ${it.gradingGuide ? `<div class="text-[11px] text-slate-600 bg-white p-2 rounded border border-slate-200"><b>Hướng dẫn chấm:</b> ${escapeHtml(it.gradingGuide)}</div>` : ''}
+                ${it.images?.length
+                  ? `<div class="flex flex-wrap gap-2">${it.images.map(src => `<a href="${src}" target="_blank"><img src="${src}" class="max-h-52 rounded border border-slate-300 bg-white" /></a>`).join('')}</div>`
+                  : '<div class="text-[11px] text-rose-600 italic">Học sinh chưa tải ảnh bài làm.</div>'}
+                ${it.aiSuggestedScore !== null ? `<div class="text-[11px] text-amber-950 bg-amber-50 border border-amber-200 rounded p-2"><b>AI đề xuất: ${it.aiSuggestedScore}/${it.maxPoints}đ</b> — ${escapeHtml(it.aiSuggestedComment || '')}</div>` : ''}
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <label class="text-[11px] font-semibold">Điểm GV xác nhận (0–${it.maxPoints}):</label>
+                  <input type="number" step="0.25" min="0" max="${it.maxPoints}" id="essay-score-${att.attemptId}-${it.qId}" value="${it.confirmedScore ?? it.aiSuggestedScore ?? ''}" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white font-bold" />
+                  <input type="text" id="essay-cmt-${att.attemptId}-${it.qId}" value="${escapeHtml(it.confirmedComment || it.aiSuggestedComment || '')}" class="flex-1 min-w-[200px] rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Nhận xét của giáo viên..." />
+                  <button type="button" onclick="confirmEssayGradeUi('${att.attemptId}', '${it.qId}')" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Xác nhận</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `).join('');
+      } catch {
+        body.innerHTML = '<p class="text-rose-600">Lỗi kết nối máy chủ.</p>';
+      }
+    }
+
+    function closeExamEssayGradingModal() {
+      document.getElementById('exam-essay-grading-modal')?.classList.add('hidden');
+    }
+
+    async function runEssayAiProposal(attemptId, qId) {
+      if (!currentEssayExamId) return;
+      showToast('AI đang đọc ảnh và đối chiếu hướng dẫn chấm...');
+      const res = await fetch('/api/admin/exams/grade-essay-ai', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ exam_id: currentEssayExamId, attempt_id: attemptId, q_id: qId, api_key: typeof getEffectiveGeminiApiKey === 'function' ? getEffectiveGeminiApiKey() : undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'AI chưa chấm được câu này.'); return; }
+      showToast(`AI đề xuất ${data.aiSuggestedScore} điểm. Thầy/cô kiểm tra và bấm Xác nhận.`);
+      openExamEssayGradingModal(currentEssayExamId);
+    }
+
+    async function confirmEssayGradeUi(attemptId, qId) {
+      const scoreEl = document.getElementById(`essay-score-${attemptId}-${qId}`);
+      const cmtEl = document.getElementById(`essay-cmt-${attemptId}-${qId}`);
+      const scoreVal = scoreEl ? Number(scoreEl.value) : NaN;
+      if (!Number.isFinite(scoreVal)) { showToast('Vui lòng nhập điểm hợp lệ.'); return; }
+      const res = await fetch('/api/admin/exams/confirm-essay', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ attempt_id: attemptId, q_id: qId, confirmed_score: scoreVal, confirmed_comment: cmtEl?.value || '' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được điểm tự luận.'); return; }
+      showToast('Đã xác nhận điểm tự luận và cập nhật tổng điểm!');
+      openExamEssayGradingModal(currentEssayExamId);
+      loadExamsList();
+    }
+
     async function loadExamScoreClassReport() {
       if (!currentExamScoreExamId) return;
       const className = document.getElementById('exam-report-class-select')?.value || '';
@@ -7976,25 +8339,57 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         if (!st.attempted) {
           bodyHtml = `<div style="margin:12px 0;font-weight:bold;">Trạng thái: Chưa làm bài</div>`;
         } else {
-          const statsLine = `<div style="margin:6px 0 10px 0;">Điểm (thang 10): <b>${st.score10}/10</b> &nbsp;|&nbsp; Số câu đúng: <b>${st.score}/${st.total}</b> &nbsp;|&nbsp; Thời gian làm: <b>${st.durationSeconds}s</b> &nbsp;|&nbsp; Rời trang: <b>${st.leaveCount} lần</b></div>`;
+          const roundDec = document.getElementById('exam-score-round1-cb')?.checked ? 1 : 2;
+          const scoreFmt = (v) => formatExamScoreDisplay(v, roundDec);
+          const lvlStats = st.levelBreakdown || {};
+          const typStats = st.typeBreakdown || {};
+          const statsLine = `<div style="margin:6px 0 8px 0;">Điểm (thang 10): <b>${scoreFmt(st.score10)}/10</b> &nbsp;|&nbsp; Tổng điểm: <b>${scoreFmt(st.score)}/${scoreFmt(st.total)}</b>${st.essayPending ? ' <i>(Tự luận đang chấm)</i>' : ''} &nbsp;|&nbsp; Thời gian làm: <b>${st.durationSeconds}s</b> &nbsp;|&nbsp; Rời trang: <b>${st.leaveCount} lần</b></div>`;
+          const breakdownTable = exam.scoringStructure ? `
+            <table style="width:100%;border-collapse:collapse;font-size:11pt;margin-bottom:8px;">
+              <thead><tr>
+                <th style="${thStyle}">Theo mức độ</th>
+                <th style="${thStyle}">Nhận biết</th>
+                <th style="${thStyle}">Thông hiểu</th>
+                <th style="${thStyle}">Vận dụng</th>
+                <th style="${thStyle}">Theo loại câu</th>
+                <th style="${thStyle}">TN</th>
+                <th style="${thStyle}">Đ/S</th>
+                <th style="${thStyle}">TL ngắn</th>
+                <th style="${thStyle}">Tự luận</th>
+              </tr></thead>
+              <tbody><tr>
+                <td style="${tdStyle}">Điểm đạt</td>
+                <td style="${tdStyle}">${scoreFmt(lvlStats.nhan_biet?.earned ?? 0)}/${scoreFmt(lvlStats.nhan_biet?.max ?? 0)}</td>
+                <td style="${tdStyle}">${scoreFmt(lvlStats.thong_hieu?.earned ?? 0)}/${scoreFmt(lvlStats.thong_hieu?.max ?? 0)}</td>
+                <td style="${tdStyle}">${scoreFmt(lvlStats.van_dung?.earned ?? 0)}/${scoreFmt(lvlStats.van_dung?.max ?? 0)}</td>
+                <td style="${tdStyle}">Điểm đạt</td>
+                <td style="${tdStyle}">${scoreFmt(typStats.mcq?.earned ?? 0)}/${scoreFmt(typStats.mcq?.max ?? 0)}</td>
+                <td style="${tdStyle}">${scoreFmt(typStats.tf?.earned ?? 0)}/${scoreFmt(typStats.tf?.max ?? 0)}</td>
+                <td style="${tdStyle}">${scoreFmt(typStats.short?.earned ?? 0)}/${scoreFmt(typStats.short?.max ?? 0)}</td>
+                <td style="${tdStyle}">${scoreFmt(typStats.essay?.earned ?? 0)}/${scoreFmt(typStats.essay?.max ?? 0)}</td>
+              </tr></tbody>
+            </table>` : '';
           let tableHtml = '';
           if (sum.detailLocked) {
             tableHtml = `<div style="margin:8px 0;font-style:italic;">Bảng đáp án chi tiết chỉ in được sau giờ đóng đề (${sum.closesAt ? escapeHtml(formatDateTimeDDMMYYYY(sum.closesAt)) : ''}).</div>`;
           } else {
             tableHtml = `
+              ${breakdownTable}
               <table style="width:100%;border-collapse:collapse;font-size:12pt;margin-bottom:10px;">
                 <thead><tr>
                   <th style="${thStyle}width:44px;">Câu</th>
                   <th style="${thStyle}">Nội dung tóm tắt</th>
-                  <th style="${thStyle}width:130px;">Em chọn</th>
-                  <th style="${thStyle}width:130px;">Đáp án đúng</th>
-                  <th style="${thStyle}width:78px;">Đúng/Sai</th>
+                  <th style="${thStyle}width:125px;">Em chọn</th>
+                  <th style="${thStyle}width:125px;">Đáp án đúng</th>
+                  <th style="${thStyle}width:88px;">Điểm / KQ</th>
                 </tr></thead>
                 <tbody>
                   ${(st.items || []).map(it => {
                     const subHtml = Array.isArray(it.subItems)
                       ? `<div style="margin-top:4px;">${it.subItems.map(sb => `<div>${sb.letter}) ${escapeHtml(sb.label)}: Chọn <b>${sb.chosen}</b> / Đáp án <b>${sb.correct}</b> (${sb.isCorrect ? 'Đúng' : 'Sai'})</div>`).join('')}</div>`
                       : '';
+                    const tfInfo = it.type === 'true_false' && it.subCorrect != null ? ` (${it.subCorrect}/${it.subTotal || 4} ý đúng)` : '';
+                    const ptText = it.essayPending ? 'Đang chấm' : `${scoreFmt(it.points ?? (it.isCorrect ? 1 : 0))}/${scoreFmt(it.maxPoints ?? 1)}đ`;
                     return `
                       <tr>
                         <td style="${tdStyle}">${it.qNumber}</td>
@@ -8003,9 +8398,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                           ${renderQuestionImageHtml(it.image)}
                           ${subHtml}
                         </td>
-                        <td style="${tdStyle}">${escapeHtml(it.chosenOption)}</td>
+                        <td style="${tdStyle}">${escapeHtml(it.chosenOption)}${tfInfo}</td>
                         <td style="${tdStyle}">${escapeHtml(it.correctOption)}</td>
-                        <td style="${tdStyle}">${it.isCorrect ? 'Đúng' : 'Sai'}</td>
+                        <td style="${tdStyle}">${ptText}</td>
                       </tr>
                     `;
                   }).join('')}

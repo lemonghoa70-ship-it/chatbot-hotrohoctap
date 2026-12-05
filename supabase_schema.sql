@@ -157,6 +157,7 @@ create table if not exists public.exams (
   closes_at bigint,
   assigned_classes text[] not null default '{}',
   class_schedules jsonb not null default '{}'::jsonb,
+  scoring_structure jsonb default null,
   questions jsonb not null default '[]'::jsonb,
   teacher_comments jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
@@ -179,9 +180,10 @@ create table if not exists public.exam_attempts (
   answers jsonb not null default '{}'::jsonb,
   locked_questions jsonb not null default '[]'::jsonb,
   why_wrong_cache jsonb not null default '{}'::jsonb,
+  essay_grades jsonb not null default '{}'::jsonb,
   status text not null default 'in_progress' check (status in ('in_progress', 'submitted')),
   score numeric(6,2) not null default 0,
-  total integer not null default 0,
+  total numeric(6,2) not null default 0,
   wrong_signature text not null default '',
   auto_submitted boolean not null default false,
   submit_reason text not null default '',
@@ -197,13 +199,16 @@ alter table public.exams add column if not exists exam_mode text not null defaul
 alter table public.exams add column if not exists max_leave_count integer not null default 2;
 alter table public.exams add column if not exists assigned_classes text[] not null default '{}';
 alter table public.exams add column if not exists class_schedules jsonb not null default '{}'::jsonb;
+alter table public.exams add column if not exists scoring_structure jsonb default null;
 alter table public.exam_attempts add column if not exists current_question_index integer not null default 0;
 alter table public.profiles add column if not exists hidden_from_roster boolean not null default false;
 alter table public.exam_attempts add column if not exists question_started_at bigint;
 alter table public.exam_attempts add column if not exists locked_questions jsonb not null default '[]'::jsonb;
 alter table public.exam_attempts add column if not exists why_wrong_cache jsonb not null default '{}'::jsonb;
+alter table public.exam_attempts add column if not exists essay_grades jsonb not null default '{}'::jsonb;
 alter table public.exam_attempts add column if not exists submit_reason text not null default '';
 alter table public.exam_attempts alter column score type numeric(6,2) using score::numeric(6,2);
+alter table public.exam_attempts alter column total type numeric(6,2) using total::numeric(6,2);
 
 with ranked as (
   select id, row_number() over (partition by exam_id, student_id order by started_at desc) as rn

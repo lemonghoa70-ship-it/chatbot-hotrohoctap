@@ -119,6 +119,9 @@ function mapExamRow(row) {
     classSchedules: (row.class_schedules && typeof row.class_schedules === 'object')
       ? row.class_schedules
       : ((row.classSchedules && typeof row.classSchedules === 'object') ? row.classSchedules : {}),
+    scoringStructure: (row.scoring_structure && typeof row.scoring_structure === 'object')
+      ? row.scoring_structure
+      : ((row.scoringStructure && typeof row.scoringStructure === 'object') ? row.scoringStructure : null),
     questions: Array.isArray(row.questions) ? row.questions : [],
     teacherComments: (row.teacher_comments && typeof row.teacher_comments === 'object')
       ? row.teacher_comments
@@ -146,6 +149,7 @@ function mapAttemptRow(row) {
     answers: row.answers || {},
     lockedQuestions: Array.isArray(row.locked_questions) ? row.locked_questions : (Array.isArray(row.lockedQuestions) ? row.lockedQuestions : []),
     whyWrongCache: (row.why_wrong_cache && typeof row.why_wrong_cache === 'object') ? row.why_wrong_cache : (row.whyWrongCache || {}),
+    essayGrades: (row.essay_grades && typeof row.essay_grades === 'object') ? row.essay_grades : (row.essayGrades || {}),
     status: row.status,
     score: Number(row.score ?? 0),
     total: Number(row.total ?? 0),
@@ -187,6 +191,7 @@ export const REQUIRED_EXAM_SCHEMA = {
     closes_at: 'bigint',
     assigned_classes: "text[] not null default '{}'",
     class_schedules: "jsonb not null default '{}'::jsonb",
+    scoring_structure: 'jsonb default null',
     questions: "jsonb not null default '[]'::jsonb",
     teacher_comments: "jsonb not null default '{}'::jsonb",
     created_at: 'timestamptz not null default now()',
@@ -208,6 +213,7 @@ export const REQUIRED_EXAM_SCHEMA = {
     answers: "jsonb not null default '{}'::jsonb",
     locked_questions: "jsonb not null default '[]'::jsonb",
     why_wrong_cache: "jsonb not null default '{}'::jsonb",
+    essay_grades: "jsonb not null default '{}'::jsonb",
     status: "text not null default 'in_progress'",
     score: 'numeric(6,2) not null default 0',
     total: 'integer not null default 0',
@@ -332,6 +338,7 @@ async function dbSaveExam(exam) {
       closes_at: exam.closesAt ?? null,
       assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
       class_schedules: exam.classSchedules || {},
+      scoring_structure: exam.scoringStructure ?? null,
       questions: exam.questions,
       teacher_comments: exam.teacherComments || {},
       created_at: exam.createdAt,
@@ -366,6 +373,7 @@ async function dbUpdateExam(exam) {
       closes_at: exam.closesAt ?? null,
       assigned_classes: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
       class_schedules: exam.classSchedules || {},
+      scoring_structure: exam.scoringStructure ?? null,
       questions: exam.questions,
     });
   }
@@ -436,6 +444,7 @@ async function dbInsertAttempt(attempt) {
         answers: attempt.answers,
         locked_questions: Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : [],
         why_wrong_cache: attempt.whyWrongCache || {},
+        essay_grades: attempt.essayGrades || {},
         status: attempt.status,
         score: attempt.score,
         total: attempt.total,
@@ -458,6 +467,7 @@ async function dbUpdateAttempt(attemptId, patch) {
     if ('answers' in patch) supaPatch.answers = patch.answers;
     if ('lockedQuestions' in patch) supaPatch.locked_questions = patch.lockedQuestions;
     if ('whyWrongCache' in patch) supaPatch.why_wrong_cache = patch.whyWrongCache;
+    if ('essayGrades' in patch) supaPatch.essay_grades = patch.essayGrades;
     if ('currentQuestionIndex' in patch) supaPatch.current_question_index = patch.currentQuestionIndex;
     if ('questionStartedAt' in patch) supaPatch.question_started_at = patch.questionStartedAt;
     if ('submittedAt' in patch) supaPatch.submitted_at = patch.submittedAt;
@@ -640,6 +650,7 @@ export function sanitizeExamMeta(exam) {
     closesAt: exam.closesAt ?? null,
     assignedClasses: Array.isArray(exam.assignedClasses) ? exam.assignedClasses : [],
     classSchedules: exam.classSchedules || {},
+    scoringStructure: exam.scoringStructure ?? null,
     questionCount: (exam.questions || []).length,
     createdAt: exam.createdAt,
   };
@@ -700,23 +711,167 @@ export async function persistExamImageIfLarge(rawImg, examId = 'exam', qId = 'q'
   return img;
 }
 
+export const SCORING_STRUCTURE_PRESETS = {
+  periodic_90: {
+    preset: 'periodic_90',
+    label: 'Kiểm tra định kì 90 phút',
+    durationMinutes: 90,
+    expectedCounts: { mcq: 12, tf: 2, short: 4, essay: 3 },
+    mcqPoints: 0.25,
+    tfProgressive: { 1: 0.1, 2: 0.25, 3: 0.5, 4: 1.0 },
+    shortPoints: 0.5,
+    essayPoints: 1.0,
+  },
+  regular_15: {
+    preset: 'regular_15',
+    label: 'Kiểm tra thường xuyên (10–20 phút)',
+    durationMinutes: 15,
+    expectedCounts: { mcq: 6, tf: 2, short: 2, essay: 0 },
+    mcqPoints: 0.5,
+    tfProgressive: { 1: 0.25, 2: 0.5, 3: 1.0, 4: 1.5 },
+    shortPoints: 2.0,
+    essayPoints: 0,
+  },
+};
+
+export function getDefaultQuestionLevel(qType) {
+  if (qType === 'true_false' || qType === 'short_answer') return 'thong_hieu';
+  if (qType === 'essay') return 'van_dung';
+  return 'nhan_biet';
+}
+
+export function normalizeQuestionTypeBucket(qType) {
+  if (qType === 'true_false') return 'tf';
+  if (qType === 'short_answer') return 'short';
+  if (qType === 'essay') return 'essay';
+  return 'mcq';
+}
+
+export function normalizeScoringStructure(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const preset = String(raw.preset || '').trim();
+  if (!preset || preset === 'legacy' || preset === 'none') return null;
+  const base = SCORING_STRUCTURE_PRESETS[preset] || {
+    preset: 'custom',
+    label: 'Tùy chỉnh',
+    mcqPoints: 0.25,
+    tfProgressive: { 1: 0.1, 2: 0.25, 3: 0.5, 4: 1.0 },
+    shortPoints: 0.5,
+    essayPoints: 1.0,
+    expectedCounts: null,
+  };
+  const tfSrc = raw.tfProgressive && typeof raw.tfProgressive === 'object' ? raw.tfProgressive : base.tfProgressive;
+  const tfProgressive = {
+    1: Number(tfSrc[1] ?? tfSrc['1'] ?? base.tfProgressive[1]),
+    2: Number(tfSrc[2] ?? tfSrc['2'] ?? base.tfProgressive[2]),
+    3: Number(tfSrc[3] ?? tfSrc['3'] ?? base.tfProgressive[3]),
+    4: Number(tfSrc[4] ?? tfSrc['4'] ?? base.tfProgressive[4]),
+  };
+  const essayPerQuestion = Array.isArray(raw.essayPerQuestion)
+    ? raw.essayPerQuestion.map((v) => Math.max(0, Number(v) || 0))
+    : undefined;
+  return {
+    preset: SCORING_STRUCTURE_PRESETS[preset] ? preset : 'custom',
+    label: raw.label || base.label,
+    mcqPoints: Math.max(0, Number(raw.mcqPoints ?? base.mcqPoints) || 0),
+    shortPoints: Math.max(0, Number(raw.shortPoints ?? base.shortPoints) || 0),
+    essayPoints: Math.max(0, Number(raw.essayPoints ?? base.essayPoints) || 0),
+    essayPerQuestion,
+    tfProgressive,
+    expectedCounts: raw.expectedCounts !== undefined ? raw.expectedCounts : (base.expectedCounts || null),
+  };
+}
+
+export function getQuestionMaxPoints(q, exam, origIdx = 0, essayIdx = 0) {
+  const ss = exam?.scoringStructure;
+  if (!ss) return 1;
+  if (q.type === 'true_false') return Number(ss.tfProgressive?.[4] ?? 1);
+  if (q.type === 'short_answer') return Number(ss.shortPoints ?? 0.5);
+  if (q.type === 'essay') {
+    if (q.maxScore !== undefined && q.maxScore !== null && Number.isFinite(Number(q.maxScore))) {
+      return Number(q.maxScore);
+    }
+    if (Array.isArray(ss.essayPerQuestion) && ss.essayPerQuestion[essayIdx] !== undefined) {
+      return Number(ss.essayPerQuestion[essayIdx]);
+    }
+    return Number(ss.essayPoints ?? 1);
+  }
+  return Number(ss.mcqPoints ?? 0.25);
+}
+
+export function computeExamTotalMaxPoints(exam) {
+  const qs = Array.isArray(exam?.questions) ? exam.questions : [];
+  if (!exam?.scoringStructure) return qs.length || 1;
+  let total = 0;
+  let essayIdx = 0;
+  qs.forEach((q, idx) => {
+    total += getQuestionMaxPoints(q, exam, idx, essayIdx);
+    if (q.type === 'essay') essayIdx += 1;
+  });
+  return Math.round(total * 100) / 100;
+}
+
+export function validateExamAgainstStructure(questions = [], rawStructure = null) {
+  const ss = normalizeScoringStructure(rawStructure);
+  const actualCounts = { mcq: 0, tf: 0, short: 0, essay: 0 };
+  let totalPoints = 0;
+  let essayIdx = 0;
+  const fakeExam = { scoringStructure: ss, questions };
+  questions.forEach((q, idx) => {
+    const bucket = normalizeQuestionTypeBucket(q.type);
+    actualCounts[bucket] += 1;
+    totalPoints += getQuestionMaxPoints(q, fakeExam, idx, essayIdx);
+    if (q.type === 'essay') essayIdx += 1;
+  });
+  totalPoints = Math.round(totalPoints * 100) / 100;
+
+  const mismatches = [];
+  if (ss?.expectedCounts) {
+    const labels = {
+      mcq: 'trắc nghiệm',
+      tf: 'Đúng/Sai',
+      short: 'trả lời ngắn',
+      essay: 'tự luận',
+    };
+    for (const key of ['mcq', 'tf', 'short', 'essay']) {
+      const exp = Number(ss.expectedCounts[key] ?? 0);
+      const act = actualCounts[key];
+      if (exp !== act) {
+        mismatches.push(`Cấu trúc cần ${exp} câu ${labels[key]}, đề có ${act}`);
+      }
+    }
+  }
+  const totalWarning = ss && Math.abs(totalPoints - 10) > 0.001
+    ? `Tổng điểm hiện tại là ${totalPoints} (khác 10 điểm).`
+    : '';
+  return { actualCounts, totalPoints, mismatches, totalWarning };
+}
+
 function normalizeQuestionsInput(questions) {
-  return questions.map((q, idx) => ({
-    id: String(q.id || `q_${idx + 1}`),
-    type: q.type || 'static',
-    prompt: String(q.prompt || q.question || '').trim(),
-    promptTemplate: q.promptTemplate ? String(q.promptTemplate).trim() : undefined,
-    minRoot: q.minRoot !== undefined ? Number(q.minRoot) : undefined,
-    maxRoot: q.maxRoot !== undefined ? Number(q.maxRoot) : undefined,
-    params: q.params || undefined,
-    optionTemplates: Array.isArray(q.optionTemplates) ? q.optionTemplates.map(String) : undefined,
-    options: Array.isArray(q.options) ? q.options.map((o) => String(o)) : [],
-    correctIndex: Number(q.correctIndex ?? 0),
-    correctBooleans: Array.isArray(q.correctBooleans) ? q.correctBooleans.map((b) => Boolean(b)) : undefined,
-    correctAnswer: q.correctAnswer !== undefined ? String(q.correctAnswer).trim() : undefined,
-    image: normalizeQuestionImage(q.image),
-    explanation: String(q.explanation || ''),
-  }));
+  return questions.map((q, idx) => {
+    const qType = q.type || 'static';
+    const validLevels = ['nhan_biet', 'thong_hieu', 'van_dung'];
+    const level = validLevels.includes(q.level) ? q.level : getDefaultQuestionLevel(qType);
+    return {
+      id: String(q.id || `q_${idx + 1}`),
+      type: qType,
+      level,
+      prompt: String(q.prompt || q.question || '').trim(),
+      promptTemplate: q.promptTemplate ? String(q.promptTemplate).trim() : undefined,
+      minRoot: q.minRoot !== undefined ? Number(q.minRoot) : undefined,
+      maxRoot: q.maxRoot !== undefined ? Number(q.maxRoot) : undefined,
+      params: q.params || undefined,
+      optionTemplates: Array.isArray(q.optionTemplates) ? q.optionTemplates.map(String) : undefined,
+      options: Array.isArray(q.options) ? q.options.map((o) => String(o)) : [],
+      correctIndex: Number(q.correctIndex ?? 0),
+      correctBooleans: Array.isArray(q.correctBooleans) ? q.correctBooleans.map((b) => Boolean(b)) : undefined,
+      correctAnswer: q.correctAnswer !== undefined ? String(q.correctAnswer).trim() : undefined,
+      maxScore: q.maxScore !== undefined && q.maxScore !== null && q.maxScore !== '' ? Number(q.maxScore) : undefined,
+      gradingGuide: q.gradingGuide ? String(q.gradingGuide).trim() : '',
+      image: normalizeQuestionImage(q.image),
+      explanation: String(q.explanation || ''),
+    };
+  });
 }
 
 async function resolveQuestionsImages(questions, examId) {
@@ -798,6 +953,7 @@ export async function createExam({
   closesAt = null,
   assignedClasses = undefined,
   classSchedules = undefined,
+  scoringStructure = undefined,
   questions = [],
 }) {
   const cleanTitle = String(title || '').trim();
@@ -830,6 +986,7 @@ export async function createExam({
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     assignedClasses: cleanClasses,
     classSchedules: cleanMode === 'practice' ? {} : outSched,
+    scoringStructure: normalizeScoringStructure(scoringStructure),
     questions: normalizedQuestions,
     createdAt: new Date().toISOString(),
   };
@@ -852,6 +1009,7 @@ export async function updateExam({
   closesAt = null,
   assignedClasses = undefined,
   classSchedules = undefined,
+  scoringStructure = undefined,
   questions = [],
 }) {
   if (!id) return { ok: false, status: 400, message: 'Thiếu mã đề cần cập nhật.' };
@@ -887,6 +1045,7 @@ export async function updateExam({
     closesAt: Number.isFinite(parsedClosesAt) ? parsedClosesAt : null,
     assignedClasses: cleanClasses,
     classSchedules: cleanMode === 'practice' ? {} : outSched,
+    scoringStructure: scoringStructure !== undefined ? normalizeScoringStructure(scoringStructure) : (existing.scoringStructure ?? null),
     questions: resolvedQuestions,
   };
   await dbUpdateExam(updated);
@@ -927,8 +1086,9 @@ export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.no
   const mine = allSubmitted.filter((a) => a.studentId === studentId);
   return mine.map((a) => {
     const exam = examMap.get(a.examId);
-    const total = a.total || exam?.questions?.length || 1;
-    const score10 = Math.round((Number(a.score || 0) / total) * 10 * 10) / 10;
+    const evalRes = exam ? evaluateAttemptQuestions(exam, a) : null;
+    const total = evalRes ? evalRes.total : (a.total || exam?.questions?.length || 1);
+    const score10 = evalRes ? evalRes.score10 : Math.round((Number(a.score || 0) / total) * 10 * 10) / 10;
     const answersOpenAt = exam ? getClassScheduleForStudent(exam, a.className, nowMs).answersOpenAt : null;
     const isPractice = exam?.examMode === 'practice';
     const reviewLocked = isPractice ? false : Boolean(answersOpenAt && nowMs < answersOpenAt);
@@ -941,6 +1101,10 @@ export async function getStudentSubmittedExamsSummary(studentId, nowMs = Date.no
       score: a.score,
       total,
       score10,
+      objectiveScore: evalRes?.objectiveScore ?? a.score,
+      objectiveMax: evalRes?.objectiveMax ?? total,
+      essayPending: Boolean(evalRes?.essayPending),
+      hasStructuredScoring: Boolean(evalRes?.hasStructuredScoring),
       durationSeconds: a.durationSeconds || 0,
       leaveCount: a.leaveCount || 0,
       startedAt: a.startedAt,
@@ -968,11 +1132,14 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
   const allQuestions = questionOrder.map((origQi, displayIdx) => {
     const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
     const optOrder = optionOrders[origQi] || [];
+    const maxPoints = getQuestionMaxPoints(q, exam, origQi, origQi);
     if (q.type === 'true_false') {
       return {
         displayIndex: displayIdx,
         qId: q.id,
         type: 'true_false',
+        level: q.level || 'thong_hieu',
+        maxPoints,
         prompt: q.prompt,
         image: q.image || undefined,
         statements: (q.options || []).map((label, i) => ({ index: i, label })),
@@ -984,6 +1151,20 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
         displayIndex: displayIdx,
         qId: q.id,
         type: 'short_answer',
+        level: q.level || 'thong_hieu',
+        maxPoints,
+        prompt: q.prompt,
+        image: q.image || undefined,
+        options: [],
+      };
+    }
+    if (q.type === 'essay') {
+      return {
+        displayIndex: displayIdx,
+        qId: q.id,
+        type: 'essay',
+        level: q.level || 'van_dung',
+        maxPoints,
         prompt: q.prompt,
         image: q.image || undefined,
         options: [],
@@ -993,6 +1174,8 @@ function buildStudentExamView(exam, attempt, nowMs = Date.now()) {
       displayIndex: displayIdx,
       qId: q.id,
       type: 'mcq',
+      level: q.level || 'nhan_biet',
+      maxPoints,
       prompt: q.prompt,
       image: q.image || undefined,
       options: optOrder.map((origOi, displayOi) => ({
@@ -1389,7 +1572,46 @@ function parseTfBool(val) {
   return null;
 }
 
-function gradeQuestionForReview(q, optOrder, rawChosen) {
+function gradeQuestionForReview(q, optOrder, rawChosen, ctx = {}) {
+  const ss = ctx.scoringStructure || null;
+  const maxPoints = ss ? getQuestionMaxPoints(q, { scoringStructure: ss }, ctx.origIdx || 0, ctx.essayIdx || 0) : 1;
+  const level = q.level || getDefaultQuestionLevel(q.type);
+
+  if (q.type === 'essay') {
+    const studentImages = Array.isArray(rawChosen?.images)
+      ? rawChosen.images
+      : (Array.isArray(rawChosen) ? rawChosen : []);
+    const eg = ctx.essayGrade || null;
+    const isConfirmed = eg && eg.confirmedScore !== undefined && eg.confirmedScore !== null && Number.isFinite(Number(eg.confirmedScore));
+    const points = isConfirmed ? Math.round(Number(eg.confirmedScore) * 100) / 100 : 0;
+    const isCorrect = isConfirmed && points >= maxPoints && maxPoints > 0;
+    return {
+      isCorrect,
+      points,
+      maxPoints,
+      essayPending: !isConfirmed,
+      wrongKey: null,
+      reviewItem: {
+        qId: q.id,
+        qType: 'essay',
+        level,
+        prompt: q.prompt,
+        image: q.image || undefined,
+        chosenOption: studentImages.length ? `Đã tải ${studentImages.length} ảnh bài làm` : 'Chưa tải ảnh',
+        studentImages,
+        correctOption: 'Tự luận',
+        isCorrect,
+        points,
+        maxPoints,
+        essayPending: !isConfirmed,
+        confirmedComment: eg?.confirmedComment || '',
+        aiSuggestedScore: eg?.aiSuggestedScore ?? null,
+        aiSuggestedComment: eg?.aiSuggestedComment || '',
+        explanation: q.explanation || '',
+      },
+    };
+  }
+
   if (q.type === 'true_false') {
     const stmts = q.options || [];
     const expected = q.correctBooleans || [];
@@ -1400,21 +1622,29 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
     for (let i = 0; i < stmts.length; i++) {
       if (chosenArr[i] !== null && chosenArr[i] === Boolean(expected[i])) subCorrect += 1;
     }
-    const points = stmts.length > 0 ? Math.round((subCorrect / stmts.length) * 100) / 100 : 0;
+    const points = ss
+      ? (subCorrect > 0 ? Number(ss.tfProgressive?.[subCorrect] ?? 0) : 0)
+      : (stmts.length > 0 ? Math.round((subCorrect / stmts.length) * 100) / 100 : 0);
     const isCorrect = stmts.length > 0 && subCorrect === stmts.length;
     const fmt = (arr) => arr.map((v, i) => `${letters[i]}) ${v === null ? '—' : v ? 'Đ' : 'S'}`).join(', ');
     return {
       isCorrect,
       points,
+      maxPoints,
       wrongKey: !isCorrect && anyAnswered ? `${q.id}:${chosenArr.map((v) => (v === null ? '_' : v ? 'T' : 'F')).join('')}` : null,
       reviewItem: {
         qId: q.id,
+        qType: 'true_false',
+        level,
         prompt: q.prompt,
         image: q.image || undefined,
         chosenOption: anyAnswered ? fmt(chosenArr) : null,
         correctOption: fmt(expected.map(Boolean)),
+        subCorrect,
+        subTotal: stmts.length,
         isCorrect,
         points,
+        maxPoints,
         explanation: q.explanation || '',
       },
     };
@@ -1423,19 +1653,23 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
   if (q.type === 'short_answer') {
     const chosenStr = rawChosen === undefined || rawChosen === null ? '' : String(rawChosen).trim();
     const isCorrect = isShortAnswerMatch(chosenStr, q.correctAnswer);
-    const points = isCorrect ? 1 : 0;
+    const points = isCorrect ? maxPoints : 0;
     return {
       isCorrect,
       points,
+      maxPoints,
       wrongKey: !isCorrect && chosenStr ? `${q.id}:${chosenStr.toLowerCase()}` : null,
       reviewItem: {
         qId: q.id,
+        qType: 'short_answer',
+        level,
         prompt: q.prompt,
         image: q.image || undefined,
         chosenOption: chosenStr || null,
         correctOption: q.correctAnswer || '',
         isCorrect,
         points,
+        maxPoints,
         explanation: q.explanation || '',
       },
     };
@@ -1447,21 +1681,89 @@ function gradeQuestionForReview(q, optOrder, rawChosen) {
       ? optOrder[chosenDisplayIdx]
       : null;
   const isCorrect = chosenOrigIdx !== null && chosenOrigIdx === q.correctIndex;
-  const points = isCorrect ? 1 : 0;
+  const points = isCorrect ? maxPoints : 0;
   return {
     isCorrect,
     points,
+    maxPoints,
     wrongKey: !isCorrect && chosenOrigIdx !== null ? `${q.id}:${chosenOrigIdx}` : null,
     reviewItem: {
       qId: q.id,
+      qType: 'mcq',
+      level,
       prompt: q.prompt,
       image: q.image || undefined,
       chosenOption: chosenOrigIdx !== null ? q.options[chosenOrigIdx] : null,
       correctOption: q.options[q.correctIndex],
       isCorrect,
       points,
+      maxPoints,
       explanation: q.explanation || '',
     },
+  };
+}
+
+function evaluateAttemptQuestions(exam, attempt, answersOverride = null) {
+  const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
+  const ans = answersOverride || attempt.answers || {};
+  const essayGrades = attempt.essayGrades || {};
+  const ss = exam.scoringStructure || null;
+  const essayIndexByOrig = new Map();
+  let eIdx = 0;
+  (exam.questions || []).forEach((q, i) => {
+    if (q.type === 'essay') {
+      essayIndexByOrig.set(i, eIdx);
+      eIdx += 1;
+    }
+  });
+
+  let totalPoints = 0;
+  let totalMax = 0;
+  let objectiveScore = 0;
+  let objectiveMax = 0;
+  let essayPending = false;
+  const wrongPairs = [];
+  const review = [];
+
+  for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
+    const origQi = questionOrder[displayQi];
+    const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
+    const optOrder = optionOrders[origQi] || [];
+    const rawChosen = ans[q.id] ?? ans[String(displayQi)];
+    const { points, maxPoints, essayPending: qPending, wrongKey, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen, {
+      scoringStructure: ss,
+      origIdx: origQi,
+      essayIdx: essayIndexByOrig.get(origQi) || 0,
+      essayGrade: essayGrades[q.id] || null,
+    });
+    totalPoints += points;
+    totalMax += maxPoints;
+    if (q.type === 'essay') {
+      if (qPending) essayPending = true;
+    } else {
+      objectiveScore += points;
+      objectiveMax += maxPoints;
+    }
+    if (wrongKey) wrongPairs.push(wrongKey);
+    review.push(reviewItem);
+  }
+
+  const finalScore = Math.round(totalPoints * 100) / 100;
+  const roundedTotal = ss ? (Math.round(totalMax * 100) / 100 || 1) : (exam.questions.length || 1);
+  const score10 = ss
+    ? (roundedTotal > 0 ? Math.round((finalScore / roundedTotal) * 10 * 100) / 100 : 0)
+    : Math.round((finalScore / roundedTotal) * 10 * 10) / 10;
+
+  return {
+    finalScore,
+    total: roundedTotal,
+    score10,
+    objectiveScore: Math.round(objectiveScore * 100) / 100,
+    objectiveMax: Math.round(objectiveMax * 100) / 100,
+    essayPending,
+    hasStructuredScoring: Boolean(ss),
+    wrongSignature: wrongPairs.sort().join('|'),
+    review,
   };
 }
 
@@ -1479,7 +1781,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
   if (attempt.status === 'submitted') {
     const ansOpenAt = isPractice ? null : getClassScheduleForStudent(exam, attempt.className, nowMs).answersOpenAt;
     const revLocked = isPractice ? false : Boolean(ansOpenAt && nowMs < ansOpenAt);
-    const total = attempt.total || exam.questions.length || 1;
+    const evalRes = evaluateAttemptQuestions(exam, attempt);
     return {
       ok: true,
       alreadySubmitted: true,
@@ -1490,7 +1792,11 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
         examMode: isPractice ? 'practice' : 'official',
         score: attempt.score,
         total: attempt.total,
-        score10: Math.round((Number(attempt.score || 0) / total) * 10 * 10) / 10,
+        score10: evalRes.score10,
+        objectiveScore: evalRes.objectiveScore,
+        objectiveMax: evalRes.objectiveMax,
+        essayPending: evalRes.essayPending,
+        hasStructuredScoring: evalRes.hasStructuredScoring,
         startedAt: attempt.startedAt,
         submittedAt: attempt.submittedAt,
         durationSeconds: attempt.durationSeconds,
@@ -1510,7 +1816,6 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
   const durationSeconds = Math.max(1, Math.min(maxSec, Math.round((effectiveNow - attempt.startedAt) / 1000)));
   const finalSubmittedAt = isExpired ? attempt.expiresAt : nowMs;
 
-  const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
   const lockedSet = new Set(Array.isArray(attempt.lockedQuestions) ? attempt.lockedQuestions : []);
   const mergedAnswers = { ...(attempt.answers || {}), ...(answers || {}) };
   for (const lockedQId of lockedSet) {
@@ -1518,32 +1823,15 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       mergedAnswers[lockedQId] = attempt.answers[lockedQId];
     }
   }
-  let totalPoints = 0;
-  const wrongPairs = [];
-  const review = [];
-
-  for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
-    const origQi = questionOrder[displayQi];
-    const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
-    const optOrder = optionOrders[origQi] || [];
-    const rawChosen = mergedAnswers[q.id] ?? mergedAnswers[String(displayQi)];
-    const { points, wrongKey, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
-    totalPoints += points;
-    if (wrongKey) wrongPairs.push(wrongKey);
-    review.push(reviewItem);
-  }
-
-  const finalScore = Math.round(totalPoints * 100) / 100;
-  const total = exam.questions.length || 1;
-  const score10 = Math.round((finalScore / total) * 10 * 10) / 10;
+  const evalRes = evaluateAttemptQuestions(exam, attempt, mergedAnswers);
   const finalReason = String(submitReason || (isExpired ? 'Tự nộp khi hết thời gian' : 'Tự nộp bài')).trim();
   const patch = {
     answers: mergedAnswers,
     submittedAt: finalSubmittedAt,
     durationSeconds,
-    score: finalScore,
-    total: exam.questions.length,
-    wrongSignature: wrongPairs.sort().join('|'),
+    score: evalRes.finalScore,
+    total: evalRes.total,
+    wrongSignature: evalRes.wrongSignature,
     status: 'submitted',
     autoSubmitted: Boolean(autoSubmitted || isExpired),
     submitReason: finalReason,
@@ -1563,7 +1851,11 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       examMode: isPractice ? 'practice' : 'official',
       score: patch.score,
       total: patch.total,
-      score10,
+      score10: evalRes.score10,
+      objectiveScore: evalRes.objectiveScore,
+      objectiveMax: evalRes.objectiveMax,
+      essayPending: evalRes.essayPending,
+      hasStructuredScoring: evalRes.hasStructuredScoring,
       startedAt: attempt.startedAt,
       submittedAt: finalSubmittedAt,
       durationSeconds: patch.durationSeconds,
@@ -1572,7 +1864,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       submitReason: finalReason,
       reviewLocked,
       reviewLockedUntil: reviewLocked ? answersOpenAt : null,
-      review: reviewLocked ? null : review,
+      review: reviewLocked ? null : evalRes.review,
     },
   };
 }
@@ -1583,22 +1875,9 @@ export async function regradeExamAttempts(examId) {
   const submitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
   const changes = [];
   for (const att of submitted) {
-    const { questionOrder, optionOrders } = buildShuffledMapping(exam, att.seed);
-    let totalPoints = 0;
-    const wrongPairs = [];
-    for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
-      const origQi = questionOrder[displayQi];
-      const q = materializeQuestion(exam.questions[origQi], att.seed, origQi);
-      const optOrder = optionOrders[origQi] || [];
-      const rawChosen = (att.answers || {})[q.id] ?? (att.answers || {})[String(displayQi)];
-      const { points, wrongKey } = gradeQuestionForReview(q, optOrder, rawChosen);
-      totalPoints += points;
-      if (wrongKey) wrongPairs.push(wrongKey);
-    }
-    const newScore = Math.round(totalPoints * 100) / 100;
-    const newSig = wrongPairs.sort().join('|');
-    if (newScore !== att.score || newSig !== att.wrongSignature) {
-      await dbUpdateAttempt(att.id, { score: newScore, wrongSignature: newSig, total: exam.questions.length });
+    const evalRes = evaluateAttemptQuestions(exam, att);
+    if (evalRes.finalScore !== att.score || evalRes.wrongSignature !== att.wrongSignature || evalRes.total !== att.total) {
+      await dbUpdateAttempt(att.id, { score: evalRes.finalScore, wrongSignature: evalRes.wrongSignature, total: evalRes.total });
     }
     changes.push({
       attemptId: att.id,
@@ -1606,8 +1885,8 @@ export async function regradeExamAttempts(examId) {
       studentName: att.studentName,
       className: att.className,
       oldScore: att.score,
-      newScore,
-      total: exam.questions.length,
+      newScore: evalRes.finalScore,
+      total: evalRes.total,
     });
   }
   return { ok: true, count: changes.length, changes };
@@ -1631,24 +1910,12 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
       message: 'Chưa đến giờ mở đáp án cho lớp của em, chưa thể xem kết quả chi tiết.',
     };
   }
-  const { questionOrder, optionOrders } = buildShuffledMapping(exam, attempt.seed);
-  const ans = attempt.answers || {};
+  const evalRes = evaluateAttemptQuestions(exam, attempt);
   const whyCache = attempt.whyWrongCache || {};
-  const review = [];
-  for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
-    const origQi = questionOrder[displayQi];
-    const q = materializeQuestion(exam.questions[origQi], attempt.seed, origQi);
-    const optOrder = optionOrders[origQi] || [];
-    const rawChosen = ans[q.id] ?? ans[String(displayQi)];
-    const { reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
-    review.push({
-      ...reviewItem,
-      qType: q.type || 'static',
-      whyWrong: whyCache[q.id] || '',
-    });
-  }
-  const total = attempt.total || exam.questions.length || 1;
-  const score10 = Math.round((Number(attempt.score || 0) / total) * 10 * 10) / 10;
+  const review = evalRes.review.map((item) => ({
+    ...item,
+    whyWrong: whyCache[item.qId] || '',
+  }));
   return {
     ok: true,
     attemptId: attempt.id,
@@ -1657,8 +1924,12 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
     examMode: exam.examMode === 'practice' ? 'practice' : 'official',
     grade: exam.grade,
     score: attempt.score,
-    total: attempt.total,
-    score10,
+    total: evalRes.total,
+    score10: evalRes.score10,
+    objectiveScore: evalRes.objectiveScore,
+    objectiveMax: evalRes.objectiveMax,
+    essayPending: evalRes.essayPending,
+    hasStructuredScoring: evalRes.hasStructuredScoring,
     startedAt: attempt.startedAt,
     submittedAt: attempt.submittedAt,
     durationSeconds: attempt.durationSeconds,
@@ -1883,18 +2154,52 @@ export async function buildExamClassReport({ examId, className = '', students = 
     questionOrder.forEach((origQi, dIdx) => displayIdxByOrig.set(origQi, dIdx));
 
     const items = [];
+    const ss = exam.scoringStructure || null;
     let totalPoints = 0;
+    let totalMaxPoints = 0;
+    let essayIdx = 0;
+    let essayPending = false;
+    const levelBreakdown = {
+      nhan_biet: { earned: 0, max: 0 },
+      thong_hieu: { earned: 0, max: 0 },
+      van_dung: { earned: 0, max: 0 },
+    };
+    const typeBreakdown = {
+      mcq: { earned: 0, max: 0 },
+      tf: { earned: 0, max: 0 },
+      short: { earned: 0, max: 0 },
+      essay: { earned: 0, max: 0 },
+    };
+
     for (let origQi = 0; origQi < qCount; origQi++) {
       const q = materializeQuestion(exam.questions[origQi], att.seed, origQi);
       const optOrder = optionOrders[origQi] || [];
       const displayQi = displayIdxByOrig.get(origQi);
       const rawChosen = (att.answers || {})[q.id] ?? (att.answers || {})[String(displayQi)];
-      const { isCorrect, points, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen);
+      const curEssayIdx = q.type === 'essay' ? essayIdx++ : 0;
+      const { isCorrect, points, maxPoints, essayPending: qPending, reviewItem } = gradeQuestionForReview(q, optOrder, rawChosen, {
+        scoringStructure: ss,
+        origIdx: origQi,
+        essayIdx: curEssayIdx,
+        essayGrade: (att.essayGrades || {})[q.id] || null,
+      });
       totalPoints += points;
+      totalMaxPoints += maxPoints;
+      if (qPending) essayPending = true;
+      const lvl = q.level || getDefaultQuestionLevel(q.type);
+      if (levelBreakdown[lvl]) {
+        levelBreakdown[lvl].earned = Math.round((levelBreakdown[lvl].earned + points) * 100) / 100;
+        levelBreakdown[lvl].max = Math.round((levelBreakdown[lvl].max + maxPoints) * 100) / 100;
+      }
+      const bucket = normalizeQuestionTypeBucket(q.type);
+      if (typeBreakdown[bucket]) {
+        typeBreakdown[bucket].earned = Math.round((typeBreakdown[bucket].earned + points) * 100) / 100;
+        typeBreakdown[bucket].max = Math.round((typeBreakdown[bucket].max + maxPoints) * 100) / 100;
+      }
       if (isCorrect) {
         qCorrectCounts[origQi] += 1;
-      } else if (points > 0) {
-        qCorrectCounts[origQi] += points;
+      } else if (maxPoints > 0 && points > 0) {
+        qCorrectCounts[origQi] += Math.min(1, points / maxPoints);
       }
       let subItems = null;
       if (q.type === 'true_false') {
@@ -1917,6 +2222,12 @@ export async function buildExamClassReport({ examId, className = '', students = 
         qNumber: origQi + 1,
         qId: q.id,
         type: q.type || 'static',
+        level: lvl,
+        points,
+        maxPoints,
+        subCorrect: reviewItem.subCorrect ?? null,
+        subTotal: reviewItem.subTotal ?? null,
+        essayPending: Boolean(qPending),
         promptSummary: q.prompt,
         image: q.image || undefined,
         chosenOption: reviewItem.chosenOption || 'Chưa trả lời',
@@ -1927,8 +2238,10 @@ export async function buildExamClassReport({ examId, className = '', students = 
     }
 
     const finalScore = Math.round(totalPoints * 100) / 100;
-    const total = qCount || att.total || 1;
-    const score10 = Math.round((finalScore / total) * 10 * 10) / 10;
+    const total = ss ? (Math.round(totalMaxPoints * 100) / 100 || 1) : (qCount || att.total || 1);
+    const score10 = ss
+      ? (total > 0 ? Math.round((finalScore / total) * 10 * 100) / 100 : 0)
+      : Math.round((finalScore / total) * 10 * 10) / 10;
     scores10.push(score10);
     if (score10 >= 8) levels.gioi += 1;
     else if (score10 >= 6.5) levels.kha += 1;
@@ -1958,6 +2271,9 @@ export async function buildExamClassReport({ examId, className = '', students = 
       score: finalScore,
       total,
       score10,
+      essayPending,
+      levelBreakdown,
+      typeBreakdown,
       durationSeconds: att.durationSeconds || 0,
       leaveCount: att.leaveCount || 0,
       submitReason: att.submitReason || '',
@@ -2146,4 +2462,116 @@ export async function mergeStudentExamAttempts({ sourceId, targetId, targetName 
   }
 
   return { ok: true, movedAttempts };
+}
+
+export async function getEssayGradingList(examId) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const essayQuestions = [];
+  let essayIdx = 0;
+  (exam.questions || []).forEach((q, origIdx) => {
+    if (q.type === 'essay') {
+      essayQuestions.push({
+        qId: q.id,
+        qNumber: origIdx + 1,
+        prompt: q.prompt,
+        gradingGuide: q.gradingGuide || '',
+        maxPoints: getQuestionMaxPoints(q, exam, origIdx, essayIdx),
+      });
+      essayIdx += 1;
+    }
+  });
+  const submitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
+  const attempts = submitted.map((att) => {
+    const items = essayQuestions.map((eq) => {
+      const raw = (att.answers || {})[eq.qId];
+      const images = Array.isArray(raw?.images) ? raw.images : (Array.isArray(raw) ? raw : []);
+      const eg = (att.essayGrades || {})[eq.qId] || null;
+      return {
+        qId: eq.qId,
+        qNumber: eq.qNumber,
+        prompt: eq.prompt,
+        gradingGuide: eq.gradingGuide,
+        maxPoints: eq.maxPoints,
+        images,
+        aiSuggestedScore: eg?.aiSuggestedScore ?? null,
+        aiSuggestedComment: eg?.aiSuggestedComment || '',
+        confirmedScore: eg?.confirmedScore ?? null,
+        confirmedComment: eg?.confirmedComment || '',
+        confirmedAt: eg?.confirmedAt || null,
+      };
+    });
+    return {
+      attemptId: att.id,
+      studentId: att.studentId,
+      studentName: att.studentName,
+      className: att.className,
+      score: att.score,
+      total: att.total,
+      items,
+    };
+  });
+  return { ok: true, exam: sanitizeExamMeta(exam), essayQuestions, attempts };
+}
+
+export async function saveEssayAiProposal({ attemptId, qId, aiSuggestedScore, aiSuggestedComment }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+  const essayGrades = { ...(attempt.essayGrades || {}) };
+  const prev = essayGrades[qId] || {};
+  essayGrades[qId] = {
+    ...prev,
+    aiSuggestedScore: Number.isFinite(Number(aiSuggestedScore)) ? Number(aiSuggestedScore) : null,
+    aiSuggestedComment: String(aiSuggestedComment || ''),
+  };
+  await dbUpdateAttempt(attempt.id, { essayGrades });
+  return { ok: true, essayGrade: essayGrades[qId] };
+}
+
+export async function confirmEssayGrade({ attemptId, qId, confirmedScore, confirmedComment = '', confirmedBy = 'admin' }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+
+  let maxPts = 1;
+  let essayIdx = 0;
+  (exam.questions || []).forEach((q, idx) => {
+    if (q.id === qId) maxPts = getQuestionMaxPoints(q, exam, idx, essayIdx);
+    if (q.type === 'essay') essayIdx += 1;
+  });
+
+  const numScore = Number(confirmedScore);
+  if (!Number.isFinite(numScore) || numScore < 0 || numScore > maxPts) {
+    return { ok: false, status: 400, message: `Điểm xác nhận phải từ 0 đến ${maxPts}.` };
+  }
+  const roundedScore = Math.round(numScore * 100) / 100;
+  const essayGrades = { ...(attempt.essayGrades || {}) };
+  const prev = essayGrades[qId] || {};
+  essayGrades[qId] = {
+    ...prev,
+    confirmedScore: roundedScore,
+    confirmedComment: String(confirmedComment || ''),
+    confirmedBy,
+    confirmedAt: Date.now(),
+  };
+
+  attempt.essayGrades = essayGrades;
+  const evalRes = evaluateAttemptQuestions(exam, attempt);
+  await dbUpdateAttempt(attempt.id, {
+    essayGrades,
+    score: evalRes.finalScore,
+    total: evalRes.total,
+  });
+
+  return {
+    ok: true,
+    essayGrade: essayGrades[qId],
+    score: evalRes.finalScore,
+    total: evalRes.total,
+    score10: evalRes.score10,
+    essayPending: evalRes.essayPending,
+  };
 }

@@ -1920,3 +1920,170 @@ test('41. Score report: no CURRICULUM_DATA in browser, ai-comment endpoint, no g
     await deleteExamById(created.exam.id);
   }
 });
+
+test('42. Scoring structure presets (periodic_90, regular_15), essay parsing & confirmation, and structure mismatch validation', async () => {
+  const { parseExamText, validateParsedQuestions } = await import('../examParser.js');
+  const {
+    SCORING_STRUCTURE_PRESETS,
+    validateExamAgainstStructure,
+    confirmEssayGrade,
+    regradeExamAttempts,
+    getExamReviewAfterClose,
+  } = await import('../examMode.js');
+
+  // 1) Parse essay question with Điểm and Hướng dẫn chấm
+  const { questions: parsed } = parseExamText(`Câu 1 (Tự luận). Giải phương trình $x^2 - 4 = 0$.
+Điểm: 1
+Hướng dẫn chấm:
+Bước 1: Chuyển vế $x^2 = 4$ (0,5đ)
+Bước 2: Kết luận $x = \\pm 2$ (0,5đ)`);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].type, 'essay');
+  assert.equal(parsed[0].maxScore, 1);
+  assert.match(parsed[0].gradingGuide, /Bước 1/);
+  assert.equal(validateParsedQuestions(parsed).length, 0);
+
+  // 2) Mismatch validation: 10 MCQ instead of 12
+  const tenMcq = Array.from({ length: 10 }, (_, i) => ({
+    id: `m${i + 1}`,
+    type: 'static',
+    prompt: `MCQ ${i + 1}`,
+    options: ['A', 'B', 'C', 'D'],
+    correctIndex: 0,
+  }));
+  const mismatchRes = validateExamAgainstStructure(tenMcq, SCORING_STRUCTURE_PRESETS.periodic_90);
+  assert.ok(mismatchRes.mismatches.some((m) => /Cấu trúc cần 12 câu trắc nghiệm, đề có 10/.test(m)));
+  assert.ok(mismatchRes.totalWarning);
+
+  // 3) Periodic 90 min exam: 12 MCQ + 2 TF + 4 Short + 3 Essay = 10 pts
+  const periodicQs = [
+    ...Array.from({ length: 12 }, (_, i) => ({ id: `pm${i + 1}`, type: 'static', prompt: `M${i + 1}`, options: ['A', 'B', 'C', 'D'], correctIndex: 0 })),
+    { id: 'ptf1', type: 'true_false', prompt: 'TF1', options: ['a', 'b', 'c', 'd'], correctBooleans: [true, false, true, false] },
+    { id: 'ptf2', type: 'true_false', prompt: 'TF2', options: ['a', 'b', 'c', 'd'], correctBooleans: [true, true, false, false] },
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `ps${i + 1}`, type: 'short_answer', prompt: `S${i + 1}`, correctAnswer: '5' })),
+    ...Array.from({ length: 3 }, (_, i) => ({ id: `pe${i + 1}`, type: 'essay', prompt: `E${i + 1}`, maxScore: 1, gradingGuide: 'Step 1' })),
+  ];
+  const pCheck = validateExamAgainstStructure(periodicQs, SCORING_STRUCTURE_PRESETS.periodic_90);
+  assert.equal(pCheck.mismatches.length, 0);
+  assert.equal(pCheck.totalPoints, 10);
+
+  const periodicCreated = await createExam({
+    title: 'Đề định kì 90 phút',
+    grade: 9,
+    durationMinutes: 90,
+    assignedClasses: ['9/1'],
+    scoringStructure: SCORING_STRUCTURE_PRESETS.periodic_90,
+    questions: periodicQs,
+  });
+
+  // Regular 15 min exam: 6 MCQ*0.5 + 2 TF*(1.5 max) + 2 Short*2 = 10 pts
+  const regularQs = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `rm${i + 1}`, type: 'static', prompt: `RM${i + 1}`, options: ['A', 'B', 'C', 'D'], correctIndex: 0 })),
+    { id: 'rtf1', type: 'true_false', prompt: 'RTF1', options: ['a', 'b', 'c', 'd'], correctBooleans: [true, false, true, false] },
+    { id: 'rtf2', type: 'true_false', prompt: 'RTF2', options: ['a', 'b', 'c', 'd'], correctBooleans: [true, true, false, false] },
+    { id: 'rs1', type: 'short_answer', prompt: 'RS1', correctAnswer: '10' },
+    { id: 'rs2', type: 'short_answer', prompt: 'RS2', correctAnswer: '20' },
+  ];
+  const regularCreated = await createExam({
+    title: 'Đề thường xuyên 15 phút',
+    grade: 9,
+    durationMinutes: 15,
+    assignedClasses: ['9/1'],
+    scoringStructure: SCORING_STRUCTURE_PRESETS.regular_15,
+    questions: regularQs,
+  });
+
+  try {
+    // Periodic: test grading + unconfirmed essay + confirmed 0.75
+    const pAtt = await startExamAttempt({ examId: periodicCreated.exam.id, studentId: 'stu_p42', studentName: 'HS Dinh Ki', className: '9/1' });
+    assert.equal(pAtt.ok, true);
+    // Ensure gradingGuide is NOT sent to student
+    const essayClientQ = pAtt.attempt.questions.find((q) => q.type === 'essay');
+    assert.ok(essayClientQ);
+    assert.equal(essayClientQ.gradingGuide, undefined);
+
+    // Build answers map using display option index matching orig correctIndex 0
+    const pAns = {};
+    for (const q of pAtt.attempt.questions) {
+      if (q.type === 'mcq') {
+        const idx0 = q.options.find((o) => o.label === 'A')?.displayOptionIndex ?? 0;
+        pAns[q.qId] = idx0;
+      } else if (q.qId === 'ptf1') {
+        pAns[q.qId] = ['Đ', 'S', 'Đ', 'Đ']; // 3/4 correct -> 0.5
+      } else if (q.qId === 'ptf2') {
+        pAns[q.qId] = ['Đ', 'S', 'Đ', 'Đ']; // 1/4 correct -> 0.1
+      } else if (q.qId === 'ps1') {
+        pAns[q.qId] = '999'; // wrong -> 0
+      } else if (q.type === 'short_answer') {
+        pAns[q.qId] = '5'; // 3*0.5 = 1.5
+      } else if (q.type === 'essay') {
+        pAns[q.qId] = { images: ['data:image/png;base64,AAAA'] };
+      }
+    }
+    const pSub = await submitExamAttempt({ attemptId: pAtt.attempt.attemptId, studentId: 'stu_p42', answers: pAns });
+    assert.equal(pSub.ok, true);
+    // 12*0.25 (3.0) + 0.5 + 0.1 + 1.5 = 5.1 (essays unconfirmed = 0)
+    assert.equal(pSub.result.score, 5.1);
+    assert.equal(pSub.result.essayPending, true);
+
+    // Confirm essay pe1 = 0.75 -> total becomes 5.85
+    const conf = await confirmEssayGrade({ attemptId: pAtt.attempt.attemptId, qId: 'pe1', confirmedScore: 0.75, confirmedComment: 'Tốt' });
+    assert.equal(conf.ok, true);
+    assert.equal(conf.score, 5.85);
+
+    // Confirm remaining essays 1.0 + 1.0 -> total becomes 7.85 and essayPending = false
+    await confirmEssayGrade({ attemptId: pAtt.attempt.attemptId, qId: 'pe2', confirmedScore: 1 });
+    const conf3 = await confirmEssayGrade({ attemptId: pAtt.attempt.attemptId, qId: 'pe3', confirmedScore: 1 });
+    assert.equal(conf3.score, 7.85);
+    assert.equal(conf3.essayPending, false);
+
+    // Periodic all-correct -> 10
+    const pAttFull = await startExamAttempt({ examId: periodicCreated.exam.id, studentId: 'stu_p42_full', studentName: 'HS Full', className: '9/1' });
+    const pAnsFull = {};
+    for (const q of pAttFull.attempt.questions) {
+      if (q.type === 'mcq') pAnsFull[q.qId] = q.options.find((o) => o.label === 'A')?.displayOptionIndex ?? 0;
+      else if (q.qId === 'ptf1') pAnsFull[q.qId] = ['Đ', 'S', 'Đ', 'S'];
+      else if (q.qId === 'ptf2') pAnsFull[q.qId] = ['Đ', 'Đ', 'S', 'S'];
+      else if (q.type === 'short_answer') pAnsFull[q.qId] = '5';
+    }
+    await submitExamAttempt({ attemptId: pAttFull.attempt.attemptId, studentId: 'stu_p42_full', answers: pAnsFull });
+    await confirmEssayGrade({ attemptId: pAttFull.attempt.attemptId, qId: 'pe1', confirmedScore: 1 });
+    await confirmEssayGrade({ attemptId: pAttFull.attempt.attemptId, qId: 'pe2', confirmedScore: 1 });
+    const pFullFinal = await confirmEssayGrade({ attemptId: pAttFull.attempt.attemptId, qId: 'pe3', confirmedScore: 1 });
+    assert.equal(pFullFinal.score, 10);
+
+    // Regular 15 min: 2/4 TF -> 0.5, 4/4 TF -> 1.5, all correct -> 10
+    const rAtt = await startExamAttempt({ examId: regularCreated.exam.id, studentId: 'stu_r42', studentName: 'HS TX', className: '9/1' });
+    const rAns = {};
+    for (const q of rAtt.attempt.questions) {
+      if (q.type === 'mcq') rAns[q.qId] = q.options.find((o) => o.label === 'A')?.displayOptionIndex ?? 0;
+      else if (q.qId === 'rtf1') rAns[q.qId] = ['Đ', 'S', 'S', 'Đ']; // 2/4 -> 0.5
+      else if (q.qId === 'rtf2') rAns[q.qId] = ['Đ', 'Đ', 'S', 'S']; // 4/4 -> 1.5
+      else if (q.qId === 'rs1') rAns[q.qId] = '10';
+      else if (q.qId === 'rs2') rAns[q.qId] = '20';
+    }
+    const rSub = await submitExamAttempt({ attemptId: rAtt.attempt.attemptId, studentId: 'stu_r42', answers: rAns });
+    assert.equal(rSub.result.score, 9); // 6*0.5 (3) + 0.5 + 1.5 + 2 + 2 = 9
+
+    const rAttFull = await startExamAttempt({ examId: regularCreated.exam.id, studentId: 'stu_r42_full', studentName: 'HS TX Full', className: '9/1' });
+    const rAnsFull = {};
+    for (const q of rAttFull.attempt.questions) {
+      if (q.type === 'mcq') rAnsFull[q.qId] = q.options.find((o) => o.label === 'A')?.displayOptionIndex ?? 0;
+      else if (q.qId === 'rtf1') rAnsFull[q.qId] = ['Đ', 'S', 'Đ', 'S'];
+      else if (q.qId === 'rtf2') rAnsFull[q.qId] = ['Đ', 'Đ', 'S', 'S'];
+      else if (q.qId === 'rs1') rAnsFull[q.qId] = '10';
+      else if (q.qId === 'rs2') rAnsFull[q.qId] = '20';
+    }
+    const rSubFull = await submitExamAttempt({ attemptId: rAttFull.attempt.attemptId, studentId: 'stu_r42_full', answers: rAnsFull });
+    assert.equal(rSubFull.result.score, 10);
+
+    // Regrade preserves confirmed scores
+    const rg = await regradeExamAttempts(periodicCreated.exam.id);
+    assert.equal(rg.ok, true);
+    const rev = await getExamReviewAfterClose({ attemptId: pAtt.attempt.attemptId, studentId: 'stu_p42' });
+    assert.equal(rev.score, 7.85);
+  } finally {
+    await deleteExamById(periodicCreated.exam.id);
+    await deleteExamById(regularCreated.exam.id);
+  }
+});
