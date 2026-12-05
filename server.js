@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import url, { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { execSync } from 'child_process';
 import {
   authenticateRequest,
   checkLoginLockout,
@@ -70,6 +71,33 @@ import vm from 'vm';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CURRICULUM_DATA = loadCjsModule(path.join(__dirname, 'curriculum_data.js'));
+
+export const APP_VERSION = (() => {
+  const envSha = String(process.env.VERCEL_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || '').trim();
+  if (envSha) return envSha.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+})();
+
+const examApiLogs = [];
+export function recordExamApiLog(entry) {
+  examApiLogs.unshift({
+    timestamp: new Date().toISOString(),
+    endpoint: entry?.endpoint || '',
+    studentId: entry?.studentId || '',
+    studentName: entry?.studentName || '',
+    statusCode: Number(entry?.statusCode || 500),
+    durationMs: Number(entry?.durationMs || 0),
+    message: String(entry?.message || ''),
+  });
+  if (examApiLogs.length > 200) examApiLogs.length = 200;
+}
+export function getExamApiLogs() {
+  return [...examApiLogs];
+}
 
 const _cjsRequire = createRequire(import.meta.url);
 function loadCjsModule(filePath) {
@@ -1410,6 +1438,7 @@ export async function handleRequest(req, res) {
       if (adminParam === null) {
         return sendJson(res, 200, {
           status: hasKeys && anyKeyReady ? 'ok' : 'degraded',
+          version: APP_VERSION,
           keys_count: keys.length,
         });
       }
@@ -2018,17 +2047,42 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/confirm-answer') {
+      const t0 = Date.now();
       const auth = await authenticateRequest(req);
       const body = await readRequestBody(req);
-      const r = await confirmExamAnswer({
-        attemptId: body.attempt_id,
-        studentId: auth?.userId || body.student_id,
-        questionId: body.question_id,
-        answer: body.answer,
-        targetIndex: body.target_index ?? null,
-      });
-      if (!r.ok) return sendJson(res, r.status || 400, r);
-      return sendJson(res, 200, r);
+      try {
+        const r = await confirmExamAnswer({
+          attemptId: body.attempt_id,
+          studentId: auth?.userId || body.student_id,
+          questionId: body.question_id,
+          answer: body.answer,
+          targetIndex: body.target_index ?? null,
+        });
+        const dur = Date.now() - t0;
+        if (!r.ok || dur > 3000) {
+          recordExamApiLog({
+            endpoint: pathname,
+            studentId: auth?.userId || body.student_id || '',
+            studentName: auth?.profile?.full_name || '',
+            statusCode: r.ok ? 200 : (r.status || 400),
+            durationMs: dur,
+            message: r.ok ? `Xử lý chậm (${dur}ms)` : (r.message || 'Lỗi xác nhận đáp án'),
+          });
+        }
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      } catch (err) {
+        const dur = Date.now() - t0;
+        recordExamApiLog({
+          endpoint: pathname,
+          studentId: auth?.userId || body.student_id || '',
+          studentName: auth?.profile?.full_name || '',
+          statusCode: 500,
+          durationMs: dur,
+          message: err?.message || 'Lỗi máy chủ khi xác nhận đáp án',
+        });
+        return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi máy chủ khi xác nhận đáp án.' });
+      }
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/advance') {
@@ -2166,6 +2220,9 @@ export async function handleRequest(req, res) {
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/attempts') {
         return sendJson(res, 200, { ok: true, attempts: await getAdminExamAttemptsReport() });
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/api-logs') {
+        return sendJson(res, 200, { ok: true, version: APP_VERSION, logs: getExamApiLogs() });
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/reopen-attempt') {
         const body = await readRequestBody(req);

@@ -288,6 +288,10 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
+  <div id="app-update-banner" class="hidden sticky top-0 z-50 bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-3 shadow">
+    <span>🔄 Ứng dụng vừa được cập nhật, bấm để tải lại (đáp án đã xác nhận vẫn được giữ trên máy chủ).</span>
+    <button type="button" onclick="window.location.reload()" class="px-3 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 text-[11px] font-bold">Tải lại</button>
+  </div>
 
   <!-- MOBILE SIDEBAR BACKDROP -->
   <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] z-30 hidden lg:hidden"></div>
@@ -1633,6 +1637,15 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                     <tr><td colspan="7" class="px-3 py-3 text-center text-slate-400">Chưa có bài nộp nào.</td></tr>
                   </tbody>
                 </table>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-rose-200 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-rose-900">📋 Nhật ký lỗi &amp; độ trễ API làm bài (&gt;3s hoặc lỗi)</span>
+                  <button type="button" onclick="loadAdminExamApiLogs()" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-semibold">↻ Tải nhật ký</button>
+                </div>
+                <div id="admin-exam-api-logs-list" class="max-h-40 overflow-y-auto space-y-1 text-[11px] text-slate-600">
+                  <span class="italic text-slate-400">Chưa có lỗi API nào được ghi nhận.</span>
+                </div>
               </div>
             </div>
 
@@ -6763,6 +6776,166 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (hint) hint.classList.toggle('hidden', ok);
     }
 
+    let initialAppVersion = null;
+    async function checkAppVersionHealth() {
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data?.version) return;
+        if (!initialAppVersion) {
+          initialAppVersion = data.version;
+        } else if (data.version !== initialAppVersion) {
+          document.getElementById('app-update-banner')?.classList.remove('hidden');
+        }
+      } catch {}
+    }
+    if (typeof window !== 'undefined') {
+      checkAppVersionHealth();
+      setInterval(checkAppVersionHealth, 45000);
+    }
+
+    function openPendingAnswersDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') { resolve(null); return; }
+        const req = indexedDB.open('trogiang_exam_pending_answers', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('pending')) db.createObjectStore('pending', { keyPath: 'key' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function savePendingExamAnswer(entry) {
+      try {
+        const db = await openPendingAnswersDb();
+        if (!db) return;
+        await new Promise((resolve) => {
+          const tx = db.transaction('pending', 'readwrite');
+          tx.objectStore('pending').put(entry);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch {}
+    }
+
+    async function removePendingExamAnswer(key) {
+      try {
+        const db = await openPendingAnswersDb();
+        if (!db) return;
+        await new Promise((resolve) => {
+          const tx = db.transaction('pending', 'readwrite');
+          tx.objectStore('pending').delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch {}
+    }
+
+    async function listPendingExamAnswers(attemptId = null) {
+      try {
+        const db = await openPendingAnswersDb();
+        if (!db) return [];
+        return await new Promise((resolve) => {
+          const tx = db.transaction('pending', 'readonly');
+          const req = tx.objectStore('pending').getAll();
+          req.onsuccess = () => {
+            const all = Array.isArray(req.result) ? req.result : [];
+            resolve(attemptId ? all.filter(x => x.attemptId === attemptId) : all);
+          };
+          req.onerror = () => resolve([]);
+        });
+      } catch {
+        return [];
+      }
+    }
+
+    function classifyExamRequestError(res, data, err) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { message: 'Mất kết nối mạng (Wi-Fi/4G). Đáp án đã được giữ lại trên máy.', retryable: true, needsRelogin: false };
+      }
+      if (res) {
+        if (res.status === 401) {
+          return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại (bài làm vẫn được giữ nguyên).', retryable: false, needsRelogin: true };
+        }
+        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
+          return { message: 'Máy chủ đang quá tải hoặc đang cập nhật, vui lòng chờ giây lát.', retryable: true, needsRelogin: false };
+        }
+        if (res.status >= 500) {
+          return { message: data?.message || 'Máy chủ tạm thời gặp sự cố, đang giữ lại đáp án để gửi lại.', retryable: true, needsRelogin: false };
+        }
+        return { message: data?.message || `Không lưu được đáp án (mã lỗi ${res.status}).`, retryable: false, needsRelogin: false };
+      }
+      if (err) {
+        return { message: 'Mất kết nối mạng hoặc máy chủ đang khởi động lại. Đáp án đã được giữ lại trên máy.', retryable: true, needsRelogin: false };
+      }
+      return { message: 'Không thể gửi đáp án lúc này.', retryable: true, needsRelogin: false };
+    }
+
+    async function fetchConfirmAnswerWithRetry(payload, retryDelays = [1000, 3000, 6000]) {
+      let lastRes = null;
+      let lastData = {};
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          lastRes = await fetch('/api/exams/confirm-answer', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload),
+          });
+          lastData = await lastRes.json().catch(() => ({}));
+          if (lastRes.ok && lastData.ok) {
+            return { ok: true, res: lastRes, data: lastData };
+          }
+          const info = classifyExamRequestError(lastRes, lastData, null);
+          if (!info.retryable || attempt === retryDelays.length) {
+            return { ok: false, res: lastRes, data: lastData, info };
+          }
+        } catch (err) {
+          lastErr = err;
+          lastRes = null;
+          lastData = {};
+          if (attempt === retryDelays.length) {
+            return { ok: false, res: null, data: {}, info: classifyExamRequestError(null, null, lastErr) };
+          }
+        }
+        await new Promise(r => setTimeout(r, retryDelays[attempt]));
+      }
+      return { ok: false, res: lastRes, data: lastData, info: classifyExamRequestError(lastRes, lastData, lastErr) };
+    }
+
+    async function flushPendingExamAnswers(attemptId = null) {
+      const pending = await listPendingExamAnswers(attemptId);
+      if (!pending.length) return { ok: true, flushed: 0 };
+      let flushed = 0;
+      for (const item of pending) {
+        const res = await fetchConfirmAnswerWithRetry({
+          attempt_id: item.attemptId,
+          question_id: item.qId,
+          answer: item.answer,
+          target_index: item.targetIndex ?? null,
+        }, [1000]);
+        if (res.ok) {
+          await removePendingExamAnswer(item.key);
+          flushed += 1;
+          if (res.data?.attempt && activeExamAttempt?.attemptId === item.attemptId) {
+            activeExamAttempt = res.data.attempt;
+          }
+        }
+      }
+      if (flushed > 0 && activeExamAttempt) {
+        renderExamRunner();
+        showToast(`Đã tự động gửi ${flushed} đáp án đang chờ mạng lên máy chủ!`);
+      }
+      return { ok: flushed === pending.length, flushed };
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => { flushPendingExamAnswers(); });
+    }
+
     async function confirmExamQuestion(qId, targetIndex = null) {
       if (!activeExamAttempt) return;
       const q = activeExamAttempt.questions?.find(x => x.qId === qId);
@@ -6773,54 +6946,62 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
       const btn = document.getElementById(`exam-confirm-btn-${qId}`);
       const errEl = document.getElementById(`exam-confirm-err-${qId}`);
-      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+      if (errEl) { errEl.classList.add('hidden'); errEl.innerHTML = ''; }
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'Đang lưu...';
       }
       const ans = activeExamAnswers[qId];
-      try {
-        const res = await fetch('/api/exams/confirm-answer', {
-          method: 'POST',
-          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ attempt_id: activeExamAttempt.attemptId, question_id: qId, answer: ans, target_index: targetIndex })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
-          const msg = data.message || `Không lưu được đáp án (mã lỗi ${res.status}). Vui lòng bấm Xác nhận lại.`;
-          if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
-          showToast(msg);
-          if (btn) { btn.disabled = false; btn.textContent = '✓ Xác nhận'; }
-          return;
+      const payload = { attempt_id: activeExamAttempt.attemptId, question_id: qId, answer: ans, target_index: targetIndex };
+      const result = await fetchConfirmAnswerWithRetry(payload);
+      if (!result.ok) {
+        const info = result.info || { message: 'Không lưu được đáp án.', retryable: true, needsRelogin: false };
+        if (info.retryable) {
+          await savePendingExamAnswer({
+            key: `${activeExamAttempt.attemptId}::${qId}`,
+            attemptId: activeExamAttempt.attemptId,
+            qId,
+            answer: ans,
+            targetIndex,
+            savedAt: Date.now(),
+          });
         }
-        if (data.expiredAndSubmitted && data.result) {
-          activeExamAttempt = null;
-          activeExamAnswers = {};
-          if (examTimerInterval) clearInterval(examTimerInterval);
-          syncExamAiLockUI();
-          showExamResult(data.result);
-          return;
+        if (errEl) {
+          const waitMsg = info.retryable ? '⏳ Đang chờ mạng – đáp án đã được giữ lại. ' : '';
+          const reloginBtn = info.needsRelogin
+            ? ` <button type="button" onclick="openAuthModal('login')" class="underline font-bold text-indigo-700 ml-1">Đăng nhập lại</button>`
+            : '';
+          errEl.innerHTML = `${escapeHtml(waitMsg + info.message)}${reloginBtn}`;
+          errEl.classList.remove('hidden');
         }
-        if (data.attempt) {
-          const prevOrder = activeExamAttempt.questions || [];
-          activeExamAttempt = data.attempt;
-          renderExamRunner();
-          showToast('Đã xác nhận & khóa câu trả lời!');
-          if (!activeExamAttempt.oneByOne) {
-            const lockedNow = new Set(activeExamAttempt.lockedQuestions || []);
-            const curPos = prevOrder.findIndex(x => x.qId === qId);
-            const nextUnanswered = prevOrder.slice(curPos + 1).find(x => !lockedNow.has(x.qId))
-              || prevOrder.find(x => !lockedNow.has(x.qId));
-            if (nextUnanswered) {
-              document.getElementById(`exam-q-card-${nextUnanswered.qId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+        showToast(info.retryable ? 'Đang chờ mạng – đáp án đã được giữ lại' : info.message);
+        if (btn) { btn.disabled = false; btn.textContent = '✓ Xác nhận'; }
+        return;
+      }
+      const data = result.data;
+      await removePendingExamAnswer(`${activeExamAttempt.attemptId}::${qId}`);
+      if (data.expiredAndSubmitted && data.result) {
+        activeExamAttempt = null;
+        activeExamAnswers = {};
+        if (examTimerInterval) clearInterval(examTimerInterval);
+        syncExamAiLockUI();
+        showExamResult(data.result);
+        return;
+      }
+      if (data.attempt) {
+        const prevOrder = activeExamAttempt.questions || [];
+        activeExamAttempt = data.attempt;
+        renderExamRunner();
+        showToast('Đã xác nhận & khóa câu trả lời!');
+        if (!activeExamAttempt.oneByOne) {
+          const lockedNow = new Set(activeExamAttempt.lockedQuestions || []);
+          const curPos = prevOrder.findIndex(x => x.qId === qId);
+          const nextUnanswered = prevOrder.slice(curPos + 1).find(x => !lockedNow.has(x.qId))
+            || prevOrder.find(x => !lockedNow.has(x.qId));
+          if (nextUnanswered) {
+            document.getElementById(`exam-q-card-${nextUnanswered.qId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
         }
-      } catch {
-        const msg = 'Lỗi kết nối mạng khi lưu đáp án. Em hãy kiểm tra mạng rồi bấm Xác nhận lại.';
-        if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
-        showToast(msg);
-        if (btn) { btn.disabled = false; btn.textContent = '✓ Xác nhận'; }
       }
     }
 
@@ -7163,6 +7344,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
       const attemptId = activeExamAttempt.attemptId;
       if (examTimerInterval) clearInterval(examTimerInterval);
+      await flushPendingExamAnswers(attemptId);
       try {
         const res = await fetch('/api/exams/submit', {
           method: 'POST',
@@ -8742,6 +8924,28 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         const data = await res.json();
         cachedAdminExamAttempts = Array.isArray(data.attempts) ? data.attempts : [];
         renderAdminExamMonitorView();
+      } catch {}
+      loadAdminExamApiLogs();
+    }
+
+    async function loadAdminExamApiLogs() {
+      const box = document.getElementById('admin-exam-api-logs-list');
+      if (!box || !getAuthToken()) return;
+      try {
+        const res = await fetch('/api/admin/exams/api-logs', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+        const logs = Array.isArray(data.logs) ? data.logs : [];
+        if (!logs.length) {
+          box.innerHTML = '<span class="italic text-emerald-700">✅ Chưa có lỗi hoặc API chậm nào được ghi nhận.</span>';
+          return;
+        }
+        box.innerHTML = logs.map(lg => `
+          <div class="p-1.5 rounded bg-rose-50/60 border border-rose-100 flex flex-wrap items-center justify-between gap-2">
+            <span><b>${escapeHtml(lg.endpoint)}</b> · ${escapeHtml(lg.studentName || lg.studentId || 'Ẩn danh')} · Mã <b>${lg.statusCode}</b> · ${lg.durationMs}ms — ${escapeHtml(lg.message)}</span>
+            <span class="text-[10px] text-slate-500">${escapeHtml(formatDateTimeDDMMYYYY(lg.timestamp))}</span>
+          </div>
+        `).join('');
       } catch {}
     }
 

@@ -2140,3 +2140,77 @@ test('43. Exam runner with images (Bài 15 10q): <=360x300 image bounds, A/B/C/D
     await deleteExamById(created.exam.id);
   }
 });
+
+test('44. Reliable mobile exam submission: APP_VERSION, retry 3x, IndexedDB pending queue, specific Vietnamese errors, API error logs, <3s confirm', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const { APP_VERSION, recordExamApiLog, getExamApiLogs } = await import('../server.js');
+  const { confirmExamAnswer } = await import('../examMode.js');
+
+  // 1) Server version in /api/health & API error log buffer
+  assert.ok(APP_VERSION && typeof APP_VERSION === 'string');
+  assert.ok(srv.includes('version: APP_VERSION'));
+  assert.ok(srv.includes("pathname === '/api/admin/exams/api-logs'"));
+  recordExamApiLog({ endpoint: '/api/exams/confirm-answer', studentId: 's_log', statusCode: 503, durationMs: 120, message: 'Test 503' });
+  const logs = getExamApiLogs();
+  assert.ok(logs.some((l) => l.endpoint === '/api/exams/confirm-answer' && l.statusCode === 503));
+
+  // 2) UI elements: update banner, IndexedDB queue, flush before submit, error messages
+  assert.ok(html.includes('id="app-update-banner"'));
+  assert.ok(html.includes('trogiang_exam_pending_answers'));
+  assert.ok(html.includes('await flushPendingExamAnswers(attemptId)'));
+  assert.ok(html.includes('Đang chờ mạng – đáp án đã được giữ lại'));
+
+  // 3) Test classifyExamRequestError & fetchConfirmAnswerWithRetry (3 retries -> 4th attempt succeeds)
+  const clsMatch = html.match(/function classifyExamRequestError\(res, data, err\) \{[\s\S]*?\n    \}/);
+  const retMatch = html.match(/async function fetchConfirmAnswerWithRetry\(payload, retryDelays = \[1000, 3000, 6000\]\) \{[\s\S]*?\n    \}/);
+  assert.ok(clsMatch && retMatch);
+
+  let fetchCalls = 0;
+  const mockFetch = async () => {
+    fetchCalls += 1;
+    if (fetchCalls <= 3) return { ok: false, status: 503, json: async () => ({ ok: false }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, attempt: { lockedQuestions: ['q1'] } }) };
+  };
+  const helpersFn = new Function('navigator', 'fetch', 'getAuthHeaders', `
+    ${clsMatch[0]}
+    ${retMatch[0]}
+    return { classifyExamRequestError, fetchConfirmAnswerWithRetry };
+  `);
+  const { classifyExamRequestError, fetchConfirmAnswerWithRetry } = helpersFn(
+    { onLine: true },
+    mockFetch,
+    (h) => h
+  );
+
+  const err401 = classifyExamRequestError({ status: 401 }, {}, null);
+  assert.equal(err401.needsRelogin, true);
+  assert.match(err401.message, /Phiên đăng nhập đã hết hạn/);
+
+  const err503 = classifyExamRequestError({ status: 503 }, {}, null);
+  assert.equal(err503.retryable, true);
+  assert.match(err503.message, /quá tải|cập nhật/);
+
+  const retryRes = await fetchConfirmAnswerWithRetry({ attempt_id: 'a1', question_id: 'q1', answer: 0 }, [1, 1, 1]);
+  assert.equal(retryRes.ok, true);
+  assert.equal(fetchCalls, 4);
+
+  // 4) confirmExamAnswer latency < 3000ms
+  const created = await createExam({
+    title: 'Đề kiểm tra tốc độ',
+    grade: 9,
+    durationMinutes: 15,
+    assignedClasses: ['9/1'],
+    questions: [{ id: 'q1', type: 'static', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 }],
+  });
+  try {
+    const started = await startExamAttempt({ examId: created.exam.id, studentId: 'stu_fast', studentName: 'HS Fast', className: '9/1' });
+    const t0 = Date.now();
+    const conf = await confirmExamAnswer({ attemptId: started.attempt.attemptId, studentId: 'stu_fast', questionId: 'q1', answer: 0 });
+    const elapsed = Date.now() - t0;
+    assert.equal(conf.ok, true);
+    assert.ok(elapsed < 3000, `confirmExamAnswer took ${elapsed}ms (>= 3000ms)`);
+  } finally {
+    await deleteExamById(created.exam.id);
+  }
+});
