@@ -1540,6 +1540,16 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                   <button type="button" onclick="generateAllExamClassAiComments()" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold ml-auto">✨ AI soạn nhận xét cả lớp</button>
                 </div>
                 <div class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-100">
+                  <div id="exam-ai-bulk-progress-wrap" class="hidden bg-white rounded-xl border border-amber-200 p-3 space-y-1.5">
+                    <div class="flex items-center justify-between text-xs font-semibold text-amber-900">
+                      <span id="exam-ai-bulk-progress-text">Đang soạn nhận xét AI...</span>
+                      <span id="exam-ai-bulk-progress-pct">0%</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-amber-100 overflow-hidden">
+                      <div id="exam-ai-bulk-progress-bar" class="h-full bg-amber-500 transition-all duration-200" style="width:0%"></div>
+                    </div>
+                    <div id="exam-ai-bulk-errors" class="hidden text-[11px] text-rose-700 font-medium"></div>
+                  </div>
                   <div id="exam-score-comments-editor" class="bg-white rounded-xl border border-slate-200 p-4 space-y-2"></div>
                   <div id="exam-score-preview-container" class="space-y-4"></div>
                 </div>
@@ -1631,6 +1641,19 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
                     <tr><td colspan="7" class="px-3 py-3 text-center text-slate-400">Đang tải thống kê theo lớp...</td></tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            <div id="admin-duplicate-students-box" class="p-4 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-amber-950">👥 Tài khoản nghi trùng (cùng lớp)</h4>
+                  <p class="text-[11px] text-slate-600 mt-0.5">Nhóm các tài khoản có tên giống nhau hoặc chỉ khác hậu tố (A, B, 2, chữ lặp). Không tự động xóa; giáo viên chọn gộp bài làm hoặc ẩn khỏi sĩ số.</p>
+                </div>
+                <button type="button" onclick="loadDuplicateStudents()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold">↻ Quét trùng</button>
+              </div>
+              <div id="admin-duplicate-students-list" class="space-y-2 text-xs">
+                <p class="text-slate-400 italic">Đang kiểm tra tài khoản nghi trùng...</p>
               </div>
             </div>
 
@@ -5008,7 +5031,83 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         }
         renderCloudAdminStudentsTable();
         if (data.classStats) renderAdminClassStats(data.classStats);
+        loadDuplicateStudents();
       } catch {}
+    }
+
+    async function loadDuplicateStudents() {
+      const box = document.getElementById('admin-duplicate-students-list');
+      if (!box || !getAuthToken()) return;
+      try {
+        const res = await fetch('/api/admin/duplicate-students', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          box.innerHTML = '<p class="text-rose-600">Không tải được danh sách tài khoản nghi trùng.</p>';
+          return;
+        }
+        const groups = Array.isArray(data.groups) ? data.groups : [];
+        if (!groups.length) {
+          box.innerHTML = '<p class="text-emerald-700 font-medium">✅ Hiện chưa phát hiện tài khoản nghi trùng nào.</p>';
+          return;
+        }
+        box.innerHTML = groups.map((g, gi) => {
+          const defaultPrimaryId = g.members[0]?.id || '';
+          return `
+            <div class="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
+              <div class="font-bold text-amber-950">Lớp ${escapeHtml(g.className)} — Nhóm "${escapeHtml(g.baseName)}" (${g.members.length} tài khoản)</div>
+              <div class="space-y-1.5">
+                ${g.members.map((m, mi) => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border ${m.hidden_from_roster ? 'bg-slate-50 border-slate-200 opacity-75' : 'bg-amber-50/30 border-amber-100'}">
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="dup-primary-${gi}" value="${escapeHtml(m.id)}" ${mi === 0 ? 'checked' : ''} class="text-indigo-600" />
+                      <span class="font-semibold text-slate-900">${escapeHtml(m.full_name)}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-bold">${m.attemptCount} bài đã làm</span>
+                      ${m.hidden_from_roster ? '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">Đã ẩn khỏi sĩ số</span>' : ''}
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" onclick="mergeDuplicateStudent(${gi}, '${escapeHtml(m.id)}')" class="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Gộp vào tài khoản chính</button>
+                      <button type="button" onclick="toggleHideStudentFromRoster('${escapeHtml(m.id)}', ${m.hidden_from_roster ? 'false' : 'true'})" class="px-2 py-1 rounded ${m.hidden_from_roster ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-800'} text-[11px] font-semibold">${m.hidden_from_roster ? 'Hiện lại sĩ số' : 'Ẩn khỏi sĩ số'}</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch {
+        box.innerHTML = '<p class="text-rose-600">Lỗi kết nối khi quét tài khoản nghi trùng.</p>';
+      }
+    }
+
+    async function mergeDuplicateStudent(groupIdx, sourceId) {
+      const checked = document.querySelector(`input[name="dup-primary-${groupIdx}"]:checked`);
+      const targetId = checked ? checked.value : '';
+      if (!targetId) { showToast('Vui lòng chọn tài khoản chính.'); return; }
+      if (targetId === sourceId) { showToast('Tài khoản này đang được chọn làm tài khoản chính.'); return; }
+      if (!confirm('Chuyển toàn bộ bài làm của tài khoản này sang tài khoản chính và ẩn khỏi sĩ số? (Không xóa tài khoản)')) return;
+      const res = await fetch('/api/admin/students/merge', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ source_id: sourceId, target_id: targetId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không gộp được tài khoản.'); return; }
+      showToast(`Đã gộp ${data.movedAttempts || 0} bài làm sang tài khoản chính và ẩn tài khoản trùng khỏi sĩ số!`);
+      loadDuplicateStudents();
+      loadCloudAdminStudents();
+    }
+
+    async function toggleHideStudentFromRoster(studentId, hidden) {
+      const res = await fetch('/api/admin/students/toggle-hide', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ student_id: studentId, hidden: Boolean(hidden) }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không cập nhật được trạng thái ẩn.'); return; }
+      showToast(hidden ? 'Đã ẩn tài khoản khỏi sĩ số lớp.' : 'Đã hiện lại tài khoản trong sĩ số lớp.');
+      loadDuplicateStudents();
+      loadCloudAdminStudents();
     }
 
     function renderAdminClassStats(classStats) {
@@ -5975,6 +6074,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       const sourceTerms = glossaryTerms.length ? glossaryTerms : fallbackGlossaryTerms;
       if (!rootEl || !sourceTerms.length) return;
       if (rootEl.id === 'glossary-cards-container' || rootEl.closest('#view-glossary')) return;
+      if (rootEl.closest('#exam-score-report-modal, #exam-score-print-root, #exam-score-preview-container, .exam-score-page') || rootEl.querySelector?.('.exam-score-page')) return;
 
       const candidates = [];
       const termLookup = new Map();
@@ -7993,30 +8093,98 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       showToast('Đã lưu nhận xét giáo viên!');
     }
 
-    async function generateExamStudentAiComment(studentId) {
-      if (!currentExamScoreExamId || !currentExamScoreReport) return;
-      const res = await fetch('/api/admin/exams/generate-comment', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: studentId, api_key: typeof getEffectiveGeminiApiKey === 'function' ? getEffectiveGeminiApiKey() : undefined })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không tạo được nhận xét AI.'); return; }
+    async function generateExamStudentAiComment(studentId, { silent = false } = {}) {
+      if (!currentExamScoreExamId || !currentExamScoreReport) return { ok: false, message: 'Chưa tải phiếu điểm.' };
       const st = currentExamScoreReport.studentReports.find(s => s.studentId === studentId);
-      if (st) st.teacherComment = data.comment;
-      renderExamScoreReportUI();
-      showToast('Đã soạn nhận xét AI!');
+      if (st && !st.attempted) {
+        st.teacherComment = 'Chưa làm bài';
+        await fetch('/api/admin/exams/save-comment', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: studentId, comment: 'Chưa làm bài' })
+        }).catch(() => {});
+        if (!silent) {
+          renderExamScoreReportUI();
+          showToast('Em này chưa làm bài nên ghi sẵn "Chưa làm bài".');
+        }
+        return { ok: true, comment: 'Chưa làm bài' };
+      }
+      try {
+        const res = await fetch('/api/admin/exams/ai-comment', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: studentId, api_key: typeof getEffectiveGeminiApiKey === 'function' ? getEffectiveGeminiApiKey() : undefined })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          const msg = data.message || 'Không tạo được nhận xét AI.';
+          if (!silent) showToast(msg);
+          return { ok: false, message: msg };
+        }
+        if (st) st.teacherComment = data.comment;
+        if (!silent) {
+          renderExamScoreReportUI();
+          showToast('Đã soạn nhận xét AI!');
+        }
+        return { ok: true, comment: data.comment };
+      } catch (err) {
+        const msg = err?.message || 'Lỗi kết nối máy chủ.';
+        if (!silent) showToast(msg);
+        return { ok: false, message: msg };
+      }
     }
 
     async function generateAllExamClassAiComments() {
       if (!currentExamScoreReport?.studentReports?.length) return;
-      showToast('Đang soạn nhận xét AI cho cả lớp...');
-      for (const st of currentExamScoreReport.studentReports) {
-        if (!st.teacherComment) {
-          await generateExamStudentAiComment(st.studentId);
-        }
+      const list = currentExamScoreReport.studentReports;
+      const notAttempted = list.filter(st => !st.attempted && !st.teacherComment);
+      for (const st of notAttempted) {
+        st.teacherComment = 'Chưa làm bài';
+        await fetch('/api/admin/exams/save-comment', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ exam_id: currentExamScoreExamId, student_id: st.studentId, comment: 'Chưa làm bài' })
+        }).catch(() => {});
       }
-      showToast('Đã hoàn tất soạn nhận xét cả lớp!');
+
+      const targets = list.filter(st => st.attempted && !st.teacherComment);
+      const wrap = document.getElementById('exam-ai-bulk-progress-wrap');
+      const bar = document.getElementById('exam-ai-bulk-progress-bar');
+      const txt = document.getElementById('exam-ai-bulk-progress-text');
+      const pctEl = document.getElementById('exam-ai-bulk-progress-pct');
+      const errEl = document.getElementById('exam-ai-bulk-errors');
+      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+
+      if (!targets.length) {
+        renderExamScoreReportUI();
+        showToast('Đã ghi "Chưa làm bài" cho em chưa làm; các em đã làm đều đã có nhận xét.');
+        return;
+      }
+
+      if (wrap) wrap.classList.remove('hidden');
+      const errors = [];
+      for (let i = 0; i < targets.length; i++) {
+        const st = targets[i];
+        const pct = Math.round(((i) / targets.length) * 100);
+        if (bar) bar.style.width = `${pct}%`;
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (txt) txt.textContent = `Đang soạn nhận xét AI (${i + 1}/${targets.length}): ${st.fullName}...`;
+        const r = await generateExamStudentAiComment(st.studentId, { silent: true });
+        if (!r.ok) {
+          errors.push(`${st.fullName}: ${r.message}`);
+        }
+        renderExamScoreReportUI();
+      }
+      if (bar) bar.style.width = '100%';
+      if (pctEl) pctEl.textContent = '100%';
+      if (txt) txt.textContent = `Hoàn tất (${targets.length - errors.length}/${targets.length} thành công).`;
+      if (errors.length && errEl) {
+        errEl.textContent = `Lỗi ở ${errors.length} học sinh: ${errors.join(' | ')}`;
+        errEl.classList.remove('hidden');
+        showToast(`Đã soạn xong nhưng có ${errors.length} em bị lỗi.`);
+      } else {
+        showToast('Đã hoàn tất soạn nhận xét AI cho các em đã làm bài!');
+      }
     }
 
     function printExamScoreReport() {

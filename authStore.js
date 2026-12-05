@@ -709,6 +709,64 @@ export async function adminUpdateStudent(userId, patch) {
   return { ok: true };
 }
 
+export async function adminSetStudentHidden(userId, hidden) {
+  const flag = Boolean(hidden);
+  if (isSupabaseConfigured()) {
+    const r = await supaFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: { hidden_from_roster: flag },
+    });
+    return { ok: r.ok, hidden_from_roster: flag };
+  }
+  const store = readLocalCloud();
+  const user = (store.profiles || []).find((p) => p.id === userId);
+  if (!user) return { ok: false, status: 404, message: 'Không tìm thấy tài khoản.' };
+  user.hidden_from_roster = flag;
+  writeLocalCloud(store);
+  return { ok: true, hidden_from_roster: flag };
+}
+
+export function normalizeDuplicateNameKey(fullName) {
+  let s = String(fullName || '').normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+  s = s.replace(/\s+(?:[a-z]|[0-9]+)$/u, '').trim();
+  s = s.replace(/[0-9]+$/u, '').trim();
+  s = s.replace(/([\p{L}])\1+$/u, '$1');
+  return s;
+}
+
+export function findDuplicateStudentGroups(students = [], attemptCountByStudent = {}) {
+  const groupsMap = new Map();
+  for (const s of (Array.isArray(students) ? students : [])) {
+    if (!s || s.role === 'admin') continue;
+    const cls = String(s.class_name || s.className || '').normalize('NFC').trim();
+    const fullName = String(s.full_name || s.fullName || '').trim();
+    if (!cls || !fullName) continue;
+    const baseKey = normalizeDuplicateNameKey(fullName);
+    if (!baseKey) continue;
+    const mapKey = `${cls}::${baseKey}`;
+    if (!groupsMap.has(mapKey)) {
+      groupsMap.set(mapKey, { className: cls, baseName: baseKey, members: [] });
+    }
+    groupsMap.get(mapKey).members.push({
+      id: s.id,
+      full_name: fullName,
+      class_name: cls,
+      hidden_from_roster: Boolean(s.hidden_from_roster),
+      attemptCount: Number(attemptCountByStudent[s.id] || 0),
+      created_at: s.created_at || '',
+    });
+  }
+  const out = [];
+  for (const g of groupsMap.values()) {
+    if (g.members.length >= 2) {
+      g.members.sort((a, b) => (b.attemptCount - a.attemptCount) || String(a.created_at).localeCompare(String(b.created_at)));
+      out.push(g);
+    }
+  }
+  out.sort((a, b) => a.className.localeCompare(b.className, 'vi', { numeric: true }) || a.baseName.localeCompare(b.baseName, 'vi'));
+  return out;
+}
+
 export async function adminDeleteStudent(userId) {
   if (isSupabaseConfigured()) {
     await supaFetch(`/auth/v1/admin/users/${userId}`, { method: 'DELETE' });

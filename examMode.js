@@ -1794,22 +1794,47 @@ function parseGradeFromClassSafe(className) {
   return m ? Number(m[1]) : null;
 }
 
+function compareVietnamesePersonNames(fullNameA, fullNameB) {
+  const splitParts = (raw) => {
+    const clean = String(raw || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (!clean) return { given: '', rest: '', full: '' };
+    const parts = clean.split(' ');
+    const given = parts[parts.length - 1];
+    const rest = parts.slice(0, -1).join(' ');
+    return { given, rest, full: clean };
+  };
+  const a = splitParts(fullNameA);
+  const b = splitParts(fullNameB);
+  const cmpGiven = a.given.localeCompare(b.given, 'vi');
+  if (cmpGiven !== 0) return cmpGiven;
+  const cmpRest = a.rest.localeCompare(b.rest, 'vi');
+  if (cmpRest !== 0) return cmpRest;
+  return a.full.localeCompare(b.full, 'vi');
+}
+
 export async function buildExamClassReport({ examId, className = '', students = [], nowMs = Date.now() }) {
   const exam = await dbGetExamById(examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
 
   const targetClass = String(className || '').trim();
+  const seenIds = new Set();
   const filteredStudents = (Array.isArray(students) ? students : []).filter((s) => {
+    if (!s || s.hidden_from_roster === true || s.hiddenFromRoster === true) return false;
+    const sid = String(s.id || '').trim();
+    if (!sid || seenIds.has(sid)) return false;
     const cls = String(s.class_name || s.className || '').trim();
-    if (targetClass) return cls === targetClass;
-    const g = parseGradeFromClassSafe(cls) ?? Number(s.grade || 0);
-    return g === Number(exam.grade);
+    const matches = targetClass
+      ? cls === targetClass
+      : (parseGradeFromClassSafe(cls) ?? Number(s.grade || 0)) === Number(exam.grade);
+    if (matches) {
+      seenIds.add(sid);
+      return true;
+    }
+    return false;
   });
 
   filteredStudents.sort((a, b) => {
-    const na = String(a.full_name || a.fullName || '').trim();
-    const nb = String(b.full_name || b.fullName || '').trim();
-    const cmp = na.localeCompare(nb, 'vi');
+    const cmp = compareVietnamesePersonNames(a.full_name || a.fullName, b.full_name || b.fullName);
     if (cmp !== 0) return cmp;
     return String(a.class_name || '').localeCompare(String(b.class_name || ''), 'vi', { numeric: true });
   });
@@ -2059,4 +2084,66 @@ export async function quickExamScheduleAction({ examId, action, targetClass = ''
   };
   await dbUpdateExam(updated);
   return { ok: true, exam: sanitizeExamMeta(updated) };
+}
+
+export async function getExamAttemptCountsByStudent() {
+  const counts = {};
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch('/rest/v1/exam_attempts?select=student_id');
+    for (const r of (Array.isArray(rows) ? rows : [])) {
+      const sid = String(r.student_id || '').trim();
+      if (sid) counts[sid] = (counts[sid] || 0) + 1;
+    }
+    return counts;
+  }
+  for (const a of readAttemptsStore()) {
+    const sid = String(a.studentId || '').trim();
+    if (sid) counts[sid] = (counts[sid] || 0) + 1;
+  }
+  return counts;
+}
+
+export async function mergeStudentExamAttempts({ sourceId, targetId, targetName = '', targetClass = '' }) {
+  const src = String(sourceId || '').trim();
+  const tgt = String(targetId || '').trim();
+  if (!src || !tgt || src === tgt) {
+    return { ok: false, status: 400, message: 'Tài khoản nguồn và tài khoản chính không hợp lệ.' };
+  }
+  let movedAttempts = 0;
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch(`/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(src)}&select=id`);
+    movedAttempts = Array.isArray(rows) ? rows.length : 0;
+    if (movedAttempts > 0) {
+      const patch = { student_id: tgt };
+      if (targetName) patch.student_name = targetName;
+      if (targetClass) patch.class_name = targetClass;
+      await supaExamFetch(`/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(src)}`, {
+        method: 'PATCH',
+        body: patch,
+      });
+    }
+  } else {
+    const attempts = readAttemptsStore();
+    for (const a of attempts) {
+      if (a.studentId === src) {
+        a.studentId = tgt;
+        if (targetName) a.studentName = targetName;
+        if (targetClass) a.className = targetClass;
+        movedAttempts += 1;
+      }
+    }
+    if (movedAttempts > 0) writeAttemptsStore(attempts);
+  }
+
+  const exams = await dbListExams();
+  for (const exam of exams) {
+    const tc = exam.teacherComments || {};
+    if (tc[src] && !tc[tgt]) {
+      tc[tgt] = tc[src];
+      exam.teacherComments = tc;
+      await dbUpdateExam(exam);
+    }
+  }
+
+  return { ok: true, movedAttempts };
 }

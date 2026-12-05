@@ -1229,7 +1229,7 @@ test('33. Exam class score report: filters exact 9/3, 10-point scale, per-questi
     // 1) Lọc đúng lớp 9/3 (không lẫn 9/13), sắp xếp theo tên tiếng Việt
     assert.equal(report.studentReports.length, 3);
     assert.equal(report.studentReports.some((s) => s.className === '9/13'), false);
-    assert.deepEqual(report.studentReports.map((s) => s.fullName), ['Lê Thị Chi', 'Nguyễn Văn An', 'Trần Bình']);
+    assert.deepEqual(report.studentReports.map((s) => s.fullName), ['Nguyễn Văn An', 'Trần Bình', 'Lê Thị Chi']);
 
     // 2) Thang điểm 10, tổng hợp lớp, em chưa làm
     assert.equal(report.summary.totalStudents, 3);
@@ -1860,5 +1860,63 @@ test('40. Practice vs Official examMode, optional common schedule for 17 classes
   } finally {
     await deleteExamById(practiceRes.exam.id);
     await deleteExamById(officialRes.exam.id);
+  }
+});
+
+test('41. Score report: no CURRICULUM_DATA in browser, ai-comment endpoint, no glossary in report, Vietnamese sort & duplicate merge/hide', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+
+  // 1) Browser has no CURRICULUM_DATA reference and calls /api/admin/exams/ai-comment
+  assert.equal(html.includes('CURRICULUM_DATA'), false, 'index.html must not reference CURRICULUM_DATA');
+  assert.ok(html.includes('/api/admin/exams/ai-comment'));
+  assert.ok(html.includes('exam-ai-bulk-progress-wrap'));
+  assert.ok(srv.includes("curriculum_data.js"));
+  assert.ok(srv.includes("pathname === '/api/admin/exams/ai-comment'"));
+
+  // 2) Glossary annotation skips score report containers
+  assert.ok(html.includes('#exam-score-report-modal, #exam-score-print-root, #exam-score-preview-container, .exam-score-page'));
+
+  // 3) Vietnamese sort, deduplication, and hidden_from_roster exclusion in buildExamClassReport
+  const { buildExamClassReport, mergeStudentExamAttempts } = await import('../examMode.js');
+  const { findDuplicateStudentGroups } = await import('../authStore.js');
+  const created = await createExam({
+    title: 'Đề kiểm tra phiếu điểm',
+    grade: 9,
+    durationMinutes: 15,
+    assignedClasses: ['9/2'],
+    questions: [{ id: 'q1', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 }],
+  });
+  try {
+    const att = await startExamAttempt({ examId: created.exam.id, studentId: 's_binh', studentName: 'Nguyễn Bình', className: '9/2' });
+    await submitExamAttempt({ attemptId: att.attempt.attemptId, studentId: 's_binh', answers: { q1: 1 } });
+
+    const students = [
+      { id: 's_binh', full_name: 'Nguyễn Bình', class_name: '9/2', hidden_from_roster: false },
+      { id: 's_binh', full_name: 'Nguyễn Bình', class_name: '9/2', hidden_from_roster: false },
+      { id: 's_an', full_name: 'Trần An', class_name: '9/2', hidden_from_roster: false },
+      { id: 's_hidden', full_name: 'Lê Ẩn', class_name: '9/2', hidden_from_roster: true },
+    ];
+    const report = await buildExamClassReport({ examId: created.exam.id, className: '9/2', students });
+    assert.equal(report.ok, true);
+    assert.equal(report.summary.totalStudents, 2);
+    assert.deepEqual(report.studentReports.map(s => s.studentId), ['s_an', 's_binh']);
+    assert.deepEqual(report.summary.notAttemptedNames, ['Trần An']);
+
+    // 4) Duplicate detection & merge
+    const dupGroups = findDuplicateStudentGroups([
+      { id: 'u1', full_name: 'Đỗ Xuân', class_name: '9/2' },
+      { id: 'u2', full_name: 'Đỗ Xuânn', class_name: '9/2' },
+      { id: 'u3', full_name: 'Nguyễn Minh Thiện', class_name: '9/2' },
+      { id: 'u4', full_name: 'Nguyễn Minh Thiện 2', class_name: '9/2' },
+      { id: 'u5', full_name: 'Trần An', class_name: '9/2' },
+    ], { u1: 2, u2: 1, u3: 3, u4: 0, u5: 1 });
+    assert.equal(dupGroups.length, 2);
+
+    const mergeRes = await mergeStudentExamAttempts({ sourceId: 's_binh', targetId: 's_an', targetName: 'Trần An', targetClass: '9/2' });
+    assert.equal(mergeRes.ok, true);
+    assert.equal(mergeRes.movedAttempts, 1);
+  } finally {
+    await deleteExamById(created.exam.id);
   }
 });

@@ -31,6 +31,8 @@ import {
   getClassActivityStats,
   isValidSchoolClass,
   parseGradeFromClassName,
+  adminSetStudentHidden,
+  findDuplicateStudentGroups,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
@@ -56,12 +58,15 @@ import {
   quickExamScheduleAction,
   confirmExamAnswer,
   saveAttemptWhyWrongCache,
+  getExamAttemptCountsByStudent,
+  mergeStudentExamAttempts,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const CURRICULUM_DATA = loadCjsModule(path.join(__dirname, 'curriculum_data.js'));
 
 const _cjsRequire = createRequire(import.meta.url);
 function loadCjsModule(filePath) {
@@ -1570,10 +1575,45 @@ export async function handleRequest(req, res) {
     }
 
     // API QUẢN TRỊ (BẮT BUỘC VAI TRÒ ADMIN PHÍA SERVER)
-    if (pathname.startsWith('/api/admin/cloud-')) {
+    if (pathname.startsWith('/api/admin/cloud-') || pathname === '/api/admin/duplicate-students' || pathname.startsWith('/api/admin/students/')) {
       const auth = await authenticateRequest(req);
       if (!auth || auth.profile?.role !== 'admin') {
         return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/duplicate-students') {
+        const [students, attemptCounts] = await Promise.all([
+          adminListStudents(),
+          getExamAttemptCountsByStudent(),
+        ]);
+        const groups = findDuplicateStudentGroups(students, attemptCounts);
+        return sendJson(res, 200, { ok: true, groups });
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/students/merge') {
+        const body = await readRequestBody(req);
+        const sourceId = String(body.source_id || '').trim();
+        const targetId = String(body.target_id || '').trim();
+        if (!sourceId || !targetId || sourceId === targetId) {
+          return sendJson(res, 400, { ok: false, message: 'Vui lòng chọn tài khoản chính hợp lệ để gộp.' });
+        }
+        const students = await adminListStudents();
+        const target = students.find((s) => s.id === targetId);
+        const merged = await mergeStudentExamAttempts({
+          sourceId,
+          targetId,
+          targetName: target?.full_name || '',
+          targetClass: target?.class_name || '',
+        });
+        if (!merged.ok) return sendJson(res, merged.status || 400, merged);
+        await adminSetStudentHidden(sourceId, true);
+        return sendJson(res, 200, { ok: true, movedAttempts: merged.movedAttempts });
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/students/toggle-hide') {
+        const body = await readRequestBody(req);
+        const studentId = String(body.student_id || '').trim();
+        if (!studentId) return sendJson(res, 400, { ok: false, message: 'Thiếu student_id.' });
+        const r = await adminSetStudentHidden(studentId, Boolean(body.hidden));
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
       }
       if (req.method === 'GET' && pathname === '/api/admin/cloud-students') {
         const [students, cfg, classStats] = await Promise.all([
@@ -2164,7 +2204,7 @@ export async function handleRequest(req, res) {
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
       }
-      if (req.method === 'POST' && pathname === '/api/admin/exams/generate-comment') {
+      if (req.method === 'POST' && (pathname === '/api/admin/exams/ai-comment' || pathname === '/api/admin/exams/generate-comment')) {
         const body = await readRequestBody(req);
         const examId = String(body.exam_id || '').trim();
         const studentId = String(body.student_id || '').trim();
@@ -2181,7 +2221,9 @@ export async function handleRequest(req, res) {
 
         let comment = '';
         if (!st.attempted) {
-          comment = `Em ${st.fullName} chưa hoàn thành bài kiểm tra "${report.exam.title}". Em cần sắp xếp thời gian làm bài bổ sung và ôn tập lại các kiến thức trọng tâm Toán ${grade} theo SGK Kết nối tri thức. Cố gắng hoàn thành đầy đủ ở các bài kiểm tra tiếp theo nhé.`;
+          comment = 'Chưa làm bài';
+          await saveExamTeacherComment({ examId, studentId, comment });
+          return sendJson(res, 200, { ok: true, comment, skippedAi: true });
         } else {
           const correctQs = (st.items || []).filter((it) => it.isCorrect).map((it) => `Câu ${it.qNumber}`);
           const wrongQs = (st.items || []).filter((it) => !it.isCorrect).map((it) => `Câu ${it.qNumber}: ${it.promptSummary}`);

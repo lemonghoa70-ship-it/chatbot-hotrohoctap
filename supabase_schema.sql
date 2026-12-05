@@ -12,6 +12,7 @@ create table if not exists public.profiles (
   auth_email text,
   approved boolean not null default true,
   locked boolean not null default false,
+  hidden_from_roster boolean not null default false,
   created_at timestamptz not null default now(),
   last_login_at timestamptz,
   unique (ho_ten_chuan_hoa, class_name)
@@ -197,6 +198,7 @@ alter table public.exams add column if not exists max_leave_count integer not nu
 alter table public.exams add column if not exists assigned_classes text[] not null default '{}';
 alter table public.exams add column if not exists class_schedules jsonb not null default '{}'::jsonb;
 alter table public.exam_attempts add column if not exists current_question_index integer not null default 0;
+alter table public.profiles add column if not exists hidden_from_roster boolean not null default false;
 alter table public.exam_attempts add column if not exists question_started_at bigint;
 alter table public.exam_attempts add column if not exists locked_questions jsonb not null default '[]'::jsonb;
 alter table public.exam_attempts add column if not exists why_wrong_cache jsonb not null default '{}'::jsonb;
