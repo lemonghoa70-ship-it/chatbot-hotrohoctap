@@ -23,8 +23,13 @@ export {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const isProdEnv = () => Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
 const TOKEN_SECRET = process.env.AUTH_TOKEN_SECRET || crypto.createHash('sha256').update(__dirname + '_hiepphuoc_secret_v1').digest('hex');
+if (isProdEnv() && !process.env.AUTH_TOKEN_SECRET) {
+  console.warn('[SEC-03] CẢNH BÁO: Thiếu AUTH_TOKEN_SECRET trên production! Từ chối cấp token admin cục bộ.');
+}
 const failedLoginAttempts = new Map(); // key (ip|identifier) -> { count, lockedUntil }
+const rateLimitCounters = new Map(); // key -> { count, windowStart }
 
 export function isSupabaseConfigured() {
   return Boolean(
@@ -78,12 +83,18 @@ function verifyPasswordScrypt(password, stored) {
 }
 
 function signSessionToken(payload) {
+  if (isProdEnv() && !process.env.AUTH_TOKEN_SECRET && payload?.role === 'admin') {
+    throw new Error('MISSING_AUTH_TOKEN_SECRET');
+  }
   const data = Buffer.from(JSON.stringify({ ...payload, iat: Date.now(), exp: Date.now() + 7 * 24 * 3600 * 1000 })).toString('base64url');
   const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(data).digest('base64url');
   return `${data}.${sig}`;
 }
 
 function verifyLocalToken(token) {
+  if (isProdEnv() && !process.env.AUTH_TOKEN_SECRET) {
+    return null;
+  }
   if (!token || !token.includes('.')) return null;
   const [data, sig] = token.split('.');
   const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(data).digest('base64url');
@@ -164,30 +175,100 @@ async function supaFetch(endpoint, { method = 'GET', body = null, useServiceRole
 // ==========================================
 // RATE LIMIT (5 lần sai -> khóa 5 phút)
 // ==========================================
-export function checkLoginLockout(key) {
+export async function checkLoginLockout(key) {
+  const now = Date.now();
+  if (isSupabaseConfigured()) {
+    try {
+      const r = await supaFetch(`/rest/v1/security_counters?key=eq.${encodeURIComponent(`lock:${key}`)}&select=count,locked_until&limit=1`);
+      const rec = Array.isArray(r.data) ? r.data[0] : null;
+      if (rec && Number(rec.locked_until || 0) > now) {
+        const mins = Math.ceil((Number(rec.locked_until) - now) / 60000);
+        return { locked: true, mins };
+      }
+      if (rec && Number(rec.locked_until || 0) > 0 && now >= Number(rec.locked_until)) {
+        await supaFetch(`/rest/v1/security_counters?key=eq.${encodeURIComponent(`lock:${key}`)}`, { method: 'DELETE' });
+      }
+      return { locked: false };
+    } catch {}
+  }
   const rec = failedLoginAttempts.get(key);
   if (!rec) return { locked: false };
-  if (rec.lockedUntil && Date.now() < rec.lockedUntil) {
-    const mins = Math.ceil((rec.lockedUntil - Date.now()) / 60000);
+  if (rec.lockedUntil && now < rec.lockedUntil) {
+    const mins = Math.ceil((rec.lockedUntil - now) / 60000);
     return { locked: true, mins };
   }
-  if (rec.lockedUntil && Date.now() >= rec.lockedUntil) {
+  if (rec.lockedUntil && now >= rec.lockedUntil) {
     failedLoginAttempts.delete(key);
   }
   return { locked: false };
 }
 
-export function recordFailedAttempt(key) {
+export async function recordFailedAttempt(key) {
+  const now = Date.now();
+  if (isSupabaseConfigured()) {
+    try {
+      const dbKey = `lock:${key}`;
+      const r = await supaFetch(`/rest/v1/security_counters?key=eq.${encodeURIComponent(dbKey)}&select=count,locked_until&limit=1`);
+      const prev = Array.isArray(r.data) ? r.data[0] : null;
+      const nextCount = Number(prev?.count || 0) + 1;
+      const lockedUntil = nextCount >= 5 ? now + 15 * 60 * 1000 : Number(prev?.locked_until || 0);
+      await supaFetch('/rest/v1/security_counters', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: { key: dbKey, count: nextCount, window_start: now, locked_until: lockedUntil, updated_at: new Date().toISOString() },
+      });
+      return;
+    } catch {}
+  }
   const rec = failedLoginAttempts.get(key) || { count: 0, lockedUntil: 0 };
   rec.count += 1;
   if (rec.count >= 5) {
-    rec.lockedUntil = Date.now() + 5 * 60 * 1000;
+    rec.lockedUntil = now + 15 * 60 * 1000;
   }
   failedLoginAttempts.set(key, rec);
 }
 
-export function clearFailedAttempts(key) {
+export async function clearFailedAttempts(key) {
+  if (isSupabaseConfigured()) {
+    try {
+      await supaFetch(`/rest/v1/security_counters?key=eq.${encodeURIComponent(`lock:${key}`)}`, { method: 'DELETE' });
+    } catch {}
+  }
   failedLoginAttempts.delete(key);
+}
+
+export async function checkAndIncrementRateLimit(key, limit = 20, windowMs = 60_000) {
+  const now = Date.now();
+  if (isSupabaseConfigured()) {
+    try {
+      const dbKey = `rate:${key}`;
+      const r = await supaFetch(`/rest/v1/security_counters?key=eq.${encodeURIComponent(dbKey)}&select=count,window_start&limit=1`);
+      const prev = Array.isArray(r.data) ? r.data[0] : null;
+      const winStart = Number(prev?.window_start || 0);
+      const inWindow = winStart > 0 && (now - winStart) < windowMs;
+      const curCount = inWindow ? Number(prev?.count || 0) : 0;
+      if (curCount >= limit) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((winStart + windowMs - now) / 1000));
+        return { allowed: false, retryAfterSeconds };
+      }
+      const nextWin = inWindow ? winStart : now;
+      await supaFetch('/rest/v1/security_counters', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: { key: dbKey, count: curCount + 1, window_start: nextWin, locked_until: 0, updated_at: new Date().toISOString() },
+      });
+      return { allowed: true, remaining: Math.max(0, limit - (curCount + 1)) };
+    } catch {}
+  }
+  const prev = rateLimitCounters.get(key);
+  const inWindow = prev && (now - prev.windowStart) < windowMs;
+  const curCount = inWindow ? prev.count : 0;
+  if (curCount >= limit) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((prev.windowStart + windowMs - now) / 1000));
+    return { allowed: false, retryAfterSeconds };
+  }
+  rateLimitCounters.set(key, { count: curCount + 1, windowStart: inWindow ? prev.windowStart : now });
+  return { allowed: true, remaining: Math.max(0, limit - (curCount + 1)) };
 }
 
 // ==========================================
@@ -237,6 +318,7 @@ export async function authenticateRequest(req) {
       if (!profile || profile.locked) return null;
       return { userId: u.data.id, token, profile, isSupabase: true };
     }
+    return null;
   }
 
   const parsed = verifyLocalToken(token);
@@ -322,6 +404,19 @@ export async function loginAdmin({ email, password }) {
   const pw = String(password || '');
   const defaultAdminEmail = (process.env.ADMIN_EMAIL || 'admin@hiepphuoc.local').trim().toLowerCase();
   const resolvedEmail = cleanEmail === 'admin' ? defaultAdminEmail : cleanEmail;
+  const envAdminPw = process.env.ADMIN_PASSWORD || '';
+
+  if (isProdEnv() && !envAdminPw) {
+    return {
+      ok: false,
+      status: 503,
+      message: 'Chưa cấu hình biến môi trường ADMIN_PASSWORD trên máy chủ production. Không cho phép đăng nhập bằng mật khẩu mặc định.',
+    };
+  }
+
+  if (envAdminPw && (cleanEmail === 'admin' || resolvedEmail === defaultAdminEmail) && pw !== envAdminPw) {
+    return { ok: false, status: 401, message: 'Sai email hoặc mật khẩu giáo viên' };
+  }
 
   if (isSupabaseConfigured()) {
     let r = await supaFetch('/auth/v1/token?grant_type=password', {
@@ -376,7 +471,15 @@ export async function loginAdmin({ email, password }) {
         });
       }
       if (!r.ok || !r.data?.access_token) {
-        const token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
+        let token;
+  try {
+    token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
+  } catch (err) {
+    if (err?.message === 'MISSING_AUTH_TOKEN_SECRET') {
+      return { ok: false, status: 503, message: 'Thiếu biến môi trường AUTH_TOKEN_SECRET trên production, từ chối cấp token quản trị cục bộ.' };
+    }
+    throw err;
+  }
         const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: resolvedEmail };
         const bundle = await loadUserCloudData('admin_root');
         return { ok: true, token, profile, ...bundle };
@@ -403,7 +506,15 @@ export async function loginAdmin({ email, password }) {
   if ((!cleanEmail || (expectedEmail && cleanEmail !== 'admin' && cleanEmail !== expectedEmail)) || pw !== expectedPw) {
     return { ok: false, status: 401, message: 'Sai email hoặc mật khẩu giáo viên' };
   }
-  const token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
+  let token;
+  try {
+    token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
+  } catch (err) {
+    if (err?.message === 'MISSING_AUTH_TOKEN_SECRET') {
+      return { ok: false, status: 503, message: 'Thiếu biến môi trường AUTH_TOKEN_SECRET trên production, từ chối cấp token quản trị cục bộ.' };
+    }
+    throw err;
+  }
   const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: resolvedEmail };
   const bundle = await loadUserCloudData('admin_root');
   return { ok: true, token, profile, ...bundle };
@@ -619,11 +730,27 @@ export async function syncUserCloudData(userId, payload = {}) {
   return { ok: true };
 }
 
-export async function changeUserPassword(userId, newPassword) {
+export async function changeUserPassword(userId, newPassword, oldPassword = '') {
+  if (!oldPassword || !String(oldPassword)) {
+    return { ok: false, status: 400, message: 'Vui lòng nhập mật khẩu cũ để xác nhận.' };
+  }
   if (!newPassword || String(newPassword).length < 6) {
     return { ok: false, status: 400, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' };
   }
   if (isSupabaseConfigured()) {
+    const pr = await supaFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=auth_email&limit=1`);
+    const authEmail = Array.isArray(pr.data) ? pr.data[0]?.auth_email : null;
+    if (!authEmail) {
+      return { ok: false, status: 400, message: 'Không xác minh được tài khoản.' };
+    }
+    const verifyRes = await supaFetch('/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      useServiceRole: false,
+      body: { email: authEmail, password: String(oldPassword) },
+    });
+    if (!verifyRes.ok || !verifyRes.data?.access_token) {
+      return { ok: false, status: 401, message: 'Mật khẩu cũ không đúng.' };
+    }
     const r = await supaFetch(`/auth/v1/admin/users/${userId}`, {
       method: 'PUT',
       body: { password: String(newPassword) },
@@ -636,6 +763,9 @@ export async function changeUserPassword(userId, newPassword) {
   const store = readLocalCloud();
   const user = (store.profiles || []).find((p) => p.id === userId);
   if (!user) return { ok: false, status: 404, message: 'Không tìm thấy tài khoản.' };
+  if (!verifyPasswordScrypt(String(oldPassword), user.password_hash)) {
+    return { ok: false, status: 401, message: 'Mật khẩu cũ không đúng.' };
+  }
   user.password_hash = hashPasswordScrypt(newPassword);
   writeLocalCloud(store);
   return { ok: true };

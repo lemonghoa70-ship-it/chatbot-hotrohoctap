@@ -1363,7 +1363,7 @@ export async function confirmExamAnswer({
   nowMs = Date.now(),
 }) {
   const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt || (studentId && attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
+  if (!attempt || (!studentId || attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm đang mở.' };
   }
   const exam = await dbGetExamById(attempt.examId);
@@ -1438,7 +1438,7 @@ export async function advanceExamQuestion({
   nowMs = Date.now(),
 }) {
   const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt || (studentId && attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
+  if (!attempt || (!studentId || attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm đang mở.' };
   }
   const exam = await dbGetExamById(attempt.examId);
@@ -1513,7 +1513,7 @@ export async function advanceExamQuestion({
 
 export async function recordExamLeave({ attemptId, studentId, nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt || (studentId && attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
+  if (!attempt || (!studentId || attempt.studentId !== studentId) || attempt.status !== 'in_progress') {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm đang mở.' };
   }
   if (nowMs >= attempt.expiresAt) {
@@ -1780,7 +1780,7 @@ function evaluateAttemptQuestions(exam, attempt, answersOverride = null) {
 
 export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, submitReason = '', nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt || (studentId && attempt.studentId !== studentId)) {
+  if (!attempt || (!studentId || attempt.studentId !== studentId)) {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
   }
 
@@ -1905,7 +1905,7 @@ export async function regradeExamAttempts(examId) {
 
 export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt || (studentId && attempt.studentId !== studentId)) {
+  if (!attempt || (!studentId || attempt.studentId !== studentId)) {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
   }
   const exam = await dbGetExamById(attempt.examId);
@@ -2026,8 +2026,10 @@ function computeAttemptFlags(a, exam, wrongMatchesMap) {
   const qCount = exam ? exam.questions.length : (a.total || 1);
   const tooFastThreshold = Math.max(15, qCount * 5);
   const reasons = [];
-  if (a.submitReason) {
-    reasons.push(a.submitReason);
+  const sr = String(a.submitReason || '').trim();
+  const isNormalSubmit = !sr || /^tự nộp bài$/i.test(sr) || /^tự nộp khi hết thời gian$/i.test(sr) || /^hết thời gian làm bài$/i.test(sr);
+  if (!isNormalSubmit) {
+    reasons.push(sr);
   }
   if ((a.durationSeconds || 0) < tooFastThreshold) {
     reasons.push(`Làm quá nhanh (${a.durationSeconds}s < ${tooFastThreshold}s)`);

@@ -86,8 +86,8 @@ async function runTests() {
   await test('GET /api/health phản hồi 200 OK và trạng thái hệ thống', async () => {
     const res = await makeRequest('GET', '/api/health');
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.data.status, 'ok');
-    assert.ok(res.data.model, 'Cần có thông tin model');
+    assert.ok(['ok', 'degraded'].includes(res.data.status));
+    assert.ok(res.data.version, 'Cần có thông tin version');
   });
 
   // TEST 2: Config Endpoint tải 4 file tri thức

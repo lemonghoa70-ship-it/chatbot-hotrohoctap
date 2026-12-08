@@ -237,3 +237,17 @@ create policy "exam_attempts_self_or_admin" on public.exam_attempts for select u
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on public.exams to anon, authenticated, service_role;
 grant select, insert, update, delete on public.exam_attempts to anon, authenticated, service_role;
+
+create table if not exists public.security_counters (
+  key text primary key,
+  count integer not null default 0,
+  window_start bigint not null default 0,
+  locked_until bigint not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.security_counters enable row level security;
+drop policy if exists "security_counters_service_only" on public.security_counters;
+create policy "security_counters_service_only" on public.security_counters for all using (public.is_admin());
+grant select, insert, update, delete on public.security_counters to service_role;
+
+notify pgrst, 'reload schema';

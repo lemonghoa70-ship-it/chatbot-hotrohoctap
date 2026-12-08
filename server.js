@@ -34,6 +34,7 @@ import {
   parseGradeFromClassName,
   adminSetStudentHidden,
   findDuplicateStudentGroups,
+  checkAndIncrementRateLimit,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
@@ -95,6 +96,34 @@ export function recordExamApiLog(entry) {
   });
   if (examApiLogs.length > 200) examApiLogs.length = 200;
 }
+export function getClientIp(req) {
+  const xff = req.headers?.['x-forwarded-for'];
+  if (xff) {
+    const first = String(xff).split(',')[0].trim();
+    if (first) return first;
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+async function requireAuth(req, res) {
+  const auth = await authenticateRequest(req);
+  if (!auth) {
+    sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
+    return null;
+  }
+  return auth;
+}
+
+async function requireAdminAuth(req, res) {
+  const auth = await requireAuth(req, res);
+  if (!auth) return null;
+  if (auth.profile?.role !== 'admin') {
+    sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
+    return null;
+  }
+  return auth;
+}
+
 export function getExamApiLogs() {
   return [...examApiLogs];
 }
@@ -735,10 +764,9 @@ export const GRADING_RESPONSE_SCHEMA = {
       type: 'STRING',
       description: 'Đề bài và tóm tắt từng bước học sinh đã làm dưới dạng công thức LaTeX ($...$ hoặc $$...$$)',
     },
-    good_points: {
-      type: 'ARRAY',
-      items: { type: 'STRING' },
-      description: 'Các điểm học sinh đã làm tốt, được khen ngợi cụ thể',
+    full_solution: {
+      type: 'STRING',
+      description: 'Lời giải chi tiết chuẩn mẫu từng bước theo GDPT 2018 (giải tự kiểm trước khi kết luận lỗi)',
     },
     first_error_step: {
       type: 'STRING',
@@ -748,6 +776,11 @@ export const GRADING_RESPONSE_SCHEMA = {
       type: 'STRING',
       description: 'Giải thích nguyên nhân vì sao dòng đó bị sai theo kiến thức toán THCS',
     },
+    good_points: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      description: 'Các điểm học sinh đã làm tốt, được khen ngợi cụ thể',
+    },
     hint_level_1: {
       type: 'STRING',
       description: 'Gợi ý cấp độ 1: Câu hỏi gợi mở định hướng kiến thức nền tảng',
@@ -755,10 +788,6 @@ export const GRADING_RESPONSE_SCHEMA = {
     hint_level_2: {
       type: 'STRING',
       description: 'Gợi ý cấp độ 2: Hướng dẫn cụ thể cách biến đổi lại bước sai đó',
-    },
-    full_solution: {
-      type: 'STRING',
-      description: 'Lời giải chi tiết chuẩn mẫu từng bước theo GDPT 2018',
     },
     similar_exercise: {
       type: 'STRING',
@@ -768,12 +797,12 @@ export const GRADING_RESPONSE_SCHEMA = {
   required: [
     'status',
     'ocr_summary',
-    'good_points',
+    'full_solution',
     'first_error_step',
     'error_reason',
+    'good_points',
     'hint_level_1',
     'hint_level_2',
-    'full_solution',
     'similar_exercise',
   ],
 };
@@ -880,6 +909,55 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
     }
   }
   const verified = applyLineVerificationToGrading(parsed);
+  if (
+    verified &&
+    /không có lỗi/i.test(String(verified.first_error_step || '')) &&
+    verified.ocr_summary &&
+    verified.full_solution
+  ) {
+    const extractFinalVal = (txt) => {
+      const lines = String(txt || '').replace(/\$/g, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const m = lines[i].match(/(?:=|kết quả|đáp số|x\s*=|y\s*=)\s*([+-]?\d+(?:[.,/]\d+)?)\s*$/i);
+        if (m) return m[1].replace(',', '.');
+      }
+      return null;
+    };
+    const stuVal = extractFinalVal(verified.ocr_summary);
+    const solVal = extractFinalVal(verified.full_solution);
+    if (stuVal && solVal && stuVal !== solVal) {
+      try {
+        const recheck = await executeGeminiWithRotation({
+          endpointName: '/api/grade',
+          keys,
+          systemInstructionText: sysInstruction,
+          contents: normalizeContents(
+            [],
+            `Đáp số học sinh (${stuVal}) khác với đáp số trong lời giải chuẩn (${solVal}). Hãy chỉ ra chính xác bước sai đầu tiên và nguyên nhân trong bài làm:\n${verified.ocr_summary}\nLời giải chuẩn:\n${verified.full_solution}`,
+            { mimeType, data: cleanBase64 }
+          ),
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 2048,
+            responseMimeType: 'application/json',
+            responseSchema: GRADING_RESPONSE_SCHEMA,
+          },
+        });
+        const reCleaned = String(recheck.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+        const reParsed = JSON.parse(reCleaned);
+        if (reParsed?.first_error_step && !/không có lỗi/i.test(reParsed.first_error_step)) {
+          verified.first_error_step = reParsed.first_error_step;
+          verified.error_reason = reParsed.error_reason || verified.error_reason;
+          verified.hint_level_1 = reParsed.hint_level_1 || verified.hint_level_1;
+          verified.hint_level_2 = reParsed.hint_level_2 || verified.hint_level_2;
+        }
+      } catch {}
+      if (/không có lỗi/i.test(String(verified.first_error_step || ''))) {
+        verified.first_error_step = 'Cần kiểm tra lại bước tính cuối';
+        verified.error_reason = `Đáp số bài làm (${stuVal}) chưa khớp với đáp số chuẩn (${solVal}).`;
+      }
+    }
+  }
   const gradeCheck = detectRequiredGradeAndTopic({
     text: `${verified.ocr_summary || ''} ${studentNote || ''}`,
     selectedGrade: grade,
@@ -1501,18 +1579,18 @@ export async function handleRequest(req, res) {
 
     if (req.method === 'POST' && pathname === '/api/auth/student/login') {
       const body = await readRequestBody(req);
-      const clientIp = req.socket?.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const lockKey = `${clientIp}|student|${String(body.full_name || '').trim().toLowerCase()}|${String(body.class_name || '').trim()}`;
-      const lock = checkLoginLockout(lockKey);
+      const lock = await checkLoginLockout(lockKey);
       if (lock.locked) {
         return sendJson(res, 429, { ok: false, message: `Em đã nhập sai quá 5 lần. Vui lòng thử lại sau ${lock.mins} phút.` });
       }
       const result = await loginStudent({ fullName: body.full_name, className: body.class_name, password: body.password });
       if (!result.ok) {
-        if (result.status === 401) recordFailedAttempt(lockKey);
+        if (result.status === 401) await recordFailedAttempt(lockKey);
         return sendJson(res, result.status || 401, { ok: false, message: result.message });
       }
-      clearFailedAttempts(lockKey);
+      await clearFailedAttempts(lockKey);
       return sendJson(res, 200, result);
     }
 
@@ -1542,18 +1620,18 @@ export async function handleRequest(req, res) {
 
     if (req.method === 'POST' && pathname === '/api/auth/admin/login') {
       const body = await readRequestBody(req);
-      const clientIp = req.socket?.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const lockKey = `${clientIp}|admin|${String(body.email || '').toLowerCase()}`;
-      const lock = checkLoginLockout(lockKey);
+      const lock = await checkLoginLockout(lockKey);
       if (lock.locked) {
         return sendJson(res, 429, { ok: false, message: `Đã nhập sai quá 5 lần. Vui lòng thử lại sau ${lock.mins} phút.` });
       }
       const result = await loginAdmin({ email: body.email, password: body.password });
       if (!result.ok) {
-        if (result.status === 401) recordFailedAttempt(lockKey);
+        if (result.status === 401) await recordFailedAttempt(lockKey);
         return sendJson(res, result.status || 401, { ok: false, message: result.message });
       }
-      clearFailedAttempts(lockKey);
+      await clearFailedAttempts(lockKey);
       return sendJson(res, 200, result);
     }
 
@@ -1588,7 +1666,7 @@ export async function handleRequest(req, res) {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập' });
       const body = await readRequestBody(req);
-      const r = await changeUserPassword(auth.userId, body.new_password);
+      const r = await changeUserPassword(auth.userId, body.new_password, body.old_password);
       if (!r.ok) return sendJson(res, r.status || 400, { ok: false, message: r.message });
       return sendJson(res, 200, { ok: true, message: 'Đổi mật khẩu thành công!' });
     }
@@ -1608,10 +1686,8 @@ export async function handleRequest(req, res) {
 
     // API QUẢN TRỊ (BẮT BUỘC VAI TRÒ ADMIN PHÍA SERVER)
     if (pathname.startsWith('/api/admin/cloud-') || pathname === '/api/admin/duplicate-students' || pathname.startsWith('/api/admin/students/')) {
-      const auth = await authenticateRequest(req);
-      if (!auth || auth.profile?.role !== 'admin') {
-        return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
-      }
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       if (req.method === 'GET' && pathname === '/api/admin/duplicate-students') {
         const [students, attemptCounts] = await Promise.all([
           adminListStudents(),
@@ -1760,6 +1836,8 @@ export async function handleRequest(req, res) {
 
     // API: GET /api/students (Danh sách học sinh & quá trình học tập)
     if (req.method === 'GET' && pathname === '/api/students') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       const list = readStudentsStore();
       return sendJson(res, 200, { students: list, total: list.length });
     }
@@ -1922,6 +2000,8 @@ export async function handleRequest(req, res) {
 
     // API: POST /api/lectures (Quản trị viên đăng bài giảng mới)
     if (req.method === 'POST' && pathname === '/api/lectures') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       try {
         const body = await readRequestBody(req);
         const r = await createLecture(body);
@@ -1934,6 +2014,8 @@ export async function handleRequest(req, res) {
 
     // API: POST /api/lectures/delete (Quản trị viên xóa bài giảng)
     if (req.method === 'POST' && pathname === '/api/lectures/delete') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       try {
         const body = await readRequestBody(req);
         await deleteLecture(body.id);
@@ -1971,6 +2053,8 @@ export async function handleRequest(req, res) {
 
     // API: POST /api/practices (Quản trị viên tải lên đề HTML mới)
     if (req.method === 'POST' && pathname === '/api/practices') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       try {
         const body = await readRequestBody(req);
         const r = await createPractice(body);
@@ -1983,6 +2067,8 @@ export async function handleRequest(req, res) {
 
     // API: POST /api/practices/delete (Quản trị viên xóa đề HTML)
     if (req.method === 'POST' && pathname === '/api/practices/delete') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       try {
         const body = await readRequestBody(req);
         await deletePractice(body.id);
@@ -1994,7 +2080,8 @@ export async function handleRequest(req, res) {
 
     // API CHẾ ĐỘ LÀM BÀI KIỂM TRA CHỐNG GIAN LẬN
     if (req.method === 'GET' && pathname === '/api/exams') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const scope = resolveStudentGradeScope(auth);
       const parsedUrl = url.parse(req.url, true);
       const reqGrade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
@@ -2005,55 +2092,58 @@ export async function handleRequest(req, res) {
         if (reqGrade && reqGrade !== scope.grade) {
           return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
         }
-        return sendJson(res, 200, { ok: true, exams: await listExamsForClient(scope.grade, auth?.profile?.class_name || '') });
+        return sendJson(res, 200, { ok: true, exams: await listExamsForClient(scope.grade, auth.profile?.class_name || '') });
       }
       return sendJson(res, 200, { ok: true, exams: await listExamsForClient(reqGrade) });
     }
 
     if (req.method === 'GET' && pathname === '/api/exams/active') {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(res, 200, { ok: true, active: null });
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       return sendJson(res, 200, { ok: true, active: await getActiveExamAttemptForStudent(auth.userId) });
     }
 
     if (req.method === 'GET' && pathname === '/api/exams/my-attempts') {
-      const auth = await authenticateRequest(req);
-      if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập.' });
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       return sendJson(res, 200, { ok: true, attempts: await getStudentSubmittedExamsSummary(auth.userId) });
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/start') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
       const examMeta = await getExamMetaById(body.exam_id);
       if (scope.restricted && examMeta && (scope.invalidClass || Number(examMeta.grade) !== scope.grade)) {
         return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
       }
-      const studentId = auth?.userId || body.student_id || '';
-      const studentName = auth?.profile?.full_name || body.student_name || '';
-      const className = auth?.profile?.class_name || body.class_name || '';
+      const studentId = auth.userId;
+      const studentName = auth.profile?.full_name || '';
+      const className = auth.profile?.class_name || '';
       const r = await startExamAttempt({ examId: body.exam_id, studentId, studentName, className });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/leave') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const body = await readRequestBody(req);
-      const r = await recordExamLeave({ attemptId: body.attempt_id, studentId: auth?.userId || body.student_id });
+      const r = await recordExamLeave({ attemptId: body.attempt_id, studentId: auth.userId });
       if (!r.ok) return sendJson(res, r.status || 400, r);
       return sendJson(res, 200, r);
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/confirm-answer') {
       const t0 = Date.now();
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const body = await readRequestBody(req);
       try {
         const r = await confirmExamAnswer({
           attemptId: body.attempt_id,
-          studentId: auth?.userId || body.student_id,
+          studentId: auth.userId,
           questionId: body.question_id,
           answer: body.answer,
           targetIndex: body.target_index ?? null,
@@ -2062,8 +2152,8 @@ export async function handleRequest(req, res) {
         if (!r.ok || dur > 3000) {
           recordExamApiLog({
             endpoint: pathname,
-            studentId: auth?.userId || body.student_id || '',
-            studentName: auth?.profile?.full_name || '',
+            studentId: auth.userId,
+            studentName: auth.profile?.full_name || '',
             statusCode: r.ok ? 200 : (r.status || 400),
             durationMs: dur,
             message: r.ok ? `Xử lý chậm (${dur}ms)` : (r.message || 'Lỗi xác nhận đáp án'),
@@ -2075,8 +2165,8 @@ export async function handleRequest(req, res) {
         const dur = Date.now() - t0;
         recordExamApiLog({
           endpoint: pathname,
-          studentId: auth?.userId || body.student_id || '',
-          studentName: auth?.profile?.full_name || '',
+          studentId: auth.userId,
+          studentName: auth.profile?.full_name || '',
           statusCode: 500,
           durationMs: dur,
           message: err?.message || 'Lỗi máy chủ khi xác nhận đáp án',
@@ -2086,11 +2176,12 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/advance') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const body = await readRequestBody(req);
       const r = await advanceExamQuestion({
         attemptId: body.attempt_id,
-        studentId: auth?.userId || body.student_id,
+        studentId: auth.userId,
         questionId: body.question_id,
         chosenOptionIndex: body.chosen_option_index,
         direction: body.direction || 'next',
@@ -2101,11 +2192,12 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'GET' && pathname === '/api/exams/review') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const attemptId = String(parsedUrl.query?.attempt_id || '').trim();
       const r = await getExamReviewAfterClose({
         attemptId,
-        studentId: auth?.userId || parsedUrl.query?.student_id || '',
+        studentId: auth.userId,
       });
       if (!r.ok) return sendJson(res, r.status || 400, r);
 
@@ -2129,7 +2221,7 @@ export async function handleRequest(req, res) {
               const aiWhy = await callGeminiChat({
                 apiKey,
                 grade: `Toán ${gradeNum}`,
-                messages: [{ role: 'user', content: prompt }],
+                message: prompt,
               });
               whyCache[it.qId] = aiWhy && String(aiWhy).trim().length > 15 ? String(aiWhy).trim() : fallbackWhy;
             } catch {
@@ -2146,16 +2238,17 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'POST' && pathname === '/api/exams/submit') {
-      const auth = await authenticateRequest(req);
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
       const scope = resolveStudentGradeScope(auth);
       const body = await readRequestBody(req);
-      const activeAtt = auth ? await getActiveExamAttemptForStudent(auth.userId) : null;
+      const activeAtt = await getActiveExamAttemptForStudent(auth.userId);
       if (scope.restricted && activeAtt && (scope.invalidClass || Number(activeAtt.grade) !== scope.grade)) {
         return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
       }
       const r = await submitExamAttempt({
         attemptId: body.attempt_id,
-        studentId: auth?.userId || body.student_id,
+        studentId: auth.userId,
         answers: body.answers || {},
         autoSubmitted: Boolean(body.auto_submitted),
       });
@@ -2164,19 +2257,15 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'GET' && pathname === '/api/admin/schema-check') {
-      const auth = await authenticateRequest(req);
-      if (!auth || auth.profile?.role !== 'admin') {
-        return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền kiểm tra cấu trúc dữ liệu.' });
-      }
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       const report = await checkExamDatabaseSchema();
       return sendJson(res, 200, report);
     }
 
     if (pathname.startsWith('/api/admin/exams')) {
-      const auth = await authenticateRequest(req);
-      if (!auth || auth.profile?.role !== 'admin') {
-        return sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.' });
-      }
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
       if (req.method === 'POST' && pathname === '/api/admin/exams/create') {
         try {
           const body = await readRequestBody(req);
@@ -2311,7 +2400,7 @@ export async function handleRequest(req, res) {
               const aiReply = await callGeminiChat({
                 apiKey,
                 grade: `Toán ${grade}`,
-                messages: [{ role: 'user', content: prompt }],
+                message: prompt,
               });
               if (aiReply && String(aiReply).trim().length > 20) {
                 comment = String(aiReply).trim();
@@ -2436,7 +2525,15 @@ export async function handleRequest(req, res) {
     if (req.method === 'POST' && (pathname === '/api/grade' || pathname === '/api/analyze')) {
       const body = await readRequestBody(req);
       const authGrade = await authenticateRequest(req);
-      const sidGrade = authGrade?.userId || body.student_id;
+      const rlGrade = await checkAndIncrementRateLimit(`grade:${authGrade ? authGrade.userId : getClientIp(req)}`, 20, 60_000);
+      if (!rlGrade.allowed) {
+        return sendJson(res, 429, {
+          ok: false,
+          error: 'RATE_LIMITED',
+          message_vi: `Bạn gửi yêu cầu quá nhanh (tối đa 20 lượt/phút). Vui lòng chờ ${rlGrade.retryAfterSeconds} giây rồi thử lại.`,
+        });
+      }
+      const sidGrade = authGrade?.userId || '';
       if (sidGrade && (await getActiveExamAttemptForStudent(sidGrade))) {
         return sendJson(res, 403, {
           ok: false,
@@ -2489,7 +2586,15 @@ export async function handleRequest(req, res) {
     if (req.method === 'POST' && pathname === '/api/chat') {
       const body = await readRequestBody(req);
       const authChat = await authenticateRequest(req);
-      const sidChat = authChat?.userId || body.student_id;
+      const rlChat = await checkAndIncrementRateLimit(`chat:${authChat ? authChat.userId : getClientIp(req)}`, 20, 60_000);
+      if (!rlChat.allowed) {
+        return sendJson(res, 429, {
+          ok: false,
+          error: 'RATE_LIMITED',
+          message_vi: `Bạn gửi tin nhắn quá nhanh (tối đa 20 lượt/phút). Vui lòng chờ ${rlChat.retryAfterSeconds} giây rồi thử lại.`,
+        });
+      }
+      const sidChat = authChat?.userId || '';
       if (sidChat && (await getActiveExamAttemptForStudent(sidChat))) {
         return sendJson(res, 403, {
           ok: false,
@@ -2498,7 +2603,14 @@ export async function handleRequest(req, res) {
           message_en: 'AI Teacher & 3-level Tutor are locked while your exam is in progress!',
         });
       }
-      const userMessage = body.message || '';
+      const userMessage = String(body.message || '');
+      if (userMessage.length > 2000) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'MESSAGE_TOO_LONG',
+          message_vi: 'Tin nhắn vượt quá giới hạn 2.000 ký tự. Vui lòng rút ngắn câu hỏi.',
+        });
+      }
       const effectiveKey = body.api_key || (keys.length > 0 ? keys[0] : null);
 
       if (effectiveKey) {

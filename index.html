@@ -637,7 +637,7 @@
 
           <div id="exam-ai-lock-banner" class="hidden rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2">
             <span>🔒 Em đang làm bài kiểm tra. Thầy/Cô AI, Gia sư 3 mức và Chấm nhanh tạm khóa đến khi em nộp bài!</span>
-            <button type="button" onclick="switchMainTab('practice')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold shrink-0">Quay lại bài thi</button>
+            <button type="button" onclick="switchMainTab('assessment')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold shrink-0">Quay lại bài thi</button>
           </div>
 
           <!-- Khung hội thoại với Avatar Giáo viên AI thân thiện -->
@@ -937,7 +937,7 @@
               <button type="button" onclick="closeHtmlPracticeRunner()" class="px-3.5 py-1.5 rounded-xl bg-white border border-blue-200 hover:bg-blue-50 text-blue-800 text-xs font-semibold transition">← Danh sách đề</button>
             </div>
           </div>
-          <iframe id="html-practice-iframe" sandbox="allow-scripts allow-forms allow-same-origin" class="w-full h-[650px] border-0 bg-white"></iframe>
+          <iframe id="html-practice-iframe" sandbox="allow-scripts allow-forms" class="w-full h-[650px] border-0 bg-white"></iframe>
         </div>
       </section>
 
@@ -1798,7 +1798,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       <div id="pres-slide-body" class="pres-body w-full space-y-4"></div>
     </div>
     <div id="pres-iframe-stage" class="hidden flex-1 w-full overflow-hidden">
-      <iframe id="pres-html-iframe" sandbox="allow-scripts allow-same-origin allow-forms" class="w-full h-full border-0 bg-white"></iframe>
+      <iframe id="pres-html-iframe" sandbox="allow-scripts allow-forms" class="w-full h-full border-0 bg-white"></iframe>
     </div>
     <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-500 shrink-0 pt-2 border-t border-slate-200">
       <div class="flex items-center gap-2" onclick="event.stopPropagation()">
@@ -1987,7 +1987,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     </div>
 
     <div class="relative flex-1 w-full bg-white overflow-hidden">
-      <iframe id="fs-runner-iframe" sandbox="allow-scripts allow-forms allow-same-origin" class="w-full h-full border-0 bg-white"></iframe>
+      <iframe id="fs-runner-iframe" sandbox="allow-scripts allow-forms" class="w-full h-full border-0 bg-white"></iframe>
 
       <!-- Cảnh báo lần 1 & 2 khi thoát toàn màn hình -->
       <div id="fs-violation-banner" class="hidden absolute inset-0 z-20 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2036,6 +2036,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         <button type="button" onclick="document.getElementById('change-password-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700">✕</button>
       </div>
       <form onsubmit="handleChangePasswordSubmit(event)" class="space-y-3">
+        <input type="password" id="old-pw-input" required placeholder="Mật khẩu hiện tại" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
         <input type="password" id="new-pw-input" required minlength="6" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
         <input type="password" id="confirm-new-pw-input" required minlength="6" placeholder="Nhập lại mật khẩu mới" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
         <p id="change-pw-error" class="hidden text-xs text-rose-600 font-medium"></p>
@@ -4818,10 +4819,16 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
     async function handleChangePasswordSubmit(e) {
       e.preventDefault();
+      const oldPw = document.getElementById('old-pw-input')?.value || '';
       const pw = document.getElementById('new-pw-input').value;
       const cpw = document.getElementById('confirm-new-pw-input').value;
       const errEl = document.getElementById('change-pw-error');
       errEl.classList.add('hidden');
+      if (!oldPw) {
+        errEl.textContent = 'Vui lòng nhập mật khẩu hiện tại!';
+        errEl.classList.remove('hidden');
+        return;
+      }
       if (pw !== cpw) {
         errEl.textContent = 'Mật khẩu nhập lại chưa khớp!';
         errEl.classList.remove('hidden');
@@ -4830,7 +4837,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       const res = await fetch('/api/account/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAuthToken()}` },
-        body: JSON.stringify({ new_password: pw })
+        body: JSON.stringify({ old_password: oldPw, new_password: pw })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -5694,10 +5701,12 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     let fsLastScoreInfo = null;
 
     window.addEventListener('message', (ev) => {
-      if (!fsActiveItem || !ev?.data || typeof ev.data !== 'object') return;
+      const fsFrame = document.getElementById('fs-runner-iframe');
+      if (!fsActiveItem || !fsFrame || ev.source !== fsFrame.contentWindow) return;
+      if (!ev?.data || typeof ev.data !== 'object') return;
       if (ev.data.score !== undefined || ev.data.max !== undefined) {
         fsLastScoreInfo = { score: ev.data.score, max: ev.data.max };
-      } else if (ev.data.detail && (ev.data.detail.score !== undefined || ev.data.detail.max !== undefined)) {
+      } else if (ev.data.detail && typeof ev.data.detail === 'object' && (ev.data.detail.score !== undefined || ev.data.detail.max !== undefined)) {
         fsLastScoreInfo = { score: ev.data.detail.score, max: ev.data.detail.max };
       }
     });
@@ -9605,11 +9614,13 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     }
 
     window.addEventListener('message', (ev) => {
-      if (!presActive) return;
-      const d = ev.data || {};
+      const presFrame = document.getElementById('pres-html-iframe');
+      if (!presActive || !presFrame || ev.source !== presFrame.contentWindow) return;
+      const d = ev.data;
+      if (!d || typeof d !== 'object') return;
       if (d.type === 'pres-exit') closePresentationMode();
       else if (d.type === 'pres-timer-reset') startPresentationActivityTimer();
-      else if (d.type === 'pres-counter' && d.text) {
+      else if (d.type === 'pres-counter' && typeof d.text === 'string') {
         const cntEl = document.getElementById('pres-slide-counter');
         if (cntEl) cntEl.textContent = d.text;
       }

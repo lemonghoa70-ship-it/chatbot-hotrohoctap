@@ -506,7 +506,10 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
     assert.equal(startReload.attempt.expiresAt, start1.attempt.expiresAt);
 
     // Khóa /api/chat và /api/grade ở máy chủ khi đang làm bài
-    assert.ok(await getActiveExamAttemptForStudent(sid));
+    const reg22 = await registerStudent({ fullName: `HS Khoa AI ${Date.now()}`, className: '9/1', password: 'pw123456', approved: true });
+    const login22 = await loginStudent({ fullName: reg22.profile.full_name, className: '9/1', password: 'pw123456' });
+    const start22 = await startExamAttempt({ examId: created.exam.id, studentId: reg22.profile.id, studentName: reg22.profile.full_name, className: '9/1' });
+    assert.ok(await getActiveExamAttemptForStudent(reg22.profile.id));
     const mockRes = () => {
       const out = { status: 0, body: '' };
       return {
@@ -520,19 +523,21 @@ test('22. Exam mode: strips answers, keeps seed & time on reload, locks /api/cha
       const r = Readable.from([JSON.stringify(payload)]);
       r.method = 'POST';
       r.url = urlPath;
-      r.headers = { 'content-type': 'application/json' };
+      r.headers = { 'content-type': 'application/json', authorization: `Bearer ${login22.token}` };
       return r;
     };
 
     const resChat = mockRes();
-    await handleRequest(makeReq('/api/chat', { student_id: sid, message: 'Giải giúp em bài này' }), resChat);
+    await handleRequest(makeReq('/api/chat', { message: 'Giải giúp em bài này' }), resChat);
     assert.equal(resChat.out.status, 403);
     assert.equal(JSON.parse(resChat.out.body).error, 'EXAM_IN_PROGRESS');
 
     const resGrade = mockRes();
-    await handleRequest(makeReq('/api/grade', { student_id: sid, image: 'abc' }), resGrade);
+    await handleRequest(makeReq('/api/grade', { image: 'abc' }), resGrade);
     assert.equal(resGrade.out.status, 403);
     assert.equal(JSON.parse(resGrade.out.body).error, 'EXAM_IN_PROGRESS');
+    await submitExamAttempt({ attemptId: start22.attempt.attemptId, studentId: reg22.profile.id, answers: {} });
+    await adminDeleteStudent(reg22.profile.id);
 
     // Ghi nhận rời trang nhẹ nhàng, không đánh rớt
     const lv1 = await recordExamLeave({ attemptId: start1.attempt.attemptId, studentId: sid });
@@ -678,13 +683,13 @@ test('24. Grade isolation: student 8/4 only receives Grade 8 & gets 403 on Grade
     assert.equal(stuStart9.status, 403);
     assert.match(stuStart9.data.message, /không thuộc khối lớp của em/i);
 
-    // 3) Khách chưa đăng nhập vẫn xem được cả lớp 6–9 (lớp 8 & lớp 9)
-    const guest8 = await callApi('GET', '/api/exams?grade=8');
-    const guest9 = await callApi('GET', '/api/exams?grade=9');
-    assert.equal(guest8.status, 200);
-    assert.equal(guest9.status, 200);
-    assert.ok(guest8.data.exams.some((e) => e.id === ex8.exam.id));
-    assert.ok(guest9.data.exams.some((e) => e.id === ex9.exam.id));
+    // 3) Khách chưa đăng nhập vẫn xem được bài giảng lớp 6–9, nhưng /api/exams yêu cầu đăng nhập (401)
+    const guestLec8 = await callApi('GET', '/api/lectures?grade=8');
+    const guestLec9 = await callApi('GET', '/api/lectures?grade=9');
+    assert.equal(guestLec8.status, 200);
+    assert.equal(guestLec9.status, 200);
+    const guestEx = await callApi('GET', '/api/exams?grade=8');
+    assert.equal(guestEx.status, 401);
 
     // 4) Tài khoản quản trị xem được mọi khối
     const admAll = await callApi('GET', '/api/exams', admToken);
@@ -1265,7 +1270,8 @@ test('33. Exam class score report: filters exact 9/3, 10-point scale, per-questi
     assert.equal(pdf.getNumberOfPages(), 1 + 3);
 
     // 5) Học sinh gọi API quản trị phiếu điểm bị trả 403
-    const studentLogin = await registerStudent({ fullName: `HS Test ${now}`, className: '9/3', password: '123' });
+    const reg33 = await registerStudent({ fullName: `HS Test ${now}`, className: '9/3', password: 'pw123456', approved: true });
+    const studentLogin = await loginStudent({ fullName: reg33.profile.full_name, className: '9/3', password: 'pw123456' });
     const callEndpoint = async (method, urlPath, bodyObj) => {
       let status = 200;
       const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
@@ -1507,11 +1513,11 @@ test('36. Schema-check reports exact missing columns & Vietnamese SQL, draft res
   assert.match(check.sql, /alter table public\.exam_attempts add column if not exists submit_reason/i);
   assert.ok(check.sql.trim().endsWith("notify pgrst, 'reload schema';"));
 
-  // /api/admin/schema-check trả 403 cho học sinh
+  // /api/admin/schema-check trả 401 khi chưa đăng nhập
   let status = 200;
   const req = { method: 'GET', url: '/api/admin/schema-check', headers: {}, [Symbol.asyncIterator]: async function* () {} };
   await handleRequest(req, { writeHead(c) { status = c; }, end() {} });
-  assert.equal(status, 403);
+  assert.equal(status, 401);
 
   // 2) Nháp được khôi phục sau khi tải lại & 3) Lưu đề lỗi không mất dữ liệu form
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -2212,5 +2218,125 @@ test('44. Reliable mobile exam submission: APP_VERSION, retry 3x, IndexedDB pend
     assert.ok(elapsed < 3000, `confirmExamAnswer took ${elapsed}ms (>= 3000ms)`);
   } finally {
     await deleteExamById(created.exam.id);
+  }
+});
+
+test('45. QA P0 Security & Functional fixes: 401/403 auth gates, IDOR block, iframe sandbox, lockout, AI-01/02, FUNC-01/03', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const http = await import('http');
+  const { server, GRADING_RESPONSE_SCHEMA, getClientIp } = await import('../server.js');
+  const { registerStudent, loginStudent, changeUserPassword, checkAndIncrementRateLimit } = await import('../authStore.js');
+  const { confirmExamAnswer, getExamReviewAfterClose, getAdminExamAttemptsReport } = await import('../examMode.js');
+
+  // 1) SEC-02 & FUNC-03 checks in index.html
+  assert.equal(html.includes('allow-same-origin'), false, 'No iframe may have allow-same-origin in sandbox');
+  assert.ok(html.includes("ev.source !== fsFrame.contentWindow") && html.includes("ev.source !== presFrame.contentWindow"));
+  assert.ok(html.includes("onclick=\"switchMainTab('assessment')\"") && html.includes('Quay lại bài thi'));
+
+  // 2) AI-01 & AI-02 checks in server.js
+  assert.equal(srv.includes("messages: [{ role: 'user', content: prompt }]"), false, 'callGeminiChat must receive message: prompt, not messages');
+  const schemaKeys = Object.keys(GRADING_RESPONSE_SCHEMA.properties);
+  assert.ok(schemaKeys.indexOf('full_solution') < schemaKeys.indexOf('first_error_step'));
+  assert.ok(schemaKeys.indexOf('full_solution') < schemaKeys.indexOf('error_reason'));
+  assert.ok(schemaKeys.indexOf('full_solution') < schemaKeys.indexOf('good_points'));
+
+  // 3) getClientIp uses x-forwarded-for first IP
+  assert.equal(getClientIp({ headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }, socket: { remoteAddress: '127.0.0.1' } }), '203.0.113.9');
+
+  // 4) Rate limit blocks after 20 requests
+  const rlKey = `test_rl_${Date.now()}`;
+  for (let i = 0; i < 20; i++) {
+    const r = await checkAndIncrementRateLimit(rlKey, 20, 60_000);
+    assert.equal(r.allowed, true);
+  }
+  const rlOver = await checkAndIncrementRateLimit(rlKey, 20, 60_000);
+  assert.equal(rlOver.allowed, false);
+
+  // 5) HTTP 401/403 tests + IDOR + message length > 2000
+  const srvListen = await new Promise((resolve) => {
+    const s = server.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = srvListen.address().port;
+  const reqJson = (method, p, body = null, token = '') => new Promise((resolve, reject) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const r = http.request({ hostname: '127.0.0.1', port, path: p, method, headers }, (res) => {
+      let data = '';
+      res.on('data', (c) => (data += c));
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, data: JSON.parse(data) }); } catch { resolve({ status: res.statusCode, data }); }
+      });
+    });
+    r.on('error', reject);
+    if (body) r.write(JSON.stringify(body));
+    r.end();
+  });
+
+  try {
+    // Unauthenticated -> 401
+    for (const [m, p] of [
+      ['POST', '/api/lectures'],
+      ['POST', '/api/lectures/delete'],
+      ['POST', '/api/practices'],
+      ['POST', '/api/practices/delete'],
+      ['GET', '/api/students'],
+      ['GET', '/api/admin/exams/attempts'],
+      ['POST', '/api/exams/start'],
+      ['POST', '/api/exams/confirm-answer'],
+      ['GET', '/api/exams/review?attempt_id=x'],
+      ['POST', '/api/exams/submit'],
+    ]) {
+      const res = await reqJson(m, p, m === 'POST' ? {} : null);
+      assert.equal(res.status, 401, `${m} ${p} without auth must return 401, got ${res.status}`);
+    }
+
+    // Student login -> 403 on admin routes, and cannot change password without oldPassword
+    const stuName = `QA Student ${Date.now()}`;
+    await registerStudent({ fullName: stuName, className: '9/1', password: 'pw123456', approved: true });
+    const stuLogin = await loginStudent({ fullName: stuName, className: '9/1', password: 'pw123456' });
+    assert.equal(stuLogin.ok, true);
+    const stuToken = stuLogin.token;
+
+    const admTry = await reqJson('POST', '/api/lectures', { title: 'Hack' }, stuToken);
+    assert.equal(admTry.status, 403);
+    const stuListTry = await reqJson('GET', '/api/students', null, stuToken);
+    assert.equal(stuListTry.status, 403);
+
+    const badPwChange = await changeUserPassword(stuLogin.profile.id, 'newpw123', 'wrongold');
+    assert.equal(badPwChange.ok, false);
+
+    // Message > 2000 chars -> 400
+    const longMsg = await reqJson('POST', '/api/chat', { message: 'a'.repeat(2005) }, stuToken);
+    assert.equal(longMsg.status, 400);
+
+    // IDOR: Student B cannot confirm or review Student A's attempt; normal submit not flagged
+    const ex = await createExam({
+      title: 'QA IDOR & Flag Test',
+      grade: 9,
+      durationMinutes: 15,
+      assignedClasses: ['9/1'],
+      questions: [{ id: 'q1', type: 'static', prompt: '1+1=?', options: ['1', '2', '3', '4'], correctIndex: 1 }],
+    });
+    try {
+      const attA = await startExamAttempt({ examId: ex.exam.id, studentId: 'stu_A_qa', studentName: 'HS A', className: '9/1', nowMs: 1000 });
+      const idorConfirm = await confirmExamAnswer({ attemptId: attA.attempt.attemptId, studentId: '', questionId: 'q1', answer: 0 });
+      assert.equal(idorConfirm.ok, false);
+      const idorConfirmB = await confirmExamAnswer({ attemptId: attA.attempt.attemptId, studentId: 'stu_B_qa', questionId: 'q1', answer: 0 });
+      assert.equal(idorConfirmB.ok, false);
+
+      await submitExamAttempt({ attemptId: attA.attempt.attemptId, studentId: 'stu_A_qa', answers: { q1: 1 }, submitReason: 'Tự nộp bài', nowMs: 60_000 });
+      const idorRev = await getExamReviewAfterClose({ attemptId: attA.attempt.attemptId, studentId: 'stu_B_qa', nowMs: 70_000 });
+      assert.equal(idorRev.ok, false);
+
+      const rep = await getAdminExamAttemptsReport();
+      const row = rep.find((r) => r.attemptId === attA.attempt.attemptId);
+      assert.ok(row);
+      assert.equal(row.needsReview, false, 'Normal submit must not be flagged as needsReview');
+    } finally {
+      await deleteExamById(ex.exam.id);
+    }
+  } finally {
+    await new Promise((resolve) => srvListen.close(resolve));
   }
 });
