@@ -2480,6 +2480,40 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
     }
 
+    function getIframeLangCode(lang = currentLang) {
+      if (lang === 'bilingual' || lang === 'bi') return 'bi';
+      if (lang === 'en') return 'en';
+      return 'vi';
+    }
+
+    function buildLectureIframeSrc(baseUrl, langCode = getIframeLangCode()) {
+      const cleanLang = ['vi', 'en', 'bi'].includes(langCode) ? langCode : 'vi';
+      const raw = String(baseUrl || '').trim();
+      if (!raw) return `?lang=${cleanLang}`;
+      const [pathAndQuery, hash = ''] = raw.split('#');
+      const qIdx = pathAndQuery.indexOf('?');
+      const basePath = qIdx >= 0 ? pathAndQuery.slice(0, qIdx) : pathAndQuery;
+      const params = new URLSearchParams(qIdx >= 0 ? pathAndQuery.slice(qIdx + 1) : '');
+      params.set('lang', cleanLang);
+      return `${basePath}?${params.toString()}${hash ? `#${hash}` : ''}`;
+    }
+
+    function broadcastLangToLectureIframes(langCode = getIframeLangCode()) {
+      const msg = { type: 'lang', lang: ['vi', 'en', 'bi'].includes(langCode) ? langCode : 'vi' };
+      try {
+        if (typeof fsActiveKind !== 'undefined' && fsActiveKind === 'lecture') {
+          const fsFrame = document.getElementById('fs-runner-iframe');
+          if (fsFrame && fsFrame.contentWindow) fsFrame.contentWindow.postMessage(msg, '*');
+        }
+      } catch {}
+      try {
+        if (typeof presActive !== 'undefined' && presActive && typeof presIsHtmlIframe !== 'undefined' && presIsHtmlIframe) {
+          const presFrame = document.getElementById('pres-html-iframe');
+          if (presFrame && presFrame.contentWindow) presFrame.contentWindow.postMessage(msg, '*');
+        }
+      } catch {}
+    }
+
     function setLanguageMode(lang, userInitiated = false) {
       currentLang = ['vi', 'en', 'bilingual'].includes(lang) ? lang : 'vi';
       try {
@@ -2520,6 +2554,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       renderPracticeQuizzesByGrade(currentCurriculum);
       renderGlossaryView();
       renderStudentStatsUI();
+      broadcastLangToLectureIframes(getIframeLangCode(currentLang));
       if (userInitiated) syncCloudState().catch(() => {});
     }
 
@@ -5456,7 +5491,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         try {
           const res = await fetch('/api/practices', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ title, summary, fileName: file.name, htmlContent })
           });
           const data = await res.json();
@@ -5480,7 +5515,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       try {
         await fetch('/api/practices/delete', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ id })
         });
       } catch {}
@@ -5553,7 +5588,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
       const res = await fetch('/api/lectures', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ title, grade, content })
       });
       const data = await res.json();
@@ -5583,7 +5618,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         : { title, grade, content: text, fileName: file.name };
       const res = await fetch('/api/lectures', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload)
       });
       const data = await res.json();
@@ -5600,7 +5635,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (!confirm('Xóa bài giảng này?')) return;
       await fetch('/api/lectures/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id })
       });
       showToast('Đã xóa bài giảng.');
@@ -5618,7 +5653,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       const htmlContent = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><style>body{font-family:system-ui,sans-serif;padding:20px;line-height:1.7;color:#1e293b}h1{font-size:18px;color:#0f172a;margin-bottom:12px}pre{white-space:pre-wrap;font-family:inherit;background:#f8fafc;padding:16px;border-radius:12px;border:1px solid #e2e8f0}</style></head><body><h1>${escapeHtml(title)}</h1><pre>${escapeHtml(content)}</pre></body></html>`;
       const res = await fetch('/api/practices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ title, grade, summary: `Tài liệu ôn tập (${grade === 'all' ? 'Lớp 6–9' : 'Toán ' + grade})`, fileName: 'tai-lieu-on-tap.html', htmlContent })
       });
       const data = await res.json();
@@ -5746,7 +5781,20 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (completeBtn) completeBtn.classList.remove('hidden');
 
       const iframe = document.getElementById('fs-runner-iframe');
-      iframe.srcdoc = item.htmlContent;
+      if (kind === 'lecture') {
+        const baseSrc = item.url || (`/api/lectures/html/${encodeURIComponent(item.id)}`);
+        iframe.removeAttribute('srcdoc');
+        iframe.onload = () => {
+          try {
+            iframe.contentWindow?.postMessage({ type: 'lang', lang: getIframeLangCode() }, '*');
+          } catch {}
+        };
+        iframe.src = buildLectureIframeSrc(baseSrc, getIframeLangCode());
+      } else {
+        iframe.onload = null;
+        iframe.removeAttribute('src');
+        iframe.srcdoc = item.htmlContent;
+      }
       document.getElementById('fullscreen-study-overlay').classList.remove('hidden');
       requestOverlayFullscreen();
       recordStudentActivity('quiz_attempt', `Bắt đầu làm bài toàn màn hình: ${item.title}`);
@@ -5773,7 +5821,12 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         fsExamLocked = true;
         if (badge) badge.className = 'px-2.5 py-1 rounded-lg bg-rose-700 border border-rose-500 text-[11px] font-bold text-white';
         document.getElementById('fs-violation-banner').classList.add('hidden');
-        document.getElementById('fs-runner-iframe').srcdoc = '';
+        const lockedFrame = document.getElementById('fs-runner-iframe');
+        if (lockedFrame) {
+          lockedFrame.onload = null;
+          lockedFrame.removeAttribute('src');
+          lockedFrame.srcdoc = '';
+        }
         const completeBtn = document.getElementById('fs-complete-btn');
         if (completeBtn) completeBtn.classList.add('hidden');
         const scoreBox = document.getElementById('fs-locked-score-box');
@@ -5817,7 +5870,12 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
       } catch {}
       document.getElementById('fullscreen-study-overlay').classList.add('hidden');
-      document.getElementById('fs-runner-iframe').srcdoc = '';
+      const fsFrameEl = document.getElementById('fs-runner-iframe');
+      if (fsFrameEl) {
+        fsFrameEl.onload = null;
+        fsFrameEl.removeAttribute('src');
+        fsFrameEl.srcdoc = '';
+      }
       fsActiveItem = null;
       fsActiveKind = null;
       activePracticeItem = null;
@@ -9541,7 +9599,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       let lectureData = null;
       if (sourceType === 'lecture' && itemId) {
         const found = cachedLectures.find(l => l.id === itemId);
-        if (found) lectureData = { title: found.title, content: found.content || '', htmlContent: found.htmlContent || '' };
+        if (found) lectureData = { id: found.id, url: found.url || '', title: found.title, content: found.content || '', htmlContent: found.htmlContent || '' };
       } else if (sourceType === 'curriculum' && activeInteractiveLesson) {
         lectureData = {
           title: currentLang === 'vi' ? activeInteractiveLesson.title : (activeInteractiveLesson.title_en || activeInteractiveLesson.title),
@@ -9555,7 +9613,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             content: currentLang === 'vi' ? (activeInteractiveLesson.summary || '') : (activeInteractiveLesson.summary_en || activeInteractiveLesson.summary || ''),
           };
         } else if (visibleLec) {
-          lectureData = { title: visibleLec.title, content: visibleLec.content || '', htmlContent: visibleLec.htmlContent || '' };
+          lectureData = { id: visibleLec.id, url: visibleLec.url || '', title: visibleLec.title, content: visibleLec.content || '', htmlContent: visibleLec.htmlContent || '' };
         } else {
           const chapters = currentCurriculum?.chapters || [];
           const firstTopic = chapters[0]?.topics?.[0];
@@ -9583,14 +9641,31 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (presIsHtmlIframe && iframeEl) {
         slideStage?.classList.add('hidden');
         iframeStage?.classList.remove('hidden');
-        iframeEl.srcdoc = buildHtmlLecturePresentationSrcdoc(lectureData.htmlContent, presFontScale);
+        iframeEl.onload = () => {
+          try {
+            iframeEl.contentWindow?.postMessage({ type: 'lang', lang: getIframeLangCode() }, '*');
+          } catch {}
+          applyPresentationFontScale();
+        };
+        if (lectureData.id || lectureData.url) {
+          const basePresSrc = lectureData.url || (`/api/lectures/pres/${encodeURIComponent(lectureData.id)}`);
+          iframeEl.removeAttribute('srcdoc');
+          iframeEl.src = buildLectureIframeSrc(basePresSrc, getIframeLangCode());
+        } else {
+          iframeEl.removeAttribute('src');
+          iframeEl.srcdoc = buildHtmlLecturePresentationSrcdoc(lectureData.htmlContent, presFontScale);
+        }
         const cntEl = document.getElementById('pres-slide-counter');
         if (cntEl) cntEl.textContent = 'HTML Slide';
         startPresentationActivityTimer();
       } else {
         iframeStage?.classList.add('hidden');
         slideStage?.classList.remove('hidden');
-        if (iframeEl) iframeEl.srcdoc = '';
+        if (iframeEl) {
+          iframeEl.onload = null;
+          iframeEl.removeAttribute('src');
+          iframeEl.srcdoc = '';
+        }
         presSlides = parseLectureIntoSlides(lectureData);
         renderPresentationSlide();
       }
@@ -9607,7 +9682,11 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       presIsHtmlIframe = false;
       if (presTimerInterval) clearInterval(presTimerInterval);
       const iframeEl = document.getElementById('pres-html-iframe');
-      if (iframeEl) iframeEl.srcdoc = '';
+      if (iframeEl) {
+        iframeEl.onload = null;
+        iframeEl.removeAttribute('src');
+        iframeEl.srcdoc = '';
+      }
       document.getElementById('presentation-overlay')?.classList.add('hidden');
       if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();

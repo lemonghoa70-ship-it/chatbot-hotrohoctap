@@ -2340,3 +2340,83 @@ test('45. QA P0 Security & Functional fixes: 401/403 auth gates, IDOR block, ifr
     await new Promise((resolve) => srvListen.close(resolve));
   }
 });
+
+test('46. HTML lecture iframe language propagation: ?lang=vi|en|bi on src, postMessage on load & language switch, sandbox unchanged', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const http = await import('http');
+  const { server } = await import('../server.js');
+
+  // 1) Sandbox unchanged (no allow-same-origin)
+  assert.equal(html.includes('allow-same-origin'), false);
+  assert.ok(html.includes('id="pres-html-iframe" sandbox="allow-scripts allow-forms"'));
+  assert.ok(html.includes('id="fs-runner-iframe" sandbox="allow-scripts allow-forms"'));
+
+  // 2) Extract & test getIframeLangCode, buildLectureIframeSrc, broadcastLangToLectureIframes
+  const langFnMatch = html.match(/function getIframeLangCode\(lang = currentLang\) \{[\s\S]*?\n    \}/);
+  const srcFnMatch = html.match(/function buildLectureIframeSrc\(baseUrl, langCode = getIframeLangCode\(\)\) \{[\s\S]*?\n    \}/);
+  const bcFnMatch = html.match(/function broadcastLangToLectureIframes\(langCode = getIframeLangCode\(\)\) \{[\s\S]*?\n    \}/);
+  assert.ok(langFnMatch && srcFnMatch && bcFnMatch);
+
+  const postedFs = [];
+  const postedPres = [];
+  const mockDoc = {
+    getElementById: (id) => {
+      if (id === 'fs-runner-iframe') return { contentWindow: { postMessage: (msg, target) => postedFs.push({ msg, target }) } };
+      if (id === 'pres-html-iframe') return { contentWindow: { postMessage: (msg, target) => postedPres.push({ msg, target }) } };
+      return null;
+    },
+  };
+  const helpers = new Function('document', 'currentLang', 'fsActiveKind', 'presActive', 'presIsHtmlIframe', `
+    ${langFnMatch[0]}
+    ${srcFnMatch[0]}
+    ${bcFnMatch[0]}
+    return { getIframeLangCode, buildLectureIframeSrc, broadcastLangToLectureIframes };
+  `)(mockDoc, 'bilingual', 'lecture', true, true);
+
+  assert.equal(helpers.getIframeLangCode('vi'), 'vi');
+  assert.equal(helpers.getIframeLangCode('en'), 'en');
+  assert.equal(helpers.getIframeLangCode('bilingual'), 'bi');
+  assert.equal(helpers.buildLectureIframeSrc('/api/lectures/html/lec_1', 'bi'), '/api/lectures/html/lec_1?lang=bi');
+  assert.equal(helpers.buildLectureIframeSrc('/api/lectures/pres/lec_1?foo=1&lang=vi', 'en'), '/api/lectures/pres/lec_1?foo=1&lang=en');
+
+  helpers.broadcastLangToLectureIframes('bi');
+  assert.deepEqual(postedFs, [{ msg: { type: 'lang', lang: 'bi' }, target: '*' }]);
+  assert.deepEqual(postedPres, [{ msg: { type: 'lang', lang: 'bi' }, target: '*' }]);
+
+  // 3) Verify onload postMessage & setLanguageMode broadcast in index.html
+  assert.ok(html.includes("broadcastLangToLectureIframes(getIframeLangCode(currentLang))"));
+  assert.ok(html.includes("iframe.contentWindow?.postMessage({ type: 'lang', lang: getIframeLangCode() }, '*')"));
+  assert.ok(html.includes("iframeEl.contentWindow?.postMessage({ type: 'lang', lang: getIframeLangCode() }, '*')"));
+
+  // 4) Verify HTTP endpoints /api/lectures/html/:id?lang=bi and /api/lectures/pres/:id?lang=en
+  const lec = await createLecture({
+    title: 'Bài giảng HTML Song ngữ',
+    grade: 9,
+    htmlContent: '<!DOCTYPE html><html><head><title>B1</title></head><body><h1>Slide 1</h1></body></html>',
+  });
+  const srvListen = await new Promise((resolve) => {
+    const s = server.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = srvListen.address().port;
+  const fetchText = (p) => new Promise((resolve, reject) => {
+    http.get({ hostname: '127.0.0.1', port, path: p }, (res) => {
+      let body = '';
+      res.on('data', (c) => (body += c));
+      res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], body }));
+    }).on('error', reject);
+  });
+  try {
+    const rHtml = await fetchText(`/api/lectures/html/${encodeURIComponent(lec.lecture.id)}?lang=bi`);
+    assert.equal(rHtml.status, 200);
+    assert.match(rHtml.type, /text\/html/);
+    assert.match(rHtml.body, /<h1>Slide 1<\/h1>/);
+
+    const rPres = await fetchText(`/api/lectures/pres/${encodeURIComponent(lec.lecture.id)}?lang=en`);
+    assert.equal(rPres.status, 200);
+    assert.match(rPres.body, /id="pres-injected-bridge"/);
+    assert.match(rPres.body, /<h1>Slide 1<\/h1>/);
+  } finally {
+    await deleteLecture(lec.lecture.id);
+    await new Promise((resolve) => srvListen.close(resolve));
+  }
+});

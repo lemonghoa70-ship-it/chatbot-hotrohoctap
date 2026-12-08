@@ -124,6 +124,156 @@ async function requireAdminAuth(req, res) {
   return auth;
 }
 
+export function buildHtmlLecturePresentationHtml(rawHtml, initialScale = 1) {
+  const injectedCss = `
+<style id="pres-injected-style">
+  :root { --pres-scale: ${Number(initialScale) || 1}; }
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  aside, nav, header,
+  [class*="sidebar"], [id*="sidebar"],
+  [class*="slide-list"], [id*="slide-list"],
+  [class*="toc"], [class*="outline"], [class*="left-panel"],
+  [class*="topbar"], [class*="toolbar"], [class*="header"],
+  [class*="export"], button[onclick*="csv" i], button[onclick*="export" i],
+  .teacher-note, .pedagogical-note, .gv-note,
+  [class*="teacher-note"], [class*="pedagog"], [data-teacher-note], [data-gv-note] {
+    display: none !important;
+  }
+  .pres-stage-target {
+    width: 820px !important;
+    max-width: 820px !important;
+    margin: 0 auto !important;
+    padding: 24px 32px !important;
+    background: #ffffff !important;
+    box-sizing: border-box !important;
+    transform-origin: center center !important;
+  }
+  .pres-stage-target h1, .pres-stage-target h2, .pres-stage-target .slide-title {
+    font-size: 42px !important;
+    line-height: 1.18 !important;
+    font-weight: 800 !important;
+    color: #020617 !important;
+  }
+  .pres-stage-target p, .pres-stage-target li, .pres-stage-target td, .pres-stage-target th, .pres-stage-target .slide-body, .pres-stage-target .slide-text {
+    font-size: 28px !important;
+    line-height: 1.38 !important;
+    font-weight: 600 !important;
+    color: #0f172a !important;
+  }
+  .pres-stage-target .katex { font-size: 1.25em !important; }
+  .pres-stage-target svg {
+    max-width: 100% !important;
+    max-height: 300px !important;
+    width: auto !important;
+    height: auto !important;
+  }
+</style>`;
+
+  const injectedJs = `
+<script id="pres-injected-bridge">
+(function() {
+  var userScale = ${Number(initialScale) || 1};
+  function hideChromeAndNotes() {
+    document.querySelectorAll('button, a, div, section, aside').forEach(function(el) {
+      var txt = (el.textContent || '').trim();
+      if (el.tagName === 'BUTTON' && /xuất csv|chế độ|trình chiếu|chạy giờ/i.test(txt) && txt.length < 40) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+      if (/^(?:ghi chú sư phạm|ghi chú gv|lưu ý giáo viên|lưu ý \\(gv\\)|pedagogical note)/i.test(txt) && el.children.length <= 6) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+      if (/HĐ\\s*1\\b/i.test(txt) && /Slide\\s*1\\b/i.test(txt) && el.offsetWidth > 0 && el.offsetWidth < 460 && el.offsetHeight > 200) {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  }
+  function getStageEl() {
+    return document.querySelector('main, [class*="slide-stage"], [class*="slide-content"], [class*="main-content"], .slide.active, #slide-container, article') || document.body;
+  }
+  function fitSlideToScreen() {
+    var stage = getStageEl();
+    if (!stage) return;
+    stage.classList.add('pres-stage-target');
+    stage.style.transform = 'none';
+    var sw = Math.max(stage.scrollWidth || 0, stage.offsetWidth || 0, 820);
+    var sh = Math.max(stage.scrollHeight || 0, stage.offsetHeight || 0, 420);
+    var vw = window.innerWidth || 1366;
+    var vh = window.innerHeight || 768;
+    var fit = Math.min((vw * 0.94) / sw, (vh * 0.9) / sh);
+    var ratio = Math.max(0.5, Math.round(fit * userScale * 1000) / 1000);
+    stage.style.transformOrigin = 'center center';
+    stage.style.transform = 'scale(' + ratio + ')';
+  }
+  function findNavButton(dir) {
+    var re = dir === 'next' ? /slide tiếp theo|tiếp theo|tiếp\\s*→|next/i : /slide trước|←\\s*trước|quay lại|prev/i;
+    var btns = Array.from(document.querySelectorAll('button, [role="button"], a'));
+    var hit = btns.find(function(b) { return re.test((b.textContent || '').trim()); });
+    if (hit) return hit;
+    return document.querySelector(dir === 'next' ? '#next-btn, .next-btn, [data-action="next"]' : '#prev-btn, .prev-btn, [data-action="prev"]');
+  }
+  function syncCounter() {
+    var m = (document.body.innerText || '').match(/(\\d+)\\s*\\/\\s*(\\d+)/);
+    if (m) {
+      window.parent.postMessage({ type: 'pres-counter', text: m[1] + ' / ' + m[2] }, '*');
+    }
+  }
+  function triggerNav(dir) {
+    var btn = findNavButton(dir);
+    if (btn) { btn.click(); }
+    else {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: dir === 'next' ? 'ArrowRight' : 'ArrowLeft', bubbles: true }));
+    }
+    setTimeout(function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); }, 40);
+  }
+  window.addEventListener('message', function(ev) {
+    var d = ev.data || {};
+    if (d.type === 'pres-next') triggerNav('next');
+    else if (d.type === 'pres-prev') triggerNav('prev');
+    else if (d.type === 'pres-scale') { userScale = Number(d.scale) || 1; fitSlideToScreen(); }
+  });
+  window.addEventListener('resize', fitSlideToScreen);
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') {
+      e.preventDefault(); triggerNav('next');
+      window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault(); triggerNav('prev');
+      window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'pres-exit' }, '*');
+    }
+  });
+  document.addEventListener('click', function(e) {
+    if (e.target && e.target.closest('button, a, input, select, textarea, label')) return;
+    triggerNav('next');
+    window.parent.postMessage({ type: 'pres-timer-reset' }, '*');
+  });
+  window.addEventListener('DOMContentLoaded', function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); });
+  window.addEventListener('load', function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); });
+  setTimeout(function() { hideChromeAndNotes(); fitSlideToScreen(); syncCounter(); }, 150);
+})();
+</script>`;
+
+  let out = String(rawHtml || '');
+  if (/<\/head>/i.test(out)) out = out.replace(/<\/head>/i, `${injectedCss}\n</head>`);
+  else out = `${injectedCss}\n${out}`;
+  if (/<\/body>/i.test(out)) out = out.replace(/<\/body>/i, `${injectedJs}\n</body>`);
+  else out = `${out}\n${injectedJs}`;
+  return out;
+}
+
 export function getExamApiLogs() {
   return [...examApiLogs];
 }
@@ -1995,6 +2145,30 @@ export async function handleRequest(req, res) {
         return sendJson(res, 200, { ok: true, lectures, storage: getContentStorageMode() });
       } catch (err) {
         return sendJson(res, 500, { ok: false, message: err.message });
+      }
+    }
+
+    // API: GET /api/lectures/html/:id & GET /api/lectures/pres/:id (Trả HTML bài giảng cho iframe kèm ?lang=vi|en|bi)
+    if (req.method === 'GET' && (pathname.startsWith('/api/lectures/html/') || pathname.startsWith('/api/lectures/pres/'))) {
+      try {
+        const isPres = pathname.startsWith('/api/lectures/pres/');
+        const rawId = pathname.slice(isPres ? '/api/lectures/pres/'.length : '/api/lectures/html/'.length);
+        const lecId = decodeURIComponent(rawId || '').trim();
+        const lectures = await listLectures();
+        const found = lectures.find((l) => String(l.id) === lecId);
+        if (!found || !found.htmlContent) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          return res.end('Không tìm thấy bài giảng HTML.');
+        }
+        const htmlBody = isPres ? buildHtmlLecturePresentationHtml(found.htmlContent, 1) : String(found.htmlContent);
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+        });
+        return res.end(htmlBody);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end(err.message || 'Lỗi máy chủ');
       }
     }
 
