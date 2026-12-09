@@ -9832,7 +9832,8 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
   var REST_DESC = [[/^Tóm tắt trọng tâm, kiểm tra nhanh, luyện tập 3 mức độ, bài vận dụng gợi ý từng bước và tự (đánh giá|kiểm tra)/, ' — key points, quick check, 3-level practice, step-by-step applied problems and self-assessment']];
   function lessonEn(g, n) { return (TT.LT[g] && TT.LT[g][n]) || null; }
   function contentTitle(t) {
-    var g = curGrade(), suffix = '';
+    var g = curGrade(), suffix = '', lead = '';
+    var lm = t.match(/^Toán\s*(\d)\s*·\s*/); if (lm) { g = lm[1]; lead = 'Maths ' + g + ' · '; t = t.slice(lm[0].length); }
     var sm = t.match(/\s*[—–-]\s*Toán\s*(\d)\s*(?:\(?KNTT\)?|Kết nối tri thức)?\s*$/);
     if (sm) { g = sm[1]; suffix = ' — Maths ' + g; t = t.slice(0, sm.index).trim(); }
     var pre = '', pm = t.match(/^(Ôn tập|Bài giảng tương tác|Luyện tập|Đề ôn tập|Kiểm tra)\s*:\s*/i);
@@ -9841,7 +9842,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     if (bm) { var e1 = lessonEn(g, bm[1]); if (e1) core = 'Lesson ' + bm[1] + ': ' + e1; }
     if (!core) { var n = VT9N[nrm(t)]; if (n && (g === '9' || !sm)) core = lessonEn('9', n); }
     if (!core) return null;
-    return pre + core + suffix;
+    return lead + pre + core + suffix;
   }
   function contentDesc(t) {
     var m = t.match(/^Toán\s*(\d)\s*•\s*Kết nối tri thức\s*•\s*Chương\s*([IVXLC]+)\s*•\s*Bài\s*(\d+)\s*(.*)$/);
@@ -9874,9 +9875,27 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
   }
   function removeBi(n) { if (n.__bi) { if (n.__bi.parentNode) n.__bi.parentNode.removeChild(n.__bi); n.__bi = null; } }
 
+  function fullText(el) { var c = el.cloneNode(true); Array.prototype.forEach.call(c.querySelectorAll('.bi-vi'), function (b) { b.remove(); }); return norm(c.textContent); }
+  function procHeading(h, L) {
+    if (L !== 'vi' && h.__hOut !== undefined && h.innerHTML === h.__hOut && h.__hL === L) return true;
+    if (h.__hOrig === undefined) {
+      if (!h.querySelector('*')) return false;
+      var ft = fullText(h); if (!VN.test(ft)) return false;
+      var en = contentTitle(ft); if (en == null) return false;
+      h.__hOrig = h.innerHTML; h.__hVi = ft; h.__hEn = NM(en);
+    }
+    if (L === 'vi') { if (h.__hOut !== undefined && h.innerHTML === h.__hOut) h.innerHTML = h.__hOrig; h.__hOrig = undefined; h.__hOut = undefined; return true; }
+    if (h.__hOut !== undefined && h.innerHTML !== h.__hOut) { h.__hOrig = undefined; h.__hOut = undefined; return procHeading(h, L); }
+    h.textContent = h.__hEn;
+    if (L === 'bilingual') { var b = document.createElement('span'); b.className = 'bi-vi'; b.setAttribute('lang', 'vi'); b.textContent = h.__hVi; h.appendChild(b); }
+    h.__hOut = h.innerHTML; h.__hL = L; return true;
+  }
   function procText(n, L) {
     var p = n.parentElement; if (!p) return;
     if (p.closest(SKIP)) return;
+    var hd = p.closest('h2,h3,h4');
+    if (hd && !hd.closest(SKIP) && (hd.__hOut !== undefined || hd.__hTried !== L)) { hd.__hTried = L; if (procHeading(hd, L)) return; }
+    if (hd && hd.__hOut !== undefined) return;
     var cur = n.data;
     if (n.__orig !== undefined && cur !== n.__out) { n.__orig = undefined; removeBi(n); }
     if (n.__orig === undefined) {
