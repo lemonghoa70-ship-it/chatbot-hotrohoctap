@@ -9832,7 +9832,9 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
   var REST_DESC = [[/^Tóm tắt trọng tâm, kiểm tra nhanh, luyện tập 3 mức độ, bài vận dụng gợi ý từng bước và tự (đánh giá|kiểm tra)/, ' — key points, quick check, 3-level practice, step-by-step applied problems and self-assessment']];
   function lessonEn(g, n) { return (TT.LT[g] && TT.LT[g][n]) || null; }
   function contentTitle(t) {
-    var g = curGrade(), suffix = '', lead = '';
+    var g = curGrade(), suffix = '', lead = '', ver = '';
+    var vm = t.match(/\s*[\(\[]\s*(Tiếng Việt|English|Song ngữ)\s*[\)\]]\s*$/i);
+    if (vm) { ver = { 'tiếng việt': ' (Vietnamese)', 'english': ' (English)', 'song ngữ': ' (Bilingual)' }[vm[1].toLowerCase()]; t = t.slice(0, vm.index).trim(); }
     var lm = t.match(/^Toán\s*(\d)\s*·\s*/); if (lm) { g = lm[1]; lead = 'Maths ' + g + ' · '; t = t.slice(lm[0].length); }
     var sm = t.match(/\s*[—–-]\s*Toán\s*(\d)\s*(?:\(?KNTT\)?|Kết nối tri thức)?\s*$/);
     if (sm) { g = sm[1]; suffix = ' — Maths ' + g; t = t.slice(0, sm.index).trim(); }
@@ -9842,7 +9844,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
     if (bm) { var e1 = lessonEn(g, bm[1]); if (e1) core = 'Lesson ' + bm[1] + ': ' + e1; }
     if (!core) { var n = VT9N[nrm(t)]; if (n && (g === '9' || !sm)) core = lessonEn('9', n); }
     if (!core) return null;
-    return lead + pre + core + suffix;
+    return lead + pre + core + suffix + ver;
   }
   function contentDesc(t) {
     var m = t.match(/^Toán\s*(\d)\s*•\s*Kết nối tri thức\s*•\s*Chương\s*([IVXLC]+)\s*•\s*Bài\s*(\d+)\s*(.*)$/);
