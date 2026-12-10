@@ -11,15 +11,34 @@ const HANDWRITING_CHECK_NOTE = 'Em kiểm tra lại dòng app đọc được c�
  */
 export function normalizeOcrNewlines(text) {
   return String(text || '')
+    .replace(/<br\s*\/?>/gi, '\n')
     .replace(/\\r\\n/g, '\n')
     .replace(/\\n(?!(?:eq|ewline|abla|u|ot|i|leq|geq|mid|shortmid|parallel|sim|cong|subset|subseteq|vdash|models)\b)/g, '\n');
 }
 
+/**
+ * Nhãn hiển thị của một dòng: ưu tiên nhãn chính OCR ghi ("Dòng 3", "Line 3", "Đề bài"),
+ * để khớp với cách đánh số học sinh nhìn thấy ở khung "Bài làm đã đọc".
+ */
+export function labelForOcrLine(raw, idx) {
+  const s = String(raw || '').normalize('NFC').trim();
+  const m = s.match(/^(?:dòng|line|bước|step)\s*(\d+)/i);
+  if (m) return `Dòng ${m[1]}`;
+  if (/^(?:đề(?:\s*bài)?|problem|exercise|bài\s*\d*\s*:)/i.test(s)) return 'Đề bài';
+  return idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`;
+}
+
 function stripStepPrefix(raw) {
-  let s = String(raw || '').trim();
-  s = s.replace(/^(?:đề(?:\s*bài)?|dòng|bước|step|line)\s*\d*\s*[:.\-=)]?\s*/i, '');
+  let s = String(raw || '').normalize('NFC').trim();
+  s = s.replace(/^(?:đề(?:\s*bài)?|dòng|bước|step|line|problem|solution|bài(?:\s*làm)?|câu|lời\s*giải|giải)\s*\d*\s*[:.\-=)]?\s*/i, '');
+  // Nhãn chữ trước dấu ":" (vd "Ta có:", "We have:") không phải vế trái phương trình
+  s = s.replace(/^[^=:$\\]{1,30}:\s*(?=.*=)/, '');
+  // Bỏ dấu xuống dòng LaTeX "\\" ở cuối dòng OCR
+  s = s.replace(/(?:\s*\\\\)+\s*$/, '');
   s = s.replace(/^(?:ta có|suy ra|vậy|do đó)\s*[:,\-]?\s*/i, '');
-  s = s.replace(/\$\$/g, '').replace(/\$/g, '').trim();
+  // Lời dẫn của đề: "Rút gọn biểu thức ...", "Tính ...", "Simplify the expression ..."
+  s = s.replace(/^(?:hãy\s+)?(?:rút\s*gọn|tính(?:\s*giá\s*trị)?|thu\s*gọn|simplify|calculate|compute|evaluate)(?:\s+(?:biểu\s*thức|the\s+expression))?\s*[:,]?\s*/i, '');
+  s = s.replace(/\*\*/g, '').replace(/\$\$/g, '').replace(/\$/g, '').trim();
   return s;
 }
 
@@ -56,7 +75,7 @@ export function latexToMathJs(rawLatex) {
   let s = stripStepPrefix(rawLatex);
   if (s.includes('=')) {
     const parts = s.split('=').map((p) => p.trim()).filter(Boolean);
-    if (parts.length >= 2) s = parts[parts.length - 1];
+    if (parts.length >= 1) s = parts[parts.length - 1]; // cả dòng bắt đầu bằng "= ..."
   }
   if (!s) return '';
 
@@ -73,27 +92,24 @@ export function latexToMathJs(rawLatex) {
   // Convert |...| to abs(...)
   s = s.replace(/\|([^|]+)\|/g, 'abs($1)');
 
-  // Iteratively convert \frac{a}{b} (and \dfrac, \tfrac) from innermost to outermost
-  const fracRe = /\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/;
-  let guard = 0;
-  while (fracRe.test(s) && guard < 20) {
-    s = s.replace(fracRe, '(($1)/($2))');
-    guard += 1;
-  }
+  // \sqrt5, \sqrt 7 (không ngoặc) -> \sqrt{5}
+  s = s.replace(/\\sqrt\s*([0-9]+(?:\.[0-9]+)?|[a-zA-Z])(?![a-zA-Z{])/g, '\\sqrt{$1}');
 
-  // Convert \sqrt[n]{x} and \sqrt{x}
+  // Chuyển \frac, \sqrt[n], \sqrt XEN KẼ từ trong ra ngoài cho tới khi ổn định
+  // (trước đây \frac{5}{\sqrt{5}-2} bị đổi sai thành 5*(sqrt(5)-2))
+  const fracRe = /\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/;
   const nthRootRe = /\\sqrt\[([^\[\]]+)\]\{([^{}]+)\}/;
-  guard = 0;
-  while (nthRootRe.test(s) && guard < 20) {
-    s = s.replace(nthRootRe, 'nthRoot(($2),($1))');
-    guard += 1;
-  }
   const sqrtRe = /\\sqrt\{([^{}]+)\}/;
-  guard = 0;
-  while (sqrtRe.test(s) && guard < 20) {
-    s = s.replace(sqrtRe, 'sqrt($1)');
+  let guard = 0;
+  let changed = true;
+  while (changed && guard < 60) {
+    changed = false;
     guard += 1;
+    if (nthRootRe.test(s)) { s = s.replace(nthRootRe, 'nthRoot(($2),($1))'); changed = true; continue; }
+    if (sqrtRe.test(s)) { s = s.replace(sqrtRe, 'sqrt($1)'); changed = true; continue; }
+    if (fracRe.test(s)) { s = s.replace(fracRe, '(($1)/($2))'); changed = true; continue; }
   }
+  if (/\\(?:d|t)?frac|\\sqrt/.test(s)) return '';
 
   // Convert Unicode √(...) and √number / √var (e.g. √2, √(3+5), 4√3)
   s = s.replace(/√\s*\(/g, 'sqrt(');
@@ -120,6 +136,29 @@ export function latexToMathJs(rawLatex) {
 /**
  * Split OCR text into separate problems (by "Câu ...", "Bài ...", or numbered headings).
  */
+// Tách theo dấu ";" chỉ khi nằm ngoài công thức $...$ và ngoài ngoặc, để không cắt toạ độ (x;y)=(1;-2)
+export function splitTopLevelSemicolons(line) {
+  const out = [];
+  let buf = '';
+  let depth = 0;
+  let inMath = false;
+  const str = String(line || '');
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === '$' && str[i - 1] !== '\\') inMath = !inMath;
+    else if (!inMath && (ch === '(' || ch === '[' || ch === '{')) depth++;
+    else if (!inMath && (ch === ')' || ch === ']' || ch === '}')) depth = Math.max(0, depth - 1);
+    if (ch === ';' && !inMath && depth === 0 && str[i - 1] !== '\\') {
+      if (buf.trim()) out.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+
 export function splitOcrIntoProblems(ocrText) {
   if (!ocrText || typeof ocrText !== 'string') return [];
   const rawLines = normalizeOcrNewlines(ocrText)
@@ -161,7 +200,7 @@ export function splitOcrIntoProblems(ocrText) {
   return problems.map((p) => {
     const expanded = [];
     for (const l of p.lines) {
-      const semis = l.split(/(?<=[^\\]);/).map((x) => x.trim()).filter(Boolean);
+      const semis = splitTopLevelSemicolons(l);
       expanded.push(...semis);
     }
     return { label: p.label, lines: expanded };
@@ -217,7 +256,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
       lines: lines.map((raw, idx) => ({
         problemLabel,
         lineNumber: idx,
-        lineLabel: idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`,
+        lineLabel: labelForOcrLine(raw, idx),
         raw,
         mathExpr: latexToMathJs(raw),
         numericValue: '—',
@@ -237,7 +276,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
       lines: lines.map((raw, idx) => ({
         problemLabel,
         lineNumber: idx,
-        lineLabel: idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`,
+        lineLabel: labelForOcrLine(raw, idx),
         raw,
         mathExpr: latexToMathJs(raw),
         numericValue: '—',
@@ -249,7 +288,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
 
   const parsedEntries = lines.map((raw, idx) => {
     const mathExpr = latexToMathJs(raw);
-    const lineLabel = idx === 0 ? 'Dòng 0 (Đề)' : `Dòng ${idx}`;
+    const lineLabel = labelForOcrLine(raw, idx);
     if (!mathExpr) return { problemLabel, lineNumber: idx, lineLabel, raw, mathExpr: '', compiled: null, node: null };
     try {
       const node = math.parse(mathExpr);
@@ -322,6 +361,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
   const verifiedRows = [];
   let prevValues = null;
   let firstErrorLine = null;
+  let firstErrorLabel = null;
   let firstErrorText = null;
   let prevValueStr = null;
   let currValueStr = null;
@@ -402,6 +442,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
     } else {
       if (firstErrorLine === null) {
         firstErrorLine = entry.lineNumber;
+        firstErrorLabel = entry.lineLabel;
         firstErrorText = entry.raw;
         prevValueStr = prevValues.length === 1 ? formatNum(prevValues[0]) : prevValues.map(formatNum).join(' ; ');
         currValueStr = displayVal;
@@ -435,7 +476,7 @@ export function verifyExpressionLines(rawLines, problemLabel = '') {
     return {
       problemLabel,
       status: 'VERIFIED_ERROR',
-      summary: `Phát hiện bước sai ở Dòng ${firstErrorLine} (${currValueStr} ≠ ${prevValueStr}). ${HANDWRITING_CHECK_NOTE}`,
+      summary: `Phát hiện bước sai ở ${firstErrorLabel || ('Dòng ' + firstErrorLine)} (${currValueStr} ≠ ${prevValueStr}). ${HANDWRITING_CHECK_NOTE}`,
       firstErrorLine,
       firstErrorText,
       prevValue: prevValueStr,
