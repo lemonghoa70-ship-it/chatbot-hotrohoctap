@@ -577,6 +577,15 @@
       </div>
       </div>
 
+      <!-- THÔNG BÁO PHẢN HỒI CỦA GIÁO VIÊN VỀ CÂU TRẢ LỜI AI HỌC SINH ĐÃ BÁO -->
+      <div id="student-ai-report-notifications-banner" class="hidden rounded-2xl border-2 border-indigo-300 bg-indigo-50/90 p-4 space-y-2.5 shadow-xs">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs sm:text-sm font-bold text-indigo-950">🔔 Phản hồi từ Thầy/Cô về câu trả lời AI em đã báo</div>
+          <button type="button" onclick="dismissStudentAiReportNotifications()" class="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">Đã hiểu</button>
+        </div>
+        <div id="student-ai-report-notifications-list" class="space-y-2 text-xs sm:text-sm text-slate-800"></div>
+      </div>
+
       <!-- THANH CHUYỂN 2 PHẦN CHÍNH: BÀI GIẢNG & BÀI ÔN TẬP -->
       <div id="legacy-class-fix-banner" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 space-y-2.5 shadow-xs">
         <div class="text-xs sm:text-sm font-bold text-amber-950">⚠️ Tài khoản của em chưa đúng định dạng lớp. Em hãy chọn lại lớp để xem bài giảng và đề ôn tập của khối mình nhé!</div>
@@ -1271,11 +1280,62 @@
                 <button type="button" onclick="adminExportStudentsCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">📥 Xuất dữ liệu (CSV)</button>
                 <button type="button" onclick="switchMainTab('theory')" class="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-800 text-xs font-semibold transition">📚 Vào Phần 1 · Đăng Bài giảng</button>
                 <button type="button" onclick="switchMainTab('practice')" class="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition">📝 Vào Phần 2 · Đăng Tài liệu ôn tập</button>
+                <button type="button" onclick="scrollToAdminAiReportsQueue()" class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-950 text-xs font-semibold transition inline-flex items-center gap-1.5">
+                  <span>🛟 Kiểm duyệt AI</span>
+                  <span id="admin-ai-reports-top-badge" class="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">0</span>
+                </button>
                 <button type="button" onclick="openKnowledgeModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">Cấu hình Tri thức & API Key</button>
                 <button type="button" id="admin-logout-btn" onclick="openLogoutConfirmModal()" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition">🚪 Đăng xuất</button>
               </div>
             </div>
             <div id="admin-security-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 space-y-1"></div>
+
+            <!-- Hàng chờ kiểm duyệt câu trả lời AI (Con người kiểm soát AI) -->
+            <div id="admin-ai-reports-section" class="p-4 rounded-xl bg-amber-50/50 border border-amber-200 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-amber-950">🛟 Hàng chờ kiểm duyệt câu trả lời AI</h4>
+                    <span id="admin-ai-reports-header-badge" class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">0</span>
+                  </div>
+                  <p class="text-[11px] text-slate-600 mt-0.5">Học sinh báo các câu trả lời nghi sai để giáo viên kiểm chứng, phản hồi và thống kê nghiên cứu.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="exportAdminAiReportsCsv()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">📥 Xuất CSV</button>
+                  <button type="button" onclick="loadAdminAiReports()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold transition">↻ Cập nhật</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div class="inline-flex rounded-xl bg-white border border-amber-200 p-0.5 gap-0.5">
+                  <button type="button" id="adm-air-tab-moi" onclick="setAdminAiReportsStatusFilter('moi')" class="px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-white transition inline-flex items-center gap-1">
+                    <span>Mới</span>
+                    <span id="adm-air-btn-moi-count" class="px-1.5 py-0.2 rounded-full bg-white text-rose-700 text-[10px] font-extrabold">0</span>
+                  </button>
+                  <button type="button" id="adm-air-tab-da_xu_ly" onclick="setAdminAiReportsStatusFilter('da_xu_ly')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-amber-50 transition">Đã xử lý</button>
+                  <button type="button" id="adm-air-tab-all" onclick="setAdminAiReportsStatusFilter('all')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-amber-50 transition">Tất cả</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="adm-air-filter-class" onchange="loadAdminAiReports()" class="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs bg-white">
+                    <option value="">Tất cả lớp</option>
+                    <option value="guest">Khách (chưa đăng nhập)</option>
+                  </select>
+                  <select id="adm-air-filter-reason" onchange="loadAdminAiReports()" class="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs bg-white">
+                    <option value="">Tất cả lý do</option>
+                    <option value="Giải sai / đáp số sai">Giải sai / đáp số sai</option>
+                    <option value="Dùng kiến thức chưa học">Dùng kiến thức chưa học</option>
+                    <option value="Đọc sai ảnh bài làm">Đọc sai ảnh bài làm</option>
+                    <option value="Khó hiểu">Khó hiểu</option>
+                    <option value="Khác">Khác</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="admin-ai-reports-list" class="space-y-3 max-h-[540px] overflow-y-auto pr-1 text-xs">
+                <p class="text-slate-400 italic">Đang tải danh sách báo cáo...</p>
+              </div>
+            </div>
+
             <!-- Tạo học sinh mới / Nhập hàng loạt CSV -->
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
               <div class="text-xs font-bold text-slate-800">➕ Cấp tài khoản học sinh (hoặc nhập hàng loạt CSV)</div>
@@ -1786,6 +1846,53 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
   </div>
   <!-- VÙNG IN / XUẤT PDF A4 HÀNG LOẠT -->
   <div id="batch-report-print-root" class="hidden"></div>
+
+  <!-- MODAL HỌC SINH BÁO CÂU TRẢ LỜI AI SAI -->
+  <div id="ai-report-modal" class="fixed inset-0 z-[75] hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-amber-200 shadow-2xl w-full max-w-md overflow-hidden animate-msg">
+      <div class="px-5 py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white flex items-center justify-between">
+        <h3 class="text-sm font-extrabold">⚠️ Báo Thầy/Cô AI trả lời sai</h3>
+        <button type="button" onclick="closeAiReportModal()" class="p-1 rounded-lg text-white/85 hover:text-white hover:bg-white/15 font-bold">✕</button>
+      </div>
+      <form onsubmit="submitAiReportModal(event)" class="p-5 space-y-3.5 text-xs sm:text-sm text-slate-800">
+        <p class="text-xs text-slate-600">Chọn lý do để thầy cô kiểm tra lại câu trả lời này (không gửi ảnh gốc):</p>
+        <div class="space-y-1.5" id="ai-report-reasons-group">
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer transition">
+            <input type="radio" name="ai-report-reason" value="Giải sai / đáp số sai" class="accent-amber-600" />
+            <span class="font-medium">Giải sai / đáp số sai</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer transition">
+            <input type="radio" name="ai-report-reason" value="Dùng kiến thức chưa học" class="accent-amber-600" />
+            <span class="font-medium">Dùng kiến thức chưa học</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer transition">
+            <input type="radio" name="ai-report-reason" value="Đọc sai ảnh bài làm" class="accent-amber-600" />
+            <span class="font-medium">Đọc sai ảnh bài làm</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer transition">
+            <input type="radio" name="ai-report-reason" value="Khó hiểu" class="accent-amber-600" />
+            <span class="font-medium">Khó hiểu</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 cursor-pointer transition">
+            <input type="radio" name="ai-report-reason" value="Khác" class="accent-amber-600" />
+            <span class="font-medium">Khác</span>
+          </label>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="ai-report-note-input" class="text-xs font-semibold text-slate-700">Ghi chú thêm (không bắt buộc, tối đa 300 ký tự)</label>
+            <span id="ai-report-note-counter" class="text-[11px] text-slate-400 font-mono">0/300</span>
+          </div>
+          <textarea id="ai-report-note-input" rows="2" maxlength="300" oninput="updateAiReportNoteCounter()" placeholder="Mô tả ngắn chỗ em thấy sai hoặc chưa rõ..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+        </div>
+        <p id="ai-report-modal-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+        <div class="pt-1 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeAiReportModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">Hủy</button>
+          <button type="submit" id="ai-report-submit-btn" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition">Gửi báo cáo</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- CHẾ ĐỘ TRÌNH CHIẾU BÀI GIẢNG (MÁY CHIẾU / FULLSCREEN) -->
   <div id="presentation-overlay" class="fixed inset-0 z-[90] hidden bg-white text-slate-950 flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none">
@@ -2567,6 +2674,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       renderPracticeQuizzesByGrade(currentCurriculum);
       renderGlossaryView();
       renderStudentStatsUI();
+      if (typeof refreshAllAiReportButtonsLang === 'function') refreshAllAiReportButtonsLang();
       broadcastLangToLectureIframes(getIframeLangCode(currentLang));
       if (userInitiated) syncCloudState().catch(() => {});
     }
@@ -2792,7 +2900,13 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           outEl.innerHTML = `<div class="text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded-xl p-3">${escapeHtml(data.message_vi || 'Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!')}</div>`;
           return;
         }
-        outEl.innerHTML = `<div class="prose-ai text-xs sm:text-sm text-slate-800 leading-relaxed">${formatMathAndMarkdown(data.reply || '', false)}</div>`;
+        const lessonRepId = registerAiReportTarget({
+          questionText: customPrompt ? `[${topicTitle}] ${customPrompt}` : `[${topicTitle}] Giảng bài & ví dụ`,
+          aiAnswer: data.reply || '',
+          hasImage: false,
+          mode: 'lecture',
+        });
+        outEl.innerHTML = `<div class="prose-ai text-xs sm:text-sm text-slate-800 leading-relaxed">${formatMathAndMarkdown(data.reply || '', false)}</div><div class="mt-2.5 pt-2 border-t border-slate-200/80 flex justify-end">${buildAiReportButtonHtml(lessonRepId)}</div>`;
         renderMathInContainer(outEl);
         recordStudentActivity('chat_question', `Học bài giảng: ${topicTitle.slice(0, 50)}`);
       } catch {
@@ -3026,6 +3140,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         if (isAdminAuthenticated) {
           loadCloudAdminStudents();
           loadAdminExamData();
+          if (typeof loadAdminAiReports === 'function') loadAdminAiReports();
         }
       }
       if (tab === 'assessment') {
@@ -3591,7 +3706,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             chatConversationHistory.push({ role: 'user', content: `[Gửi ảnh] ${userDisplay}` });
             chatConversationHistory.push({ role: 'model', content: `Đề: ${data.ocr_summary}\nLỗi: ${data.first_error_step} - ${data.error_reason}` });
             setThinking(false);
-            renderGradingResponseDOM(data, data.source);
+            renderGradingResponseDOM(data, data.source, { questionText: text, hasImage: true, mode: feedbackMode });
             recordStudentActivity('grade_image', `Chấm ảnh bài làm: ${userDisplay.slice(0, 60)}`);
           } else {
             if (/^(?:đề|câu|bài)\s*\d/i.test(text || '') || tutorHintCount === 0) {
@@ -3686,7 +3801,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
             updateApiStatusBadge('online');
             lastErrorBubbleEl = null;
-            streamMsg.finalize(fullReply, interrupted, suggestedGrade);
+            streamMsg.finalize(fullReply, interrupted, suggestedGrade, { questionText: userDisplay, hasImage: false, mode: feedbackMode });
             if (/not quite|incorrect|try again|wrong|chưa đúng|sai rồi|check again/i.test(fullReply)) {
               consecutiveWrongAttempts += 1;
             } else {
@@ -3830,7 +3945,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
         chatConversationHistory.push({ role: 'user', content: userMsg });
         chatConversationHistory.push({ role: 'model', content: reply });
         setThinking(false);
-        renderAiTextMessageDOM(reply, data.source);
+        renderAiTextMessageDOM(reply, data.source, { questionText: userMsg, hasImage: false, mode: feedbackMode });
       } catch (err) {
         console.error(err);
         setThinking(false);
@@ -3871,7 +3986,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           proseEl.innerHTML = formatMathAndMarkdown(rawText, isStreaming);
           scrollToBottom();
         },
-        finalize(rawText, interrupted = false, suggestedGrade = null) {
+        finalize(rawText, interrupted = false, suggestedGrade = null, reportCtx = null) {
           proseEl.innerHTML = formatMathAndMarkdown(rawText, false);
           const newWordsHtml = extractNewWordsHtml(rawText);
           const switchGradeBtn = suggestedGrade && suggestedGrade > selectedGrade
@@ -3883,8 +3998,15 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           const contBtn = interrupted
             ? `<button type="button" onclick="continueInterruptedReply(this)" class="btn-bounce px-3 py-1 rounded-xl text-[11px] font-semibold bg-amber-500 hover:bg-amber-600 text-white transition">${currentLang === 'vi' ? '✍️ Viết tiếp' : '✍️ Continue'}</button>`
             : '';
+          const repTargetId = registerAiReportTarget({
+            questionText: reportCtx?.questionText || lastSentText || '',
+            aiAnswer: rawText,
+            hasImage: Boolean(reportCtx?.hasImage),
+            mode: reportCtx?.mode || feedbackMode,
+          });
+          const reportBtn = buildAiReportButtonHtml(repTargetId);
           const verifyNote = `<p class="mt-2 pt-1.5 border-t border-slate-100 text-[11px] text-slate-400 italic">${currentLang === 'vi' ? 'Lưu ý: Thầy/Cô AI có thể tính nhầm ở bước phức tạp — em nhớ kiểm tra lại phép tính nhé!' : 'Note: AI Teacher may occasionally miscalculate complex steps — always double-check your math!'}</p>`;
-          extrasEl.innerHTML = `${newWordsHtml}${(switchGradeBtn || viHintBtn || contBtn) ? `<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap gap-2">${switchGradeBtn}${contBtn}${viHintBtn}</div>` : ''}${verifyNote}`;
+          extrasEl.innerHTML = `${newWordsHtml}<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap items-center gap-2">${switchGradeBtn}${contBtn}${viHintBtn}${reportBtn}</div>${verifyNote}`;
           renderMathInContainer(div);
           scrollToBottom();
           if (window.MathSounds) window.MathSounds.playMessage();
@@ -3913,15 +4035,28 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       await sendAiRequestPayload({ hasImage: false, sentImage: null, sentMime: null, sentSampleId: null, text: contMsg, userDisplay: contMsg });
     }
 
-    function renderAiTextMessageDOM(replyText, source) {
+    function renderAiTextMessageDOM(replyText, source, reportCtx = null) {
       const stream = document.getElementById('messages-stream');
       const div = document.createElement('div');
       div.className = 'flex items-start gap-3 animate-msg';
       const short = getTeacherShort();
       const tName = getTeacherName();
       const newWordsHtml = extractNewWordsHtml(replyText);
-      const viHintBtn = currentLang !== 'vi'
-        ? `<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap gap-2"><button type="button" onclick="askVietnameseHint()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition">Gợi ý tiếng Việt 🇻🇳</button></div>`
+      const viHintItem = currentLang !== 'vi' && source !== 'error'
+        ? `<button type="button" onclick="askVietnameseHint()" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition">Gợi ý tiếng Việt 🇻🇳</button>`
+        : '';
+      let reportBtnItem = '';
+      if (source !== 'error') {
+        const repTargetId = registerAiReportTarget({
+          questionText: reportCtx?.questionText || lastSentText || '',
+          aiAnswer: replyText,
+          hasImage: Boolean(reportCtx?.hasImage),
+          mode: reportCtx?.mode || feedbackMode,
+        });
+        reportBtnItem = buildAiReportButtonHtml(repTargetId);
+      }
+      const actionsRowHtml = (viHintItem || reportBtnItem)
+        ? `<div class="mt-2 pt-2 border-t border-blue-100/80 flex flex-wrap items-center gap-2">${viHintItem}${reportBtnItem}</div>`
         : '';
       const bubbleClass = teacherGender === 'co' ? 'co-ai-bubble' : 'thay-ai-bubble';
       const avatarRingClass = teacherGender === 'co' ? 'border-pink-400 bg-pink-50' : 'border-blue-300 bg-blue-100';
@@ -3937,7 +4072,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
           </div>
           <div class="ai-prose">${formatMathAndMarkdown(replyText)}</div>
           ${newWordsHtml}
-          ${viHintBtn}
+          ${actionsRowHtml}
         </div>
       `;
       stream.appendChild(div);
@@ -3946,7 +4081,18 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (source !== 'error' && window.MathSounds) window.MathSounds.playMessage();
     }
 
-    function renderGradingResponseDOM(data, source) {
+    function buildGradingReportAnswerText(data) {
+      if (!data) return '';
+      const parts = [];
+      if (data.ocr_summary) parts.push(`[OCR] ${data.ocr_summary}`);
+      if (data.first_error_step) parts.push(`[Kết luận] ${data.first_error_step}`);
+      if (data.error_reason) parts.push(`[Giải thích] ${data.error_reason}`);
+      if (data.hint_level_1) parts.push(`[Gợi ý] ${data.hint_level_1}`);
+      if (data.full_solution) parts.push(`[Lời giải] ${data.full_solution}`);
+      return parts.join('\n');
+    }
+
+    function renderGradingResponseDOM(data, source, reportCtx = null) {
       const stream = document.getElementById('messages-stream');
       const div = document.createElement('div');
       div.className = 'flex items-start gap-3 animate-msg';
@@ -4037,12 +4183,18 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
 
           <div id="${uid}-extra" class="space-y-2"></div>
 
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             ${data.suggested_grade && Number(data.suggested_grade) > selectedGrade ? `<button type="button" onclick="switchToSuggestedGrade(${Number(data.suggested_grade)}, this)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition">🔄 Chuyển sang Lớp ${Number(data.suggested_grade)}</button>` : ''}
             <button type="button" onclick="expandGradingSection('${uid}', 'hint2', decodeURIComponent('${encodeURIComponent(data.hint_level_2 || '')}'), decodeURIComponent('${encodeURIComponent(viData.hint_level_2 || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">${escapeHtml(t('btnHint2') || '💡 Gợi ý thêm')}</button>
             <button type="button" onclick="expandGradingSection('${uid}', 'solution', decodeURIComponent('${encodeURIComponent(data.full_solution || '')}'), decodeURIComponent('${encodeURIComponent(viData.full_solution || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition">${escapeHtml(t('btnSolution') || '📖 Xem lời giải chuẩn')}</button>
             <button type="button" onclick="expandGradingSection('${uid}', 'similar', decodeURIComponent('${encodeURIComponent(data.similar_exercise || '')}'), decodeURIComponent('${encodeURIComponent(viData.similar_exercise || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition">${escapeHtml(t('btnSimilar') || '📝 Thử bài tương tự')}</button>
             ${currentLang !== 'vi' ? `<button type="button" onclick="askVietnameseHint()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 transition">Gợi ý tiếng Việt 🇻🇳</button>` : ''}
+            ${buildAiReportButtonHtml(registerAiReportTarget({
+              questionText: reportCtx?.questionText || '',
+              aiAnswer: buildGradingReportAnswerText(data),
+              hasImage: true,
+              mode: reportCtx?.mode || feedbackMode,
+            }))}
           </div>
         </div>
       `;
@@ -4197,7 +4349,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       let html = renderMarkdownChunk(protectedText);
       html = html.replace(/<p>\s*@@CALLOUT_(\d+)@@\s*<\/p>/g, (_, idx) => calloutBlocks[Number(idx)]);
       html = html.replace(/@@CALLOUT_(\d+)@@/g, (_, idx) => calloutBlocks[Number(idx)]);
-      html = html.replace(/@@MATH_(\d+)@@/g, (_, idx) => mathBlocks[Number(idx)]);
+      html = html.replace(/@@MATH_(\d+)@@/g, (_, idx) => escapeHtml(mathBlocks[Number(idx)]));
       if (unclosedTail) {
         html += `<span class="text-slate-700">${escapeHtml(unclosedTail)}</span>`;
       }
@@ -4838,10 +4990,20 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       if (Array.isArray(data.messages) && data.messages.length > 0) {
         document.getElementById('messages-stream').innerHTML = '';
         chatConversationHistory = [];
+        let prevUserMsg = '';
         data.messages.forEach(m => {
           chatConversationHistory.push({ role: m.role, content: m.content });
-          if (m.role === 'user') renderUserMessageDOM(m.content, null);
-          else renderAiTextMessageDOM(m.content, 'gemini_api');
+          if (m.role === 'user') {
+            prevUserMsg = String(m.content || '');
+            renderUserMessageDOM(m.content, null);
+          } else {
+            const wasImg = /^\[Gửi ảnh\]/i.test(prevUserMsg);
+            renderAiTextMessageDOM(m.content, 'gemini_api', {
+              questionText: prevUserMsg.replace(/^\[Gửi ảnh\]\s*/i, ''),
+              hasImage: wasImg,
+              mode: feedbackMode,
+            });
+          }
         });
       }
 
@@ -4849,8 +5011,17 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       isAdminAuthenticated = isAdmin;
       updateAdminAuthUI();
       syncStudentGradeLockUI();
-      if (isAdmin) { loadCloudAdminStudents(); loadAdminExamData(); }
-      else { syncActiveExamSession(); loadLecturesList(); loadPracticesList(); loadExamsList(); }
+      if (isAdmin) {
+        loadCloudAdminStudents();
+        loadAdminExamData();
+        if (typeof loadAdminAiReports === 'function') loadAdminAiReports();
+      } else {
+        syncActiveExamSession();
+        loadLecturesList();
+        loadPracticesList();
+        loadExamsList();
+        if (typeof checkStudentAiReportNotifications === 'function') checkStudentAiReportNotifications();
+      }
       renderStudentStatsUI(data);
       resetInactivityTimer();
       if (shouldSyncLocalLangToCloud) {
@@ -6146,9 +6317,15 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
             ${data.hint_level_1 ? `<div class="pt-1.5 border-t border-slate-200/70 text-xs sm:text-sm text-blue-950"><strong>💡 Gợi ý cho em:</strong> ${formatMathAndMarkdown(data.hint_level_1)}</div>` : ''}
           </div>
           <div id="${uid}-extra" class="space-y-2"></div>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="expandGradingSection('${uid}', 'hint2', decodeURIComponent('${encodeURIComponent(data.hint_level_2 || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">💡 Gợi ý thêm</button>
             <button type="button" onclick="expandGradingSection('${uid}', 'solution', decodeURIComponent('${encodeURIComponent(data.full_solution || '')}'))" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition">📖 Xem lời giải chuẩn</button>
+            ${buildAiReportButtonHtml(registerAiReportTarget({
+              questionText: note || '',
+              aiAnswer: buildGradingReportAnswerText(data),
+              hasImage: true,
+              mode: feedbackMode,
+            }))}
           </div>
         `;
         renderMathInContainer(resultBox);
@@ -9886,6 +10063,444 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       }
     });
 
+    // =========================================================================
+    // 11B. CƠ CHẾ CON NGƯỜI KIỂM SOÁT KHI AI TRẢ LỜI SAI (HỌC SINH BÁO & GV DUYỆT)
+    // =========================================================================
+    const LOCAL_KEY_REPORTED_AI_FPS = 'trogiang_reported_ai_fps_v1';
+    const aiReportTargetsMap = new Map();
+    let aiReportCounterSeq = 0;
+    let activeAiReportTargetId = null;
+    let adminAiReportsStatusFilter = 'moi';
+    let cachedAdminAiReports = [];
+    let pendingStudentReportNotifIds = [];
+
+    function hashAiAnswerFingerprint(questionText, aiAnswer) {
+      const str = `${String(questionText || '').trim()}||${String(aiAnswer || '').trim()}`;
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 'fp_' + (h >>> 0).toString(16);
+    }
+
+    function getReportedAiFingerprintsSet() {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY_REPORTED_AI_FPS);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function markAiFingerprintReported(fp) {
+      if (!fp) return;
+      try {
+        const set = getReportedAiFingerprintsSet();
+        set.add(fp);
+        const trimmed = [...set].slice(-400);
+        localStorage.setItem(LOCAL_KEY_REPORTED_AI_FPS, JSON.stringify(trimmed));
+      } catch {}
+    }
+
+    function registerAiReportTarget({ questionText = '', aiAnswer = '', hasImage = false, mode = 'tutor' }) {
+      aiReportCounterSeq += 1;
+      const targetId = `air_t_${Date.now()}_${aiReportCounterSeq}`;
+      const fp = hashAiAnswerFingerprint(questionText, aiAnswer);
+      aiReportTargetsMap.set(targetId, {
+        targetId,
+        fp,
+        questionText: String(questionText || ''),
+        aiAnswer: String(aiAnswer || ''),
+        hasImage: Boolean(hasImage),
+        mode: String(mode || feedbackMode || 'tutor'),
+      });
+      return targetId;
+    }
+
+    function renderAiReportButtonLabelHtml(isReported) {
+      if (isReported) {
+        if (currentLang === 'en') return '✓ Reported for teacher review';
+        if (currentLang === 'bilingual') return '✓ Reported for teacher review <span class="bi-vi inl" lang="vi" aria-hidden="true">✓ Đã báo thầy cô kiểm tra</span>';
+        return '✓ Đã báo thầy cô kiểm tra';
+      }
+      if (currentLang === 'en') return '⚠️ Report a wrong answer';
+      if (currentLang === 'bilingual') return '⚠️ Report a wrong answer <span class="bi-vi inl" lang="vi" aria-hidden="true">⚠️ Báo AI sai</span>';
+      return '⚠️ Báo AI sai';
+    }
+
+    function buildAiReportButtonHtml(targetId) {
+      const ctx = aiReportTargetsMap.get(targetId);
+      const fp = ctx ? ctx.fp : '';
+      const already = fp ? getReportedAiFingerprintsSet().has(fp) : false;
+      if (already) {
+        return `<button type="button" data-no-i18n data-ai-report-btn="${escapeHtml(targetId)}" data-ai-report-fp="${escapeHtml(fp)}" data-reported="1" disabled class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 cursor-default">${renderAiReportButtonLabelHtml(true)}</button>`;
+      }
+      return `<button type="button" data-no-i18n data-ai-report-btn="${escapeHtml(targetId)}" data-ai-report-fp="${escapeHtml(fp)}" onclick="openAiReportModal('${escapeHtml(targetId)}')" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">${renderAiReportButtonLabelHtml(false)}</button>`;
+    }
+
+    function refreshAllAiReportButtonsLang() {
+      const reportedSet = getReportedAiFingerprintsSet();
+      document.querySelectorAll('[data-ai-report-btn]').forEach(btn => {
+        const fp = btn.getAttribute('data-ai-report-fp') || '';
+        const isRep = btn.getAttribute('data-reported') === '1' || (fp && reportedSet.has(fp));
+        btn.innerHTML = renderAiReportButtonLabelHtml(isRep);
+        if (isRep) {
+          btn.disabled = true;
+          btn.setAttribute('data-reported', '1');
+          btn.className = 'px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 cursor-default';
+        }
+      });
+    }
+
+    function updateAiReportNoteCounter() {
+      const inp = document.getElementById('ai-report-note-input');
+      const cnt = document.getElementById('ai-report-note-counter');
+      if (inp && cnt) cnt.textContent = `${inp.value.length}/300`;
+    }
+
+    function openAiReportModal(targetId) {
+      const ctx = aiReportTargetsMap.get(targetId);
+      if (!ctx) return;
+      if (getReportedAiFingerprintsSet().has(ctx.fp)) {
+        showToast('Câu trả lời này đã được báo trên thiết bị của em rồi.');
+        refreshAllAiReportButtonsLang();
+        return;
+      }
+      activeAiReportTargetId = targetId;
+      document.querySelectorAll('input[name="ai-report-reason"]').forEach(r => { r.checked = false; });
+      const noteEl = document.getElementById('ai-report-note-input');
+      if (noteEl) noteEl.value = '';
+      updateAiReportNoteCounter();
+      const errEl = document.getElementById('ai-report-modal-error');
+      if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+      const submitBtn = document.getElementById('ai-report-submit-btn');
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Gửi báo cáo'; }
+      document.getElementById('ai-report-modal')?.classList.remove('hidden');
+      if (window.uiTranslateAll) window.uiTranslateAll();
+    }
+
+    function closeAiReportModal() {
+      activeAiReportTargetId = null;
+      document.getElementById('ai-report-modal')?.classList.add('hidden');
+    }
+
+    async function submitAiReportModal(event) {
+      event.preventDefault();
+      const errEl = document.getElementById('ai-report-modal-error');
+      if (errEl) errEl.classList.add('hidden');
+      const ctx = activeAiReportTargetId ? aiReportTargetsMap.get(activeAiReportTargetId) : null;
+      if (!ctx) {
+        closeAiReportModal();
+        return;
+      }
+      if (getReportedAiFingerprintsSet().has(ctx.fp)) {
+        closeAiReportModal();
+        showToast('Câu trả lời này đã được báo trên thiết bị của em rồi.');
+        return;
+      }
+      const checked = document.querySelector('input[name="ai-report-reason"]:checked');
+      const reason = checked ? checked.value : '';
+      if (!reason) {
+        if (errEl) {
+          errEl.textContent = 'Vui lòng chọn 1 lý do trước khi gửi.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      const note = (document.getElementById('ai-report-note-input')?.value || '').trim().slice(0, 300);
+      const submitBtn = document.getElementById('ai-report-submit-btn');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Đang gửi...'; }
+
+      let cleanQuestionText = String(ctx.questionText || '').trim();
+      if (ctx.hasImage) {
+        cleanQuestionText = cleanQuestionText ? `${cleanQuestionText} (có ảnh)` : 'có ảnh';
+      }
+
+      try {
+        const res = await authFetch('/api/ai-reports', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question_text: cleanQuestionText,
+            ai_answer: ctx.aiAnswer,
+            has_image: Boolean(ctx.hasImage),
+            grade: String(selectedGrade),
+            lang: currentLang,
+            mode: ctx.mode || feedbackMode,
+            reason,
+            note,
+            created_at: new Date().toISOString(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          if (errEl) {
+            errEl.textContent = data.message || 'Không thể kết nối máy chủ.';
+            errEl.classList.remove('hidden');
+          }
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Gửi báo cáo'; }
+          return;
+        }
+        markAiFingerprintReported(ctx.fp);
+        refreshAllAiReportButtonsLang();
+        closeAiReportModal();
+        showToast('Cảm ơn em! Thầy cô sẽ kiểm tra lại câu trả lời này.');
+      } catch {
+        if (errEl) {
+          errEl.textContent = 'Không thể kết nối máy chủ.';
+          errEl.classList.remove('hidden');
+        }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Gửi báo cáo'; }
+      }
+    }
+
+    function getAiReportConclusionLabel(status) {
+      if (status === 'dung_ai_sai') return 'AI sai – đã giải thích lại cho học sinh';
+      if (status === 'ai_dung') return 'AI đúng – học sinh hiểu nhầm';
+      if (status === 'da_sua') return 'Đã sửa quy tắc cho AI';
+      return 'Chưa xử lý (Mới)';
+    }
+
+    async function checkStudentAiReportNotifications() {
+      const profile = getAuthProfile();
+      if (!profile || profile.role !== 'student' || !getAuthToken()) return;
+      try {
+        const res = await authFetch('/api/ai-reports/notifications');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok || !Array.isArray(data.notifications) || !data.notifications.length) return;
+        const banner = document.getElementById('student-ai-report-notifications-banner');
+        const listEl = document.getElementById('student-ai-report-notifications-list');
+        if (!banner || !listEl) return;
+        pendingStudentReportNotifIds = data.notifications.map(n => n.id);
+        listEl.innerHTML = data.notifications.map(n => {
+          const conc = getAiReportConclusionLabel(n.status);
+          const notePart = (n.teacher_note || '').trim() || 'Thầy cô đã ghi nhận báo cáo của em.';
+          const msgVi = `Thầy cô đã xem câu em báo: ${conc} – ${notePart}`;
+          return `<div class="p-2.5 rounded-xl bg-white border border-indigo-200 shadow-2xs space-y-1">
+            <div class="font-semibold text-indigo-950">${formatMathAndMarkdown(msgVi, false)}</div>
+            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(n.question_text || '')}</div>
+          </div>`;
+        }).join('');
+        banner.classList.remove('hidden');
+        renderMathInContainer(listEl);
+        await authFetch('/api/ai-reports/notifications/ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: pendingStudentReportNotifIds }),
+        }).catch(() => {});
+      } catch {}
+    }
+
+    function dismissStudentAiReportNotifications() {
+      document.getElementById('student-ai-report-notifications-banner')?.classList.add('hidden');
+      pendingStudentReportNotifIds = [];
+    }
+
+    function scrollToAdminAiReportsQueue() {
+      loadAdminAiReports();
+      document.getElementById('admin-ai-reports-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function updateAdminAiReportsNewCountBadges(newCount) {
+      const n = Number(newCount || 0);
+      ['admin-ai-reports-top-badge', 'admin-ai-reports-header-badge', 'adm-air-btn-moi-count'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(n);
+      });
+    }
+
+    function setAdminAiReportsStatusFilter(status) {
+      adminAiReportsStatusFilter = status;
+      ['moi', 'da_xu_ly', 'all'].forEach(st => {
+        const btn = document.getElementById(`adm-air-tab-${st}`);
+        if (!btn) return;
+        if (st === status) {
+          btn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-white transition inline-flex items-center gap-1';
+        } else {
+          btn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-amber-50 transition inline-flex items-center gap-1';
+        }
+      });
+      loadAdminAiReports();
+    }
+
+    function populateAdminAiReportsClassDropdown(reports) {
+      const sel = document.getElementById('adm-air-filter-class');
+      if (!sel) return;
+      const cur = sel.value;
+      const classSet = new Set();
+      SCHOOL_GRADES.forEach(g => getClassesForGrade(g).forEach(c => classSet.add(c)));
+      (reports || []).forEach(r => { if (r.class_name) classSet.add(r.class_name); });
+      const sorted = [...classSet].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+      sel.innerHTML = `<option value="">Tất cả lớp</option><option value="guest">Khách (chưa đăng nhập)</option>` +
+        sorted.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      sel.value = cur;
+    }
+
+    async function loadAdminAiReports() {
+      const listEl = document.getElementById('admin-ai-reports-list');
+      if (!listEl || !getAuthToken()) return;
+      const cls = document.getElementById('adm-air-filter-class')?.value || '';
+      const reason = document.getElementById('adm-air-filter-reason')?.value || '';
+      const qs = new URLSearchParams({
+        status: adminAiReportsStatusFilter || 'moi',
+        ...(cls ? { class_name: cls } : {}),
+        ...(reason ? { reason } : {}),
+      });
+      try {
+        const res = await authFetch(`/api/admin/ai-reports?${qs.toString()}`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          listEl.innerHTML = `<p class="text-rose-600">${escapeHtml(data.message || 'Không thể kết nối máy chủ.')}</p>`;
+          return;
+        }
+        cachedAdminAiReports = Array.isArray(data.reports) ? data.reports : [];
+        updateAdminAiReportsNewCountBadges(data.counts?.new_count || 0);
+        const sel = document.getElementById('adm-air-filter-class');
+        if (sel && sel.options.length <= 2) populateAdminAiReportsClassDropdown(cachedAdminAiReports);
+        renderAdminAiReportsList(cachedAdminAiReports);
+      } catch {
+        listEl.innerHTML = '<p class="text-rose-600">Không thể kết nối máy chủ.</p>';
+      }
+    }
+
+    function renderAdminAiReportsList(reports) {
+      const listEl = document.getElementById('admin-ai-reports-list');
+      if (!listEl) return;
+      if (!reports.length) {
+        listEl.innerHTML = '<p class="text-slate-500 italic py-2">Chưa có báo cáo nào phù hợp bộ lọc.</p>';
+        return;
+      }
+      const modeLabels = { tutor: 'Gia sư', quick: 'Chấm nhanh', lecture: 'Bài giảng' };
+      const statusBadges = {
+        moi: '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">Mới</span>',
+        dung_ai_sai: '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">AI sai – đã giải thích lại cho học sinh</span>',
+        ai_dung: '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">AI đúng – học sinh hiểu nhầm</span>',
+        da_sua: '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">Đã sửa quy tắc cho AI</span>',
+      };
+      listEl.innerHTML = reports.map(r => {
+        const timeStr = r.created_at ? new Date(r.created_at).toLocaleString('vi-VN') : '';
+        const who = r.student_name
+          ? `${escapeHtml(r.student_name)}${r.class_name ? ' · Lớp ' + escapeHtml(r.class_name) : ''}`
+          : 'Khách (chưa đăng nhập)';
+        const curConclusion = r.status === 'moi' ? 'dung_ai_sai' : r.status;
+        return `
+          <div class="p-3.5 rounded-xl bg-white border border-amber-200 shadow-2xs space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${statusBadges[r.status] || statusBadges.moi}
+                <span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[10px] font-bold">${escapeHtml(r.reason)}</span>
+                <span class="font-bold text-slate-800">${who}</span>
+                ${r.grade ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-semibold">Toán ${escapeHtml(String(r.grade))}</span>` : ''}
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">${escapeHtml(modeLabels[r.mode] || r.mode)} · ${escapeHtml(r.lang || 'vi')}</span>
+              </div>
+              <span class="text-[11px] text-slate-400">${escapeHtml(timeStr)}</span>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[11px] font-bold text-slate-600">Câu hỏi của học sinh:</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 ai-prose text-slate-800" data-no-i18n>${formatMathAndMarkdown(r.question_text || '', false)}</div>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[11px] font-bold text-slate-600">Câu trả lời của AI:</div>
+              <div class="p-2.5 rounded-lg bg-blue-50/40 border border-blue-100 ai-prose text-slate-800 max-h-48 overflow-y-auto" data-no-i18n>${formatMathAndMarkdown(r.ai_answer || '', false)}</div>
+            </div>
+            ${r.note ? `<div class="text-xs text-amber-950 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5"><strong>Ghi chú của học sinh:</strong> <span data-no-i18n>${escapeHtml(r.note)}</span></div>` : ''}
+            <div class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <div class="sm:col-span-5">
+                <select id="adm-air-status-${escapeHtml(r.id)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white font-semibold">
+                  <option value="dung_ai_sai" ${curConclusion === 'dung_ai_sai' ? 'selected' : ''}>AI sai – đã giải thích lại cho học sinh</option>
+                  <option value="ai_dung" ${curConclusion === 'ai_dung' ? 'selected' : ''}>AI đúng – học sinh hiểu nhầm</option>
+                  <option value="da_sua" ${curConclusion === 'da_sua' ? 'selected' : ''}>Đã sửa quy tắc cho AI</option>
+                </select>
+              </div>
+              <div class="sm:col-span-5">
+                <input type="text" id="adm-air-note-${escapeHtml(r.id)}" value="${escapeHtml(r.teacher_note || '')}" placeholder="Nhận xét / giải thích ngắn gửi học sinh..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white" />
+              </div>
+              <div class="sm:col-span-2 flex justify-end">
+                <button type="button" onclick="saveAdminAiReportConclusion('${escapeHtml(r.id)}')" class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">💾 Lưu kết luận</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      renderMathInContainer(listEl);
+    }
+
+    async function saveAdminAiReportConclusion(reportId) {
+      const status = document.getElementById(`adm-air-status-${reportId}`)?.value || '';
+      const teacher_note = document.getElementById(`adm-air-note-${reportId}`)?.value.trim() || '';
+      if (!status) return;
+      try {
+        const res = await authFetch(`/api/admin/ai-reports/${encodeURIComponent(reportId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status, teacher_note }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          handleExpiredAdminSession(data.message);
+          return;
+        }
+        if (!res.ok || !data.ok) {
+          showToast(data.message || 'Không cập nhật được trạng thái báo cáo.');
+          return;
+        }
+        showToast('Đã lưu kết luận kiểm duyệt!');
+        await loadAdminAiReports();
+      } catch {
+        showToast('Không thể kết nối máy chủ.');
+      }
+    }
+
+    async function exportAdminAiReportsCsv() {
+      let rowsToExport = cachedAdminAiReports;
+      try {
+        const res = await authFetch('/api/admin/ai-reports?status=all');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && Array.isArray(data.reports)) {
+          rowsToExport = data.reports;
+        }
+      } catch {}
+      if (!rowsToExport || !rowsToExport.length) {
+        showToast('Không có dữ liệu báo cáo để xuất CSV.');
+        return;
+      }
+      const header = [
+        'id', 'thoi_gian', 'ma_hoc_sinh', 'ho_ten', 'lop', 'khoi_chon',
+        'ngon_ngu', 'che_do', 'ly_do', 'ghi_chu_hs', 'cau_hoi', 'cau_tra_loi_ai',
+        'trang_thai', 'ket_luan_gv', 'nhan_xet_gv', 'thoi_gian_xu_ly', 'nguoi_xu_ly'
+      ];
+      const csvLines = [header];
+      rowsToExport.forEach(r => {
+        csvLines.push([
+          r.id || '',
+          r.created_at || '',
+          r.student_id || '',
+          r.student_name || '',
+          r.class_name || '',
+          r.grade || '',
+          r.lang || '',
+          r.mode || '',
+          r.reason || '',
+          r.note || '',
+          r.question_text || '',
+          r.ai_answer || '',
+          r.status || '',
+          getAiReportConclusionLabel(r.status),
+          r.teacher_note || '',
+          r.resolved_at || '',
+          r.resolved_by || ''
+        ]);
+      });
+      const csv = '\uFEFF' + csvLines.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `bao_cao_kiem_duyet_ai_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
     window.addEventListener('DOMContentLoaded', async () => {
       syncSoundUI();
       setTeacherGender(teacherGender);
@@ -9917,7 +10532,7 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
       loadPracticesList();
       loadExamsList();
       syncActiveExamSession();
-      if (isAdminAuthenticated) { loadCloudAdminStudents(); loadAdminExamData(); }
+      if (isAdminAuthenticated) { loadCloudAdminStudents(); loadAdminExamData(); loadAdminAiReports(); }
       renderMathInContainer(document.body);
     });
     window.addEventListener('load', () => {
@@ -9930,8 +10545,8 @@ Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ
    Không động vào: hội thoại AI (#messages-stream), nội dung giáo viên trong iframe, phiếu điểm in, vùng [data-no-i18n]. */
 (function () {
   'use strict';
-  var D = {"🔄 Ứng dụng vừa được cập nhật, bấm để tải lại (đáp án đã xác nhận vẫn được giữ trên máy chủ).": "🔄 The app has been updated. Click to reload (confirmed answers are kept on the server).", "Tải lại": "Reload", "Bật/tắt âm thanh (rê chuột để chỉnh âm lượng)": "Sound on/off (hover to adjust volume)", "Âm lượng": "Volume", "Tài khoản": "Account", "Đổi mật khẩu": "Change password", "Kết quả học tập của em": "My progress", "Quản trị hệ thống": "System admin", "Đăng xuất": "Log out", "Đăng nhập Quản trị viên (Giáo viên)": "Admin login (Teacher)", "Quản trị viên": "Administrator", "Thông tin & An toàn hệ thống": "System info & Safety", "Chọn lớp": "Choose grade", "Phần 1 · Bài giảng": "Part 1 · Lessons", "Phần 2 · Bài ôn tập": "Part 2 · Review", "Hệ thống": "System", "Bài 1: Căn thức & Hằng đẳng thức": "Ex 1: Radicals & Identities", "Bài 2: Quên ĐKXĐ phân thức": "Ex 2: Missing domain condition", "Bài 3: Giải hệ PT (Đạt 10đ)": "Ex 3: Solving a system (10/10)", "⚠️ Tài khoản của em chưa đúng định dạng lớp. Em hãy chọn lại lớp để xem bài giảng và đề ôn tập của khối mình nhé!": "⚠️ Your account's class is not in the right format. Please choose your class again to see the lessons and reviews for your grade.", "Xác nhận lớp": "Confirm class", "Ba phần học tập chính": "Three main learning parts", "PHẦN 1: BÀI GIẢNG": "PART 1: LESSONS", "Thầy/Cô AI giảng bài, lý thuyết SGK & từ điển thuật ngữ": "AI teacher lessons, textbook theory & glossary", "Học bài": "Learn", "PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ": "PART 2: PRACTICE", "Đề tự luyện Công văn 7991, làm bài & theo dõi tiến độ": "Practice tests (Official Letter 7991) & progress tracking", "Ôn tập": "Practice", "PHẦN 3: KIỂM TRA ĐÁNH GIÁ": "PART 3: ASSESSMENT", "Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét": "Take tests assigned to your class, see scores and feedback", "Kiểm tra": "Test", "Chọn hình ảnh Giáo viên AI": "Choose the AI teacher", "🔒 Em đang làm bài kiểm tra. Thầy/Cô AI, Gia sư 3 mức và Chấm nhanh tạm khóa đến khi em nộp bài!": "🔒 You are taking a test. The AI teacher, 3-level tutor and Quick Check are locked until you submit!", "Quay lại bài thi": "Back to the test", "Học sinh:": "Student:", "Cô AI đang suy nghĩ…": "Cô AI is thinking…", "Thầy AI đang suy nghĩ…": "Thầy AI is thinking…", "Ảnh bài tập": "Exercise photo", "Ảnh bài tập đã chọn": "Selected exercise photo", "↺ Xoay trái": "↺ Rotate left", "↻ Xoay phải": "↻ Rotate right", "✕ Xóa": "✕ Remove", "Nhập câu hỏi Toán THCS (hoặc dán ảnh bằng Ctrl+V)...": "Type a math question (or paste a photo with Ctrl+V)...", "Tổng hợp trọng tâm theo bộ sách": "Key points summarised from the textbook series", "Kết nối tri thức với cuộc sống": "Connecting Knowledge with Life", "📽️ Trình chiếu (F5)": "📽️ Present (F5)", "📚 Quản trị viên · Đăng nội dung Bài giảng (Phần 1)": "📚 Admin · Post lessons (Part 1)", "Nhập trực tiếp bài giảng (hỗ trợ công thức $...$, Markdown) hoặc tải file `.html` / `.txt` / `.md`.": "Type a lesson directly (formulas $...$ and Markdown supported) or upload a `.html` / `.txt` / `.md` file.", "📄 Tải file bài giảng (.html/.txt/.md)": "📄 Upload lesson file (.html/.txt/.md)", "Tiêu đề bài giảng (vd: Bài 1: Căn bậc hai)": "Lesson title (e.g. Lesson 1: Square roots)", "Tất cả lớp (6–9)": "All grades (6–9)", "Nhập nội dung bài giảng, định nghĩa, công thức trọng tâm ($...$) hoặc ví dụ minh họa...": "Enter lesson content, definitions, key formulas ($...$) or examples...", "✓ Đăng bài giảng lên Phần 1": "✓ Post lesson to Part 1", "📚 Bài giảng do Giáo viên đăng tải": "📚 Lessons posted by teachers", "Tài liệu & bài giảng chi tiết cho học sinh ôn tập": "Detailed materials and lessons for revision", "Đang tải nội dung ôn tập...": "Loading review content...", "Gồm 3 dạng chuẩn: Trắc nghiệm nhiều lựa chọn · Đúng/Sai · Tự luận trả lời ngắn": "3 standard formats: Multiple choice · True/False · Short answer", "📝 Quản trị viên · Đăng tài liệu & đề ôn tập (Phần 2)": "📝 Admin · Post review materials & tests (Part 2)", "Tải file đề `.html` hoặc nhập nhanh đề/tài liệu ôn tập (hỗ trợ công thức $...$, Markdown).": "Upload a `.html` test file or quickly type a test/review material (formulas $...$ and Markdown supported).", "📄 Tải file đề (.html)": "📄 Upload test file (.html)", "Tên tài liệu / đề ôn tập (vd: Đề ôn giữa kỳ 1 Toán 9)": "Material / test title (e.g. Grade 9 mid-term review)", "Nhập nội dung câu hỏi / tài liệu ôn tập (nếu không tải file .html)...": "Enter questions / review content (if not uploading a .html file)...", "✓ Đăng tài liệu ôn tập lên Phần 2": "✓ Post review material to Part 2", "Đề tự luyện – Trường THCS Hiệp Phước": "Practice tests – Hiep Phuoc Secondary School", "Chọn bài bên dưới để làm bài trực tiếp": "Choose a test below to do it online", "Mục 3 · Tự luyện": "Section 3 · Self-practice", "Phần Tự luận · Nộp bài viết tay": "Written part · Submit handwritten work", "Chụp hình bài làm tự luận gửi Giáo viên AI chấm": "Photograph your written work for the AI teacher to mark", "Chụp ảnh vở hoặc chọn ảnh bài tự luận để Giáo viên AI soi lỗi từng bước & chấm điểm.": "Take or choose a photo of your written work; the AI teacher checks each step and marks it.", "📷 Chụp ảnh bài tự luận": "📷 Take a photo of your work", "🖼️ Chọn ảnh từ thiết bị": "🖼️ Choose a photo from device", "Bài tự luận": "Written work", "✕ Xóa ảnh": "✕ Remove photo", "Ghi chú thêm (ví dụ: Câu 3 tự luận đề 1...)": "Extra note (e.g. Test 1, written question 3...)", "✓ Gửi Cô AI chấm bài tự luận": "✓ Send to Cô AI for marking", "✓ Gửi Thầy AI chấm bài tự luận": "✓ Send to Thầy AI for marking", "Cô AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em...": "Cô AI is reading your handwriting and marking each step...", "Đang làm bài": "In progress", "Bài làm được ghi nhận vào hồ sơ học tập của em": "Your work is saved to your learning record", "📸 Nộp ảnh tự luận": "📸 Submit written work photo", "✓ Hoàn thành bài": "✓ Finish", "← Danh sách đề": "← Test list", "Thống kê học tập Toán THCS — THCS Hiệp Phước": "Math learning statistics — Hiep Phuoc Secondary", "Theo dõi tiến độ luyện tập và các chuyên đề cần cải thiện": "Track practice progress and topics to improve", "Hồ sơ & Nhật ký học tập cá nhân": "My profile & learning log", "Chưa đăng ký thông tin học sinh": "No student profile yet", "🖨️ In phiếu nhận xét": "🖨️ Print report", "Đổi / Cập nhật học sinh": "Change / update student", "Câu hỏi AI": "AI questions", "Chấm bài ảnh": "Photo marking", "Câu tự luyện": "Practice questions", "Làm đúng": "Correct", "Lịch sử tương tác & làm bài gần đây": "Recent activity", "Chưa có hoạt động nào được ghi nhận.": "No activity recorded yet.", "Mức độ nắm vững kiến thức theo chuyên đề": "Mastery by topic", "Phương trình & Hệ phương trình": "Equations & Systems of equations", "Căn bậc hai & Biểu thức chứa căn": "Square roots & Radical expressions", "Hình học Đường tròn & Tứ giác nội tiếp": "Circles & Cyclic quadrilaterals", "Em cần đăng nhập để làm bài kiểm tra": "Please log in to take tests", "Hãy đăng nhập tài khoản học sinh để xem các đề kiểm tra được giao cho lớp của em, xem điểm và nhận xét của giáo viên.": "Log in with your student account to see tests assigned to your class, your scores and teacher feedback.", "Đăng nhập": "Log in", "✅ Bài kiểm tra đang mở": "✅ Open tests", "Đề kiểm tra giao cho lớp của em, đảo câu hỏi & phương án, tính giờ máy chủ": "Tests for your class; questions and options shuffled; server-timed", "↻ Làm mới": "↻ Refresh", "Hiện chưa có bài kiểm tra nào đang mở cho lớp của em.": "There are no open tests for your class right now.", "⏰ Sắp mở": "⏰ Opening soon", "Không có bài kiểm tra sắp mở.": "No upcoming tests.", "Đang làm bài kiểm tra": "Taking a test", "← Câu trước": "← Previous", "Câu tiếp theo →": "Next question →", "Nộp bài & Chấm điểm": "Submit & Mark", "📊 Đã làm (Điểm & Nhận xét)": "📊 Completed (Scores & Feedback)", "Em chưa nộp bài kiểm tra nào.": "You have not submitted any tests yet.", "Từ điển thuật ngữ / Math Glossary": "Math Glossary / Từ điển thuật ngữ", "Tra cứu thuật ngữ Toán THCS Anh–Việt kèm phiên âm, phát âm 🔊 và thẻ lật Flashcard": "English–Vietnamese math terms with pronunciation 🔊 and flashcards", "🃏 Luyện tập (Flashcard)": "🃏 Practise (Flashcards)", "📖 Danh sách thuật ngữ": "📖 Term list", "Tất cả các chương": "All chapters", "Tìm thuật ngữ tiếng Anh hoặc tiếng Việt (vd: square root, biệt thức)...": "Search English or Vietnamese terms (e.g. square root, biệt thức)...", "Nhấn vào thẻ để lật mặt Anh ↔ Việt": "Tap the card to flip English ↔ Vietnamese", "← Trước": "← Previous", "🔊 Phát âm": "🔊 Pronounce", "Tiếp →": "Next →", "Thông tin & Bảo mật Hệ thống": "System Info & Security", "Giáo viên AI Toán THCS · Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary · Hiep Phuoc Secondary School", "Trạng thái bảo mật & Vận hành": "Security & Operations status", "Cấu hình kỹ thuật và khóa API được bảo vệ an toàn trên máy chủ": "Technical settings and API keys are kept safely on the server", "Hệ thống trí tuệ nhân tạo": "AI system", "Đang hoạt động ổn định": "Running normally", "Mô hình AI & API Keys": "AI models & API keys", "Đang kiểm tra...": "Checking...", "Chương trình giảng dạy": "Curriculum", "Toán THCS (Lớp 6–9) – Kết nối tri thức": "Lower Secondary Math (Grades 6–9) – Connecting Knowledge", "Đơn vị quản lý": "Managed by", "Trường THCS Hiệp Phước": "Hiep Phuoc Secondary School", "Tắt âm thanh toàn bộ": "Mute all sounds", "Dùng trong lớp học hoặc giờ kiểm tra": "For use in class or during tests", "Trạng thái Key × Mô hình & Lỗi Gemini API": "Key × Model status & Gemini API errors", "🔌 Kiểm tra kết nối": "🔌 Test connection", "Bấm \"🔌 Kiểm tra kết nối\" (nhập ADMIN_PASSWORD) để xem bảng trạng thái từng key × mô hình và gọi thử \"1+1 bằng mấy\".": "Click \"🔌 Test connection\" (enter ADMIN_PASSWORD) to see each key × model status and run a test call \"1+1 = ?\".", "Chưa ghi nhận lỗi nào.": "No errors recorded.", "Tùy chọn chế độ học tập": "Learning mode options", "Chọn cách Cô AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Cô AI responds when you send work or ask a question:", "Chọn cách Thầy AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Thầy AI responds when you send work or ask a question:", "Chế độ Gia sư (Khuyên dùng)": "Tutor Mode (Recommended)", "Chỉ ra vị trí sai đầu tiên và đặt câu hỏi gợi mở để em tự tư duy sửa bài.": "Points out the first mistake and asks guiding questions so you can fix it yourself.", "Chế độ Chấm nhanh": "Quick Check Mode", "Hiển thị ngay lỗi sai và lời giải chi tiết từng bước để đối chiếu nhanh.": "Shows the mistakes and a full step-by-step solution straight away.", "Đăng nhập Quản trị viên": "Admin login", "Khu vực dành riêng cho giáo viên quản lý hệ thống.": "For teachers who manage the system.", "Email giáo viên (hoặc admin khi chạy cục bộ)": "Teacher email (or admin when running locally)", "Mật khẩu": "Password", "Hiện / Ẩn mật khẩu": "Show / hide password", "✓ Đã xác thực quyền Quản trị viên (Trường THCS Hiệp Phước)": "✓ Admin access verified (Hiep Phuoc Secondary School)", "Đang kiểm tra lưu trữ...": "Checking storage...", "Quản lý danh sách học sinh, theo dõi quá trình học tập và cấu hình AI.": "Manage students, track learning and configure the AI.", "Cho phép học sinh tự đăng ký": "Allow student self-registration", "📥 Xuất dữ liệu (CSV)": "📥 Export data (CSV)", "📚 Vào Phần 1 · Đăng Bài giảng": "📚 Go to Part 1 · Post lessons", "📝 Vào Phần 2 · Đăng Tài liệu ôn tập": "📝 Go to Part 2 · Post review materials", "Cấu hình Tri thức & API Key": "Knowledge & API key settings", "🚪 Đăng xuất": "🚪 Log out", "➕ Cấp tài khoản học sinh (hoặc nhập hàng loạt CSV)": "➕ Create student accounts (or bulk import CSV)", "Họ và tên (vd: Lê Dương Trường Hải)": "Full name (e.g. Lê Dương Trường Hải)", "Mật khẩu (123456)": "Password (123456)", "Tạo tài khoản": "Create account", "📄 Nhập từ file CSV": "📄 Import from CSV", "Cột CSV:": "CSV columns:", "🛡️ Quản lý Đề kiểm tra chống gian lận & Giám sát bài làm": "🛡️ Anti-cheating test management & monitoring", "Hướng dẫn & Tải mẫu đề": "Guide & test templates", "↻ Cập nhật": "↻ Update", "📋 Sao chép SQL": "📋 Copy SQL", "Khôi phục": "Restore", "Bỏ nháp": "Discard draft", "Làm thử / Luyện tập": "Practice / Trial", "Không cần đặt giờ · Mở ngay khi lưu · Làm nhiều lần · Xem đáp án ngay": "No schedule · Opens on save · Unlimited attempts · Answers shown immediately", "Kiểm tra chính thức": "Official test", "Tính vào phiếu điểm chính thức · Tùy chọn giờ mở / đóng / mở đáp án": "Counts towards the official score sheet · Optional open / close / answer times", "💡 Chế độ": "💡 Mode", "Làm thử": "Practice", ": Đề mở ngay khi lưu cho tới khi thầy/cô bấm \"Đóng đề ngay\". Học sinh được làm nhiều lần, nộp xong thấy ngay điểm + đáp án + \"Vì sao sai\" (điểm ghi nhận là Làm thử, không tính vào phiếu điểm chính thức).": ": the test opens on save until the teacher clicks \"Close now\". Students can retry and see their score, answers and \"Why wrong\" right after submitting (practice scores do not count towards the official score sheet).", "Tên đề kiểm tra": "Test title", "Tên đề (vd: Kiểm tra 15p Chương I)": "Test title (e.g. 15-minute test, Chapter I)", "Khối lớp": "Grade", "Thời gian làm bài (phút)": "Time allowed (minutes)", "📄 Tải đề từ file Word (.docx)": "📄 Upload test from Word (.docx)", "📋 Dán đề dạng văn bản": "📋 Paste test as text", "📊 Tải đề từ Excel (.xlsx)": "📊 Upload test from Excel (.xlsx)", "📥 Tải file Excel mẫu": "📥 Download Excel template", "? Hướng dẫn & Mẫu đề": "? Guide & templates", "Dán nội dung đề kiểm tra (hỗ trợ Trắc nghiệm *, Đúng/Sai, Trả lời ngắn, Tham số):": "Paste the test (supports Multiple choice *, True/False, Short answer, Parameterised):", "Chèn mẫu 4 dạng câu": "Insert 4-type sample", "Đóng": "Close", "Phân tích & Xem trước": "Parse & Preview", "📐 Cấu trúc chấm điểm:": "📐 Scoring structure:", "Mặc định (1 điểm/câu — đề cũ)": "Default (1 point/question — old tests)", "Kiểm tra định kì 90 phút (12 TN, 2 Đ/S, 4 TLN, 3 TL)": "90-minute periodic test (12 MC, 2 T/F, 4 SA, 3 WR)", "Kiểm tra thường xuyên 10–20 phút (6 TN, 2 Đ/S, 2 TLN)": "10–20-minute regular test (6 MC, 2 T/F, 2 SA)", "Tùy chỉnh điểm từng loại câu": "Custom points per question type", "Điểm mỗi câu TN": "Points per MC question", "Điểm mỗi câu TL ngắn": "Points per short answer", "Điểm mặc định Tự luận": "Default points per written question", "Đ/S 1 ý": "T/F 1 item", "Đ/S 2 ý": "T/F 2 items", "Đ/S 3 ý": "T/F 3 items", "Đ/S 4 ý": "T/F 4 items", "👁️ Xem trước đề (như học sinh sẽ thấy) —": "👁️ Test preview (as students see it) —", "câu": "questions", "+ Thêm câu": "+ Add question", "⚙️ Nâng cao (JSON câu hỏi)": "⚙️ Advanced (question JSON)", "Chỉ làm 1 lần": "One attempt only", "Hiện từng câu": "One question at a time", "Không quay lại câu trước": "No going back", "Giây tối đa mỗi câu (0 = không giới hạn)": "Max seconds per question (0 = no limit)", "Số lần rời trang tối đa (0 = không giới hạn)": "Max page leaves (0 = no limit)", "🏫 Giao cho lớp (chọn ít nhất 1 lớp):": "🏫 Assign to classes (choose at least 1):", "Chọn tất cả": "Select all", "⏰ Lịch cho Kiểm tra chính thức (không tích = mở ngay / đến khi bấm Đóng đề / đáp án mở khi đóng):": "⏰ Official test schedule (unticked = opens now / until \"Close\" / answers when closed):", "Đặt giờ riêng cho từng lớp": "Set times per class", "Đặt giờ mở đề": "Set opening time", "Mở ngay khi lưu": "Opens on save", "Đặt giờ đóng đề": "Set closing time", "Mở đến khi bấm \"Đóng đề ngay\"": "Open until \"Close now\" is clicked", "Đặt giờ mở đáp án": "Set answer release time", "Đáp án mở khi đề đóng": "Answers released when the test closes", "⏰ Lịch mở / đóng đề riêng từng lớp:": "⏰ Open / close times per class:", "Áp dụng cùng giờ cho tất cả lớp": "Apply the same times to all classes", "Lớp": "Class", "Giờ mở đề": "Opens at", "Giờ đóng đề": "Closes at", "Giờ mở đáp án": "Answers at", "Hủy sửa": "Cancel edit", "💾 Lưu đề": "💾 Save test", "📖 Hướng dẫn nhập đề kiểm tra nhanh": "📖 Quick guide to entering tests", "Giáo viên có thể": "Teachers can", "tải file Word (.docx)": "upload a Word file (.docx)", "dán văn bản": "paste text", "hoặc": "or", "tải file Excel (.xlsx)": "upload an Excel file (.xlsx)", ". Công thức toán viết trong dấu": ". Write formulas inside", "(ví dụ:": "(e.g.", "File Excel gồm 8 cột:": "The Excel file has 8 columns:", "📥 Tải mẫu Word (.docx)": "📥 Download Word template (.docx)", "📥 Tải mẫu Excel (.xlsx)": "📥 Download Excel template (.xlsx)", "📋 Dùng thử mẫu 4 câu": "📋 Try the 4-question sample", "📊 Phiếu điểm bài kiểm tra theo lớp": "📊 Class score sheet", "✕ Đóng": "✕ Close", "👁️ Xem trước": "👁️ Preview", "📄 Tải PDF": "📄 Download PDF", "📝 Tải Word": "📝 Download Word", "📊 Tải Excel tổng hợp": "📊 Download Excel summary", "Làm tròn 1 chữ số thập phân": "Round to 1 decimal place", "✨ AI soạn nhận xét cả lớp": "✨ AI comments for the whole class", "Đang soạn nhận xét AI...": "Writing AI comments...", "✍️ Chấm bài Tự luận": "✍️ Mark written answers", "🔍 Giám sát làm bài:": "🔍 Test monitoring:", "Tất cả đề kiểm tra": "All tests", "Tất cả lớp": "All classes", "Tất cả khối": "All grades", "Học sinh": "Student", "Đề kiểm tra": "Test", "Điểm": "Score", "Thời gian làm": "Time taken", "Số lần rời trang": "Page leaves", "Giám sát": "Monitoring", "Chưa có bài nộp nào.": "No submissions yet.", "📋 Nhật ký lỗi & độ trễ API làm bài (>3s hoặc lỗi)": "📋 Test API error & latency log (>3s or error)", "↻ Tải nhật ký": "↻ Load log", "Chưa có lỗi API nào được ghi nhận.": "No API errors recorded.", "Mục 3 · Tải lên file HTML bài tập cho học sinh": "Section 3 · Upload HTML exercises for students", "Hệ thống tự động nhận diện tên bài và nội dung từ file `.html` để hiển thị ở mục 3.": "The system reads the title and content of the `.html` file and shows it in section 3.", "+ Tải file đề (.html)": "+ Upload test file (.html)", "Chưa có file đề HTML nào được tải lên.": "No HTML tests uploaded yet.", "📊 Thống kê đăng nhập hỏi đáp AI & Lượt học theo lớp": "📊 AI logins & learning activity by class", "Tổng lượt đăng nhập AI": "Total AI logins", "Tổng lượt học (Hỏi + Ảnh + Ôn)": "Total activity (Ask + Photo + Practice)", "Số lớp có tài khoản": "Classes with accounts", "Số HS": "Students", "Lượt đăng nhập": "Logins", "Hỏi đáp AI": "AI Q&A", "Chấm ảnh": "Photo marking", "Tự luyện": "Practice", "Tổng lượt học": "Total activity", "Đang tải thống kê theo lớp...": "Loading class statistics...", "👥 Tài khoản nghi trùng (cùng lớp)": "👥 Possible duplicate accounts (same class)", "Nhóm các tài khoản có tên giống nhau hoặc chỉ khác hậu tố (A, B, 2, chữ lặp). Không tự động xóa; giáo viên chọn gộp bài làm hoặc ẩn khỏi sĩ số.": "Groups accounts with the same name or a different suffix (A, B, 2, repeated letters). Nothing is deleted automatically; the teacher chooses to merge work or hide from the roster.", "↻ Quét trùng": "↻ Scan duplicates", "Đang kiểm tra tài khoản nghi trùng...": "Checking for duplicate accounts...", "Theo dõi tài khoản & Quá trình học tập của học sinh": "Student accounts & learning progress", "Xuất phiếu (theo bộ lọc lớp / cả khối):": "Export reports (by class filter / whole grade):", "📄 Tải file PDF": "📄 Download PDF", "📝 Tải file Word": "📝 Download Word", "📊 Tải bảng tổng hợp Excel": "📊 Download Excel summary", "Họ và tên": "Full name", "Hỏi AI": "Ask AI", "Tương tác gần nhất": "Last activity", "Đang tải dữ liệu học sinh...": "Loading student data...", "Xem trước phiếu kết quả": "Report preview", "Giảm cỡ chữ": "Smaller text", "Tăng cỡ chữ": "Larger text", "Esc · Thoát": "Esc · Exit", "Phím ← / →, Space hoặc bấm chuột để chuyển slide": "Use ← / →, Space or click to change slides", "Giáo viên AI Toán THCS": "AI Math Teacher – Lower Secondary", "Đăng ký mới": "Register", "Ví dụ: Lê Dương Trường Hải": "e.g. Lê Dương Trường Hải", "Tài khoản cũ có tên lớp khác?": "Old account with a different class name?", "Nhập tên lớp cũ (vd: 9A)": "Enter the old class name (e.g. 9A)", "Nhập mật khẩu": "Enter password", "Nhập lại mật khẩu": "Re-enter password", "Nhập lại mật khẩu (tối thiểu 6 ký tự)": "Re-enter password (at least 6 characters)", "Chưa có tài khoản? Đăng ký mới": "No account? Register", "Đã có tài khoản? Quay lại Đăng nhập": "Have an account? Back to log in", "Dùng thử không cần tài khoản": "Try without an account", "🖨️ Phiếu nhận xét quá trình học tập & làm bài": "🖨️ Learning progress report", "🖨️ In / Lưu PDF": "🖨️ Print / Save PDF", "Trường THCS Hiệp Phước · Hệ thống Trợ giảng AI Toán THCS": "Hiep Phuoc Secondary School · AI Math Teaching Assistant", "Phiếu nhận xét quá trình học tập & làm bài": "Learning Progress Report", "Họ và tên:": "Full name:", "Lớp:": "Class:", "Trạng thái:": "Status:", "Hoạt động gần nhất:": "Last activity:", "Em hãy cập nhật lại lớp trong hồ sơ": "Please update your class in your profile", "Cập nhật lớp": "Update class", "Lượt tự luyện": "Practice attempts", "Tỉ lệ đúng": "Accuracy", "Nhận xét tổng hợp từ hệ thống:": "System summary comment:", "Nhận xét thêm của Giáo viên:": "Teacher's comment:", "Nhập lời nhận xét, dặn dò của giáo viên trước khi in...": "Enter the teacher's comments before printing...", "Nhật ký học tập & làm bài gần đây:": "Recent learning log:", "Thời gian": "Time", "Hoạt động": "Activity", "Nội dung": "Details", "Phụ huynh / Học sinh": "Parent / Student", "(Ký và ghi rõ họ tên)": "(Signature and full name)", "Giáo viên bộ môn": "Subject teacher", "🖥️ Toàn màn hình": "🖥️ Fullscreen", "✓ Nộp bài / Hoàn thành": "✓ Submit / Finish", "✕ Thoát": "✕ Exit", "Em bắt buộc phải giữ chế độ toàn màn hình khi làm bài. Nếu thoát toàn màn hình đủ": "You must stay in fullscreen while doing the test. If you leave fullscreen", "3 lần": "3 times", ", bài làm sẽ bị dừng ngay lập tức và ghi nhận vi phạm quy chế.": ", the test stops immediately and a rule violation is recorded.", "🖥️ Quay lại toàn màn hình để làm tiếp": "🖥️ Return to fullscreen to continue", "Em đã vi phạm quy chế": "Rule violation", "Em đã thoát chế độ toàn màn hình": "You left fullscreen", ". Hệ thống đã dừng bài làm tại thời điểm này và em không thể làm tiếp.": ". The test has been stopped and you cannot continue.", "Đóng & Quay lại": "Close & go back", "Em có chắc muốn đăng xuất không?": "Are you sure you want to log out?", "Ở lại": "Stay", "Thử lại": "Try again", "Vẫn đăng xuất": "Log out anyway", "🔑 Đổi mật khẩu": "🔑 Change password", "Mật khẩu hiện tại": "Current password", "Mật khẩu mới (tối thiểu 6 ký tự)": "New password (at least 6 characters)", "Nhập lại mật khẩu mới": "Re-enter new password", "Hủy": "Cancel", "Lưu mật khẩu": "Save password", "⏳ Phiên làm việc sắp hết hạn": "⏳ Your session is about to expire", "Em không thao tác gần 30 phút. Hệ thống sẽ tự động lưu bài và đăng xuất sau 1 phút nữa.": "You have been inactive for almost 30 minutes. Your work will be saved and you will be logged out in 1 minute.", "Tiếp tục học": "Keep learning", "🔊 Phát âm (en-US)": "🔊 Pronounce (en-US)", "Thông báo": "Notice", "Quản Trị Hệ Thống & Tri Thức AI": "System & AI Knowledge Admin", "Tinh chỉnh 4 tệp kỹ năng sư phạm & cấu hình Gemini API Key": "Edit the 4 teaching-skill files & Gemini API key", "Kỹ năng 1: OCR & Toán LaTeX": "Skill 1: OCR & LaTeX math", "Kỹ năng 2: Chấm GDPT 2018": "Skill 2: Marking (2018 curriculum)", "Tính cách Cô AI": "Cô AI personality", "Cấu hình Agent": "Agent settings", "Tên tệp": "File name", "Mô tả": "Description", "Cấu hình Gemini API Key": "Gemini API key settings", "Hệ thống trên Server / Vercel đã được cấu hình sẵn 5 API Keys xoay vòng tự động. Bạn chỉ cần nhập thêm tại đây nếu muốn dùng khóa cá nhân riêng.": "The server (Vercel) already rotates its API keys automatically. Only enter a key here if you want to use your own.", "Google Gemini API Key (tùy chọn):": "Google Gemini API key (optional):", "AIzaSy... hoặc AQ...": "AIzaSy... or AQ...", "Khôi phục gốc": "Restore defaults", "Sao chép": "Copy", "Đã chép!": "Copied!", "● Có thay đổi chưa lưu": "● Unsaved changes", "Lưu thay đổi": "Save changes", "Tắt (GV)": "Off (teacher)", "Trường THCS Hiệp Phước · Lớp 6–9 (Kết nối tri thức)": "Hiep Phuoc Secondary School · Grades 6–9 (Connecting Knowledge)", "Ngôn ngữ:": "Language:", "Chọn lớp:": "Grade:", "Menu học tập": "Learning menu", "1. Bài giảng & Hỏi đáp AI": "1. AI Lessons & Q&A", "2. Lý thuyết bài giảng": "2. Lesson Theory", "3. Từ điển thuật ngữ": "3. Math Glossary", "1. Bài ôn & Tự luyện (7991)": "1. Review & Practice (7991)", "2. Thống kê & In phiếu": "2. Progress & Print Report", "THỬ NHANH BÀI LÀM MẪU": "TRY A SAMPLE", "SGK Kết nối tri thức (Lớp 6–9)": "Connecting Knowledge textbooks (Grades 6–9)", "Hỗ trợ chấm ảnh & giải từng bước": "Photo marking & step-by-step solutions", "Tài khoản học sinh": "Student accounts", "Số lượt tự luyện": "Practice attempts", "Số câu đã hỏi AI": "AI questions asked", "Thống kê học tập": "Learning statistics", "Tuần này": "This week", "Số liệu thực tế từ hệ thống": "Live system statistics", "Chào mừng em đến với lớp học AI!": "Welcome to the AI Math Classroom!", "Gia sư": "Tutor Mode", "Chấm nhanh": "Quick Check", "Làm mới": "Clear", "Tải ảnh bài tập": "Upload a photo", "Hỏi đáp cùng giáo viên AI": "Ask the AI teacher", "Hướng dẫn giải toán từng bước": "Step-by-step math help", "Ôn tập Toán THCS": "Lower Secondary Math Review", "Theo bộ sách Kết nối tri thức với cuộc sống": "Based on the Connecting Knowledge textbooks", "Tự luyện Toán THCS": "Lower Secondary Math Practice", "Luyện đề theo cấu trúc Công văn 7991": "Practice tests in the Official Letter 7991 format", "← Quay lại hỏi đáp AI": "← Back to AI Chat", "Song ngữ": "Bilingual", "Cô AI": "Ms. AI", "Thầy AI": "Mr. AI", "Cô AI:": "Ms. AI:", "Thầy AI:": "Mr. AI:", "Bận": "Busy", "✓ Chưa ghi nhận lỗi Gemini API nào.": "✓ No Gemini API errors recorded.", "Xem tiếng Việt": "Show Vietnamese", "Ẩn tiếng Việt": "Hide Vietnamese", "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!": "Teachers are still preparing this content. Please check back later!", "Không thể kết nối Thầy/Cô AI. Em thử lại nhé!": "Cannot reach the AI teacher. Please try again!", "Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!": "The AI teacher is busy, please try again in a few minutes!", "✓ Đã học xong": "✓ Completed", "Chưa học": "Not started", "📖 Mở bài giảng tương tác": "📖 Open interactive lesson", "1. Kiến thức trọng tâm SGK": "1. Key textbook knowledge", "Gửi câu hỏi": "Send question", "✓ Đánh dấu đã học xong bài này": "✓ Mark this lesson as completed", "✓ Đã học xong bài này (Bấm để bỏ đánh dấu)": "✓ Lesson completed (click to undo)", "📝 Sang Phần 2 · Làm bài ôn tập →": "📝 Go to Part 2 · Practice →", "3. Em chưa hiểu bước nào? Gõ câu hỏi để tương tác thêm với Thầy/Cô...": "3. Which step is unclear? Type a question for the AI teacher...", "Tuyệt vời!": "Excellent!", "Chính xác!": "Correct!", "Em giỏi quá!": "Well done!", "Gần đúng rồi, thử lại nhé!": "Almost there, try again!", "Xem Gợi ý 1 nhé!": "Look at Hint 1!", "Đã dán ảnh bài làm từ Clipboard!": "Photo pasted from the clipboard!", "Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP).": "Please choose an image file (PNG, JPG, WebP).", "Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP).": "Please choose an image file (JPG, PNG, WebP).", "Em đang làm bài kiểm tra, Thầy/Cô AI, Gia sư & Chấm nhanh tạm khóa đến khi nộp bài!": "You are taking a test. The AI teacher, Tutor and Quick Check are locked until you submit!", "Kết nối tạm thời bị gián đoạn, em hãy thử lại nhé!": "The connection was interrupted, please try again!", "🔊 Nghe từ mới:": "🔊 New words:", "Gợi ý tiếng Việt 🇻🇳": "Vietnamese hint 🇻🇳", "🔍 Bộ kiểm tra từng dòng (math.js)": "🔍 Line-by-line checker (math.js)", "Dòng": "Line", "Biểu thức": "Expression", "Giá trị số": "Value", "Kết quả": "Result", "Bài làm đã đọc (OCR)": "Work read from the photo (OCR)", "✓ Điểm em làm tốt": "✓ What you did well", "⚠ Bước cần xem lại:": "⚠ Step to review:", "💡 Gợi ý cho em:": "💡 Hint:", "💡 Hướng dẫn chi tiết hơn": "💡 More detailed guidance", "📖 Lời giải chuẩn mực GDPT 2018": "📖 Model solution (2018 curriculum)", "📝 Bài tập tương tự luyện thêm": "📝 Similar exercise for practice", "Em chưa trình bày bước giải nào": "You have not written any steps yet", "★ Nhận xét tổng quát": "★ Overall comment", "Nội dung tự luận đã đọc (OCR)": "Written answer read from the photo (OCR)", "Đã làm mới khung hỏi đáp.": "The chat has been cleared.", "Đăng nhập Quản trị viên thành công!": "Admin login successful!", "Email hoặc mật khẩu giáo viên không đúng.": "Incorrect teacher email or password.", "Không thể kết nối máy chủ xác thực.": "Cannot reach the login server.", "Đã đăng xuất quyền Quản trị viên.": "Logged out of admin.", "Vui lòng đăng nhập Quản trị viên trước.": "Please log in as admin first.", "Đã lưu cấu hình thành công!": "Settings saved!", "Đã khôi phục mặc định.": "Defaults restored.", "Chế độ dùng thử": "Guest mode", "Chế độ dùng thử (không lưu dữ liệu)": "Guest mode (data not saved)", "Không lưu dữ liệu lên đám mây": "Data is not saved to the cloud", "Chưa đăng nhập": "Not logged in", "Đăng nhập tài khoản": "Log in", "Đăng ký": "Register", "Em hãy đăng nhập hoặc chọn Dùng thử trước nhé!": "Please log in or choose Try first!", "Em hãy nhập đầy đủ Họ tên, Lớp và Mật khẩu nhé!": "Please enter your full name, class and password!", "Mật khẩu tối thiểu 6 ký tự!": "Password must be at least 6 characters!", "Mật khẩu nhập lại chưa khớp!": "Passwords do not match!", "Không đăng ký được.": "Registration failed.", "Gợi ý nhanh:": "Suggestions:", "Đăng ký thành công! Em có thể đăng nhập ngay.": "Registered! You can log in now.", "Không thể kết nối máy chủ.": "Cannot reach the server.", "Sai họ tên, lớp hoặc mật khẩu": "Wrong name, class or password", "Vui lòng nhập mật khẩu hiện tại!": "Please enter your current password!", "Không đổi được mật khẩu.": "Could not change the password.", "Đổi mật khẩu thành công!": "Password changed!", "Em chưa thực hiện câu hỏi hay bài tập nào.": "You have not asked questions or done exercises yet.", "Em hãy đăng nhập để xem và in phiếu nhận xét học tập nhé!": "Please log in to view and print your progress report!", "Không tải được dữ liệu học tập của học sinh.": "Could not load learning data.", "Không thể kết nối máy chủ để tải phiếu nhận xét.": "Cannot reach the server to load the report.", "Đã khóa": "Locked", "Đang hoạt động": "Active", "Hỏi Thầy/Cô AI": "Asked the AI teacher", "Chưa ghi nhận hoạt động học tập nào.": "No learning activity recorded yet.", "Chờ duyệt": "Pending", "Vui lòng chọn lớp hợp lệ.": "Please choose a valid class.", "Không cập nhật được lớp.": "Could not update the class.", "Lớp 6–9": "Grades 6–9", "🖥️ Bài giảng &amp; bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "🖥️ Bài giảng & bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "Đề HTML": "HTML test", "Thoát toàn màn hình: 0/3": "Fullscreen exits: 0/3", "Trạng thái: Đã dừng bài làm do vi phạm quy chế (thoát toàn màn hình 3 lần).": "Status: stopped for a rule violation (left fullscreen 3 times).", "Em muốn thoát khỏi chế độ làm bài toàn màn hình?": "Leave fullscreen test mode?", "Em hãy chụp hoặc chọn ảnh bài tự luận trước nhé!": "Please take or choose a photo of your work first!", "Có lỗi kết nối khi chấm bài, em thử lại nhé!": "Connection error while marking, please try again!", "Trình duyệt không hỗ trợ phát âm Web Speech API.": "This browser does not support speech (Web Speech API).", "Không có thuật ngữ để luyện tập.": "No terms to practise.", "English · Nhấn để lật": "English · Tap to flip", "🔒 Đang làm bài kiểm tra — AI tạm khóa đến khi nộp bài...": "🔒 Test in progress — AI is locked until you submit...", "Làm nhiều lần · Xem đáp án ngay": "Unlimited attempts · Answers shown at once", "Không giới hạn rời trang": "No page-leave limit", "Đã mở đáp án": "Answers released", "Đã đóng": "Closed", "Đang mở": "Open", "Ẩn đáp án & lời giải": "Hide answers & solutions", "Không thể bắt đầu bài kiểm tra.": "Could not start the test.", "Đã vào chế độ làm bài kiểm tra. Chúc em làm bài tốt!": "Test mode started. Good luck!", "Hoàn thành & Nộp bài": "Finish & Submit", "Câu hỏi:": "Questions:", "Đúng": "Correct", "Sai": "Wrong", "Chưa có ảnh": "No photo yet", "🔒 Đã xác nhận & khóa đáp án": "🔒 Answer confirmed & locked", "🔒 Đã xác nhận &amp; khóa đáp án": "🔒 Answer confirmed & locked", "✓ Xác nhận": "✓ Confirm", "Mất kết nối mạng (Wi-Fi/4G). Đáp án đã được giữ lại trên máy.": "Network lost (Wi-Fi/4G). Your answer is kept on this device.", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại (bài làm vẫn được giữ nguyên).": "Your session has expired. Please log in again (your work is kept).", "Máy chủ đang quá tải hoặc đang cập nhật, vui lòng chờ giây lát.": "The server is busy or updating, please wait a moment.", "Máy chủ tạm thời gặp sự cố, đang giữ lại đáp án để gửi lại.": "Temporary server problem; your answer is kept and will be resent.", "Mất kết nối mạng hoặc máy chủ đang khởi động lại. Đáp án đã được giữ lại trên máy.": "Network lost or the server is restarting. Your answer is kept on this device.", "Không thể gửi đáp án lúc này.": "Cannot send the answer right now.", "Em hãy chọn một đáp án trước khi xác nhận.": "Choose an answer before confirming.", "Đang lưu...": "Saving...", "Không lưu được đáp án.": "Could not save the answer.", "Đăng nhập lại": "Log in again", "Đang chờ mạng – đáp án đã được giữ lại": "Waiting for network – your answer is kept", "Đã xác nhận & khóa câu trả lời!": "Answer confirmed & locked!", "Không chuyển câu được.": "Could not change question.", "Không thể chuyển câu.": "Could not change question.", "Thu bài do rời trang quá số lần cho phép.": "Test collected: too many page leaves.", "⏳ Tự luận đang chờ giáo viên chấm &amp; xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "⏳ Tự luận đang chờ giáo viên chấm & xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "Chưa trả lời": "Not answered", "Lời giải giáo viên:": "Teacher's solution:", "💡 Vì sao sai:": "💡 Why it is wrong:", "Nhận xét của giáo viên:": "Teacher's comment:", "Chưa đến giờ mở đáp án.": "Answers are not released yet.", "Hết giờ! Hệ thống đã tự động nộp bài.": "Time is up! Your test was submitted automatically.", "Lỗi khi nộp bài, em thử bấm Nộp bài lại nhé.": "Error while submitting, please click Submit again.", "Chưa đặt": "Not set", "Chưa chọn": "Not chosen", "Mở ngay": "Opens now", "Mở đến khi đóng": "Open until closed", "Khi đóng đề": "When the test closes", "Chưa có đề kiểm tra nào.": "No tests yet.", "Nhận biết": "Recognition", "Thông hiểu": "Understanding", "Vận dụng": "Application", "Xóa": "Delete", "Đang chấm": "Marking", "Chưa làm bài": "Not attempted", "Câu": "Question", "Điểm đạt": "Points earned", "Đ/S": "T/F", "TL ngắn": "Short answer", "Tự luận": "Written", "Theo mức độ": "By level", "Theo loại câu": "By question type", "Em chọn": "Chosen", "Đáp án đúng": "Correct answer", "Điểm / KQ": "Points / Result", "Nội dung tóm tắt": "Summary", "Lưu ý": "Note", "Kiến thức trọng tâm": "Key knowledge", "Lỗi thường gặp": "Common mistake", "Mẹo ghi nhớ": "Memory tip", "📋 Chép vào vở": "📋 Copy", "✍️ Viết tiếp": "✍️ Continue", "🔄 Thử lại": "🔄 Retry", "Lưu ý: Thầy/Cô AI có thể tính nhầm ở bước phức tạp — em nhớ kiểm tra lại phép tính nhé!": "Note: the AI teacher may occasionally miscalculate complex steps — always double-check!", "⭐ Hoàn thành bài luyện tập": "⭐ Finish practice test", "Tất cả lớp được giao": "All assigned classes", "Đang tải bài tự luận...": "Loading written answers...", "Đề này không có câu tự luận.": "This test has no written questions.", "Chưa có học sinh nào nộp bài.": "No students have submitted yet.", "Học sinh chưa tải ảnh bài làm.": "The student has not uploaded a photo.", "Đang tải dữ liệu phiếu điểm...": "Loading score sheet...", "Lỗi kết nối máy chủ.": "Server connection error.", "Đã cập nhật trạng thái đề!": "Test status updated!", "Không thực hiện được thao tác.": "Action failed.", "Đã lưu đề kiểm tra mới!": "New test saved!", "Đã cập nhật đề kiểm tra!": "Test updated!", "💾 Lưu cập nhật đề": "💾 Save test changes", "← Quay lại đặt giờ chung 1 dòng": "← Back to one shared schedule", "Phải chọn ít nhất 1 lớp được giao đề.": "Choose at least 1 class.", "Vui lòng nhập tên đề kiểm tra.": "Please enter the test title.", "Vui lòng tải hoặc dán câu hỏi trước khi lưu đề.": "Please upload or paste questions before saving.", "Vui lòng dán nội dung đề trước.": "Please paste the test content first.", "Câu hỏi mới": "New question", "Thiếu Đ/S": "Missing T/F", "Đã khôi phục bản nháp đề kiểm tra!": "Draft test restored!", "✅ Hiện chưa phát hiện tài khoản nghi trùng nào.": "✅ No possible duplicate accounts found.", "Không tải được danh sách tài khoản nghi trùng.": "Could not load possible duplicates.", "Lỗi kết nối khi quét tài khoản nghi trùng.": "Connection error while scanning duplicates.", "Chưa có dữ liệu lớp học nào.": "No class data yet.", "Không có học sinh nào phù hợp.": "No matching students.", "☁️ Đám mây Supabase": "☁️ Supabase cloud", "⚠️ Tạm thời – sẽ mất": "⚠️ Temporary – will be lost", "Đã tắt âm thanh toàn bộ hệ thống.": "All system sounds muted.", "Đã bật lại âm thanh hệ thống.": "System sounds turned back on.", "Đã ẩn khỏi sĩ số": "Hidden from roster", "Đã chép kiến thức vào bộ nhớ tạm để dán vào vở!": "Copied key knowledge!", "Đã ghi nhận hoàn thành bài!": "Completion recorded!", "Học sinh mới đăng ký tài khoản, chưa có hoạt động hỏi đáp hoặc làm bài tập trên hệ thống. Khuyến khích em đăng nhập thường xuyên để luyện tập.": "New account with no questions or exercises yet. Log in regularly to practise.", "Chỉ giáo viên (Quản trị viên) mới có quyền truy cập trang Quản trị!": "Admin access only!", "Đang ở Chế độ dùng thử (không lưu dữ liệu).": "Guest trial mode active (not saved).", "Chưa lưu được dữ liệu, kiểm tra kết nối mạng.": "Could not save data, please check your connection.", "Đã đăng xuất. Hẹn gặp lại em!": "Logged out. See you again!", "📽️ Trình chiếu": "📽️ Present", "🖥️ Vào học / Làm bài toàn màn hình": "🖥️ Open / Do it in fullscreen", "Bình thường": "Normal", "Bấm nút": "Click", "Bắt đầu": "Start", "Cho làm tiếp": "Allow to continue", "Chưa có điểm bài kiểm tra/luyện tập nào.": "No test or practice scores yet.", "Chưa mở": "Not open yet", "Câu sau →": "Next →", "Duyệt": "Approve", "Em hãy chọn một đáp án": "Please choose an answer", "Ghi chú": "Note", "Gộp vào tài khoản chính": "Merge into main account", "Hướng dẫn chấm (chỉ GV thấy):": "Marking guide (teacher only):", "Hướng dẫn chấm:": "Marking guide:", "Khóa": "Lock", "Kiểm tra mở đáp án": "Check whether answers are open", "Kết quả chi tiết": "Detailed result", "Làm bài ngay →": "Start now →", "Làm thử (không tính phiếu điểm chính thức)": "Practice (not counted in the official score sheet)", "Lưu": "Save", "Mô hình": "Model", "Mở khóa": "Unlock", "Nhân bản": "Duplicate", "Nhận xét tự luận:": "Written answer comment:", "Nhận xét:": "Comment:", "Nội dung bài giảng đang được cập nhật.": "Lesson content is being updated.", "Sửa": "Edit", "Trạng thái": "Status", "Tạm thời – sẽ mất": "Temporary – will be lost", "Đám mây Supabase": "Supabase cloud", "Tự luận đang chấm": "Written part being marked", "(Tự luận đang chấm)": "(Written part being marked)", "Xem đáp án & lời giải": "View answers & solutions", "Xóa ảnh": "Remove photo", "bên trên để nghe giảng từng bước theo SGK Kết nối tri thức.": "above to hear a step-by-step explanation following the textbook.", "Điểm TB": "Average", "Đáp án chuẩn:": "Correct answer:", "Đã làm": "Done", "Đặt lại MK": "Reset password", "Đủ 100%": "100% complete", "⏹ Đóng đề ngay": "⏹ Close now", "▶ Mở đề ngay": "▶ Open now", "⚠️ Cần xem lại": "⚠️ Needs review", "✅ Chưa có lỗi hoặc API chậm nào được ghi nhận.": "✅ No errors or slow API calls recorded.", "✍️ Chấm tự luận": "✍️ Mark written answers", "✨ AI soạn": "✨ AI draft", "👁 Mở đáp án ngay": "👁 Release answers now", "💡 Gợi ý thêm": "💡 More hints", "📊 Phiếu điểm": "📊 Score sheet", "📖 Xem lời giải chuẩn": "📖 View model solution", "📷 Chụp / Tải ảnh bài làm (chọn nhiều ảnh)": "📷 Take / upload photos of your work (several allowed)", "🔄 Chấm lại": "🔄 Re-mark", "🔒 Đáp án và nhận xét chi tiết sẽ mở lúc": "🔒 Answers and detailed feedback open at", "🖨️ In / Tải PDF": "🖨️ Print / PDF", "🖨️ In phiếu": "🖨️ Print report", "🗑️ Xóa hình": "🗑️ Remove image", "🤖 AI gợi ý chấm": "🤖 AI marking suggestion", "Điểm từng đề kiểm tra / tự luyện:": "Score for each test / practice:", "Loại câu | Nội dung | A | B | C | D | Đáp án | Lời giải": "Question type | Content | A | B | C | D | Answer | Solution", "label>Đúng": "True", "label>Sai": "False", "Giáo viên AI Toán THCS | Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary | Hiep Phuoc Secondary School", "Bài 1 (Toán 6): Lũy thừa & Thứ tự tính": "Ex 1 (Grade 6): Exponents & Order of Ops", "Bài 2 (Toán 6): Cộng, trừ số nguyên âm": "Ex 2 (Grade 6): Negative Integer Operations", "Bài 3 (Toán 6): Tìm ƯCLN(24, 36) (Đạt 10đ)": "Ex 3 (Grade 6): Finding GCD(24, 36) (10/10)", "Bài 1 (Toán 7): Dãy tỉ số bằng nhau": "Ex 1 (Grade 7): Equal Ratios Property", "Bài 2 (Toán 7): Giá trị tuyệt đối số thực": "Ex 2 (Grade 7): Absolute Value Equations", "Bài 3 (Toán 7): Hai tam giác bằng nhau (10đ)": "Ex 3 (Grade 7): Congruent Triangles (10/10)", "Bài 1 (Toán 8): Hằng đẳng thức đáng nhớ": "Ex 1 (Grade 8): Algebraic Identities", "Bài 2 (Toán 8): Quên ĐKXĐ phân thức": "Ex 2 (Grade 8): Rational Expression Domain", "Bài 3 (Toán 8): Phương trình bậc nhất (10đ)": "Ex 3 (Grade 8): Linear Equation (10/10)", "Bài 1 (Toán 9): Nhầm dấu căn thức √A²": "Ex 1 (Grade 9): Square Root Sign Error", "Bài 2 (Toán 9): Quên ĐKXĐ PT chứa ẩn ở mẫu": "Ex 2 (Grade 9): Extraneous Root in Equation", "Bài 3 (Toán 9): Giải hệ PT (Đạt 10đ)": "Ex 3 (Grade 9): System of Equations (10/10)", "🛡️ Giáo viên / Quản trị viên? Đăng nhập tại đây": "🛡️ Teacher / Admin? Log in here", "Vui lòng đăng nhập để tiếp tục.": "Please log in to continue.", "Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.": "Administrator (teacher) access only.", "Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại.": "Admin session expired. Please log in again.", "Không tải được danh sách học sinh. Vui lòng đăng nhập lại quyền Quản trị.": "Could not load student list. Please log in as Admin again.", "Nhập đủ tiêu đề và nội dung bài giảng nhé!": "Please enter both the lesson title and content!", "Đã đăng bài giảng lên Phần 1!": "Lesson posted to Part 1!", "Không đăng được bài giảng.": "Could not post the lesson.", "Không tải lên được file bài giảng.": "Could not upload the lesson file.", "Xóa bài giảng này?": "Delete this lesson?", "Đã xóa bài giảng.": "Lesson deleted.", "Nhập đủ tên tài liệu và nội dung ôn tập nhé!": "Please enter both the material title and review content!", "Đã đăng tài liệu ôn tập lên Phần 2!": "Review material posted to Part 2!", "Không đăng được tài liệu.": "Could not post the material.", "Sai email hoặc mật khẩu giáo viên": "Incorrect teacher email or password"};
-  var P = [["^Toán (\\d)$", "Math $1"], ["^Khối (\\d)$", "Grade $1"], ["^Lớp (\\d+/\\d+)$", "Class $1"], ["^Lớp (\\d)$", "Grade $1"], ["^(\\d+) câu$", "$1 questions"], ["^(\\d+) phút$", "$1 min"], ["^(\\d+) lần$", "$1 times"], ["^(\\d+) ký tự$", "$1 characters"], ["^(\\d+) bài đang mở$", "$1 open"], ["^(\\d+) bài đã làm$", "$1 attempts"], ["^Rời trang: (\\d+) lần$", "Page leaves: $1"], ["^Rời trang: (\\d+)/(\\d+) lần$", "Page leaves: $1/$2"], ["^Rời trang tối đa (\\d+) lần$", "Max $1 page leaves"], ["^Câu: (\\d\\d:\\d\\d)$", "Question: $1"], ["^Câu (\\d+)$", "Question $1"], ["^Câu (\\d+)/(\\d+)$", "Question $1/$2"], ["^Thoát toàn màn hình: (\\d+)/3$", "Fullscreen exits: $1/3"], ["^Cảnh báo thoát toàn màn hình \\((\\d)/3\\)$", "Fullscreen warning ($1/3)"], ["^Thẻ (\\d+) / (\\d+)$", "Card $1 / $2"], ["^Ôn tập lý thuyết Toán (\\d)$", "Grade $1 Math Theory Review"], ["^Tự luyện Toán (\\d) theo cấu trúc Công văn 7991$", "Grade $1 Math Practice Tests (Official Letter 7991)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^(Cô|Thầy) AI sẵn sàng giải đáp Toán (?:Lớp )?(\\d) & chấm từng bước bài làm viết tay qua ảnh\\.$", "$1 AI is ready to answer Grade $2 math questions and check handwritten work step by step."], ["^(Cô|Thầy) AI đang suy nghĩ(…|\\.\\.\\.)?$", "$1 AI is thinking$2"], ["^(Cô|Thầy) AI đang suy nghĩ câu trả lời\\.\\.\\.$", "$1 AI is thinking..."], ["^(Cô|Thầy) AI đang đọc ảnh bài làm & chuẩn hóa LaTeX\\.\\.\\.$", "$1 AI is reading your photo..."], ["^(Cô|Thầy) AI đang soạn bài giảng tương tác\\.\\.\\.$", "$1 AI is preparing the interactive lesson..."], ["^(Cô|Thầy) AI đang chuẩn bị gợi ý tiếng Việt\\.\\.\\.$", "$1 AI is preparing a Vietnamese hint..."], ["^(Cô|Thầy) AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em\\.\\.\\.$", "$1 AI is reading your handwriting and marking each step..."], ["^(Cô|Thầy) AI đã chấm xong bài tự luận của em!$", "$1 AI has finished marking your written work!"], ["^✓ Gửi (Cô|Thầy) AI chấm bài tự luận$", "✓ Send to $1 AI for marking"], ["^Chọn cách (Cô|Thầy) AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:$", "Choose how $1 AI responds when you send work or ask a question:"], ["^Tính cách (Cô|Thầy) AI$", "$1 AI personality"], ["^🎓 Nghe (Cô|Thầy) AI giảng chi tiết & ví dụ$", "🎓 Listen to $1 AI explain with examples"], ["^2\\. Bài giảng tương tác & Ví dụ cùng (Cô|Thầy) AI$", "2. Interactive lesson & examples with $1 AI"], ["^📈 Tiến trình học theo SGK Kết nối tri thức \\(Toán (\\d)\\)$", "📈 Progress through the textbook (Grade $1 Math)"], ["^(\\d+)/(\\d+) bài \\((\\d+)%\\)$", "$1/$2 lessons ($3%)"], ["^Toán (\\d) – Lớp (.+)$", "Grade $1 Math – Class $2"], ["^Lớp (.+) \\(cần cập nhật\\)$", "Class $1 (needs update)"], ["^Học sinh: (.+) — Lớp (.+)$", "Student: $1 — Class $2"], ["^Giáo viên: (.+)$", "Teacher: $1"], ["^Chào mừng (.+) \\((.+)\\)!$", "Welcome $1 ($2)!"], ["^Đăng ký thành công! Chào mừng (.+) \\((.+)\\)!$", "Registered! Welcome $1 ($2)!"], ["^Đã chuyển sang Lớp (\\d)!?$", "Switched to Grade $1!"], ["^✓ Đã chuyển sang Lớp (\\d)$", "✓ Switched to Grade $1"], ["^🔄 Chuyển sang Lớp (\\d)$", "🔄 Switch to Grade $1"], ["^Đã hoàn thành bài \"(.+)\"!$", "Completed \"$1\"!"], ["^Đã đăng file bài giảng \"(.+)\"!$", "Uploaded lesson file \"$1\"!"], ["^Đã nhận diện & tải lên bài: \"(.+)\"$", "Uploaded test file: \"$1\""], ["^Đã ghi nhận hoàn thành bài \"(.+)\"!$", "Completion of \"$1\" recorded!"], ["^Sắp mở lúc (.+)$", "Opens at $1"], ["^Đã tải (\\d+) ảnh$", "$1 photo(s) uploaded"], ["^Bài làm tự luận (\\d+)$", "Written work $1"], ["^Ngày xuất phiếu: (.+)$", "Report date: $1"], ["^Đã tự động gửi (\\d+) đáp án đang chờ mạng lên máy chủ!$", "$1 pending answers were sent to the server!"], ["^Đã nộp bài: (\\S+)/(\\S+) điểm!$", "Submitted: $1/$2 points!"], ["^Không lưu được đáp án \\(mã lỗi (\\d+)\\)\\.$", "Could not save the answer (error $1)."], ["^Em còn (\\d+) câu chưa làm: câu (.+)\\. Vẫn nộp bài\\?$", "You still have $1 unanswered: question(s) $2. Submit anyway?"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Rời trang thêm 1 lần nữa bài sẽ bị thu tự động\\.$", "⚠️ You have left the page $1 times. One more time and your test will be collected automatically."], ["^⚠️ Em đã rời trang (\\d+) lần \\(tối đa (\\d+) lần\\)\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times (max $2). Please stay focused!"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times. Please stay focused!"], ["^Điểm ghi nhận tại thời điểm dừng: (.+)$", "Score recorded when stopped: $1"], ["^(.+) \\(Toán (\\d) - Kết nối tri thức\\)$", "$1 (Grade $2 Math)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^💬 Hỏi (Cô|Thầy) AI$", "💬 Ask $1 AI"], ["^Nhờ (Cô|Thầy) AI tạo thêm đề Công văn 7991 →$", "Ask $1 AI for another practice test →"], ["^(\\d+) ảnh$", "$1 photos"], ["^Tất cả các chương \\((\\d+)\\)$", "All chapters ($1)"], ["^Không tìm thấy thuật ngữ phù hợp với \"(.*)\"\\.$", "No terms match \"$1\"."], ["^\\((\\d+)/(\\d+) câu\\)$", "($1/$2 questions)"], ["^(\\d+)/(\\d+) bài đã nộp$", "$1/$2 submitted"]].map(function (p) { return [new RegExp(p[0]), p[1]]; });
+  var D = {"🔄 Ứng dụng vừa được cập nhật, bấm để tải lại (đáp án đã xác nhận vẫn được giữ trên máy chủ).": "🔄 The app has been updated. Click to reload (confirmed answers are kept on the server).", "Tải lại": "Reload", "Bật/tắt âm thanh (rê chuột để chỉnh âm lượng)": "Sound on/off (hover to adjust volume)", "Âm lượng": "Volume", "Tài khoản": "Account", "Đổi mật khẩu": "Change password", "Kết quả học tập của em": "My progress", "Quản trị hệ thống": "System admin", "Đăng xuất": "Log out", "Đăng nhập Quản trị viên (Giáo viên)": "Admin login (Teacher)", "Quản trị viên": "Administrator", "Thông tin & An toàn hệ thống": "System info & Safety", "Chọn lớp": "Choose grade", "Phần 1 · Bài giảng": "Part 1 · Lessons", "Phần 2 · Bài ôn tập": "Part 2 · Review", "Hệ thống": "System", "Bài 1: Căn thức & Hằng đẳng thức": "Ex 1: Radicals & Identities", "Bài 2: Quên ĐKXĐ phân thức": "Ex 2: Missing domain condition", "Bài 3: Giải hệ PT (Đạt 10đ)": "Ex 3: Solving a system (10/10)", "⚠️ Tài khoản của em chưa đúng định dạng lớp. Em hãy chọn lại lớp để xem bài giảng và đề ôn tập của khối mình nhé!": "⚠️ Your account's class is not in the right format. Please choose your class again to see the lessons and reviews for your grade.", "Xác nhận lớp": "Confirm class", "Ba phần học tập chính": "Three main learning parts", "PHẦN 1: BÀI GIẢNG": "PART 1: LESSONS", "Thầy/Cô AI giảng bài, lý thuyết SGK & từ điển thuật ngữ": "AI teacher lessons, textbook theory & glossary", "Học bài": "Learn", "PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ": "PART 2: PRACTICE", "Đề tự luyện Công văn 7991, làm bài & theo dõi tiến độ": "Practice tests (Official Letter 7991) & progress tracking", "Ôn tập": "Practice", "PHẦN 3: KIỂM TRA ĐÁNH GIÁ": "PART 3: ASSESSMENT", "Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét": "Take tests assigned to your class, see scores and feedback", "Kiểm tra": "Test", "Chọn hình ảnh Giáo viên AI": "Choose the AI teacher", "🔒 Em đang làm bài kiểm tra. Thầy/Cô AI, Gia sư 3 mức và Chấm nhanh tạm khóa đến khi em nộp bài!": "🔒 You are taking a test. The AI teacher, 3-level tutor and Quick Check are locked until you submit!", "Quay lại bài thi": "Back to the test", "Học sinh:": "Student:", "Cô AI đang suy nghĩ…": "Cô AI is thinking…", "Thầy AI đang suy nghĩ…": "Thầy AI is thinking…", "Ảnh bài tập": "Exercise photo", "Ảnh bài tập đã chọn": "Selected exercise photo", "↺ Xoay trái": "↺ Rotate left", "↻ Xoay phải": "↻ Rotate right", "✕ Xóa": "✕ Remove", "Nhập câu hỏi Toán THCS (hoặc dán ảnh bằng Ctrl+V)...": "Type a math question (or paste a photo with Ctrl+V)...", "Tổng hợp trọng tâm theo bộ sách": "Key points summarised from the textbook series", "Kết nối tri thức với cuộc sống": "Connecting Knowledge with Life", "📽️ Trình chiếu (F5)": "📽️ Present (F5)", "📚 Quản trị viên · Đăng nội dung Bài giảng (Phần 1)": "📚 Admin · Post lessons (Part 1)", "Nhập trực tiếp bài giảng (hỗ trợ công thức $...$, Markdown) hoặc tải file `.html` / `.txt` / `.md`.": "Type a lesson directly (formulas $...$ and Markdown supported) or upload a `.html` / `.txt` / `.md` file.", "📄 Tải file bài giảng (.html/.txt/.md)": "📄 Upload lesson file (.html/.txt/.md)", "Tiêu đề bài giảng (vd: Bài 1: Căn bậc hai)": "Lesson title (e.g. Lesson 1: Square roots)", "Tất cả lớp (6–9)": "All grades (6–9)", "Nhập nội dung bài giảng, định nghĩa, công thức trọng tâm ($...$) hoặc ví dụ minh họa...": "Enter lesson content, definitions, key formulas ($...$) or examples...", "✓ Đăng bài giảng lên Phần 1": "✓ Post lesson to Part 1", "📚 Bài giảng do Giáo viên đăng tải": "📚 Lessons posted by teachers", "Tài liệu & bài giảng chi tiết cho học sinh ôn tập": "Detailed materials and lessons for revision", "Đang tải nội dung ôn tập...": "Loading review content...", "Gồm 3 dạng chuẩn: Trắc nghiệm nhiều lựa chọn · Đúng/Sai · Tự luận trả lời ngắn": "3 standard formats: Multiple choice · True/False · Short answer", "📝 Quản trị viên · Đăng tài liệu & đề ôn tập (Phần 2)": "📝 Admin · Post review materials & tests (Part 2)", "Tải file đề `.html` hoặc nhập nhanh đề/tài liệu ôn tập (hỗ trợ công thức $...$, Markdown).": "Upload a `.html` test file or quickly type a test/review material (formulas $...$ and Markdown supported).", "📄 Tải file đề (.html)": "📄 Upload test file (.html)", "Tên tài liệu / đề ôn tập (vd: Đề ôn giữa kỳ 1 Toán 9)": "Material / test title (e.g. Grade 9 mid-term review)", "Nhập nội dung câu hỏi / tài liệu ôn tập (nếu không tải file .html)...": "Enter questions / review content (if not uploading a .html file)...", "✓ Đăng tài liệu ôn tập lên Phần 2": "✓ Post review material to Part 2", "Đề tự luyện – Trường THCS Hiệp Phước": "Practice tests – Hiep Phuoc Secondary School", "Chọn bài bên dưới để làm bài trực tiếp": "Choose a test below to do it online", "Mục 3 · Tự luyện": "Section 3 · Self-practice", "Phần Tự luận · Nộp bài viết tay": "Written part · Submit handwritten work", "Chụp hình bài làm tự luận gửi Giáo viên AI chấm": "Photograph your written work for the AI teacher to mark", "Chụp ảnh vở hoặc chọn ảnh bài tự luận để Giáo viên AI soi lỗi từng bước & chấm điểm.": "Take or choose a photo of your written work; the AI teacher checks each step and marks it.", "📷 Chụp ảnh bài tự luận": "📷 Take a photo of your work", "🖼️ Chọn ảnh từ thiết bị": "🖼️ Choose a photo from device", "Bài tự luận": "Written work", "✕ Xóa ảnh": "✕ Remove photo", "Ghi chú thêm (ví dụ: Câu 3 tự luận đề 1...)": "Extra note (e.g. Test 1, written question 3...)", "✓ Gửi Cô AI chấm bài tự luận": "✓ Send to Cô AI for marking", "✓ Gửi Thầy AI chấm bài tự luận": "✓ Send to Thầy AI for marking", "Cô AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em...": "Cô AI is reading your handwriting and marking each step...", "Đang làm bài": "In progress", "Bài làm được ghi nhận vào hồ sơ học tập của em": "Your work is saved to your learning record", "📸 Nộp ảnh tự luận": "📸 Submit written work photo", "✓ Hoàn thành bài": "✓ Finish", "← Danh sách đề": "← Test list", "Thống kê học tập Toán THCS — THCS Hiệp Phước": "Math learning statistics — Hiep Phuoc Secondary", "Theo dõi tiến độ luyện tập và các chuyên đề cần cải thiện": "Track practice progress and topics to improve", "Hồ sơ & Nhật ký học tập cá nhân": "My profile & learning log", "Chưa đăng ký thông tin học sinh": "No student profile yet", "🖨️ In phiếu nhận xét": "🖨️ Print report", "Đổi / Cập nhật học sinh": "Change / update student", "Câu hỏi AI": "AI questions", "Chấm bài ảnh": "Photo marking", "Câu tự luyện": "Practice questions", "Làm đúng": "Correct", "Lịch sử tương tác & làm bài gần đây": "Recent activity", "Chưa có hoạt động nào được ghi nhận.": "No activity recorded yet.", "Mức độ nắm vững kiến thức theo chuyên đề": "Mastery by topic", "Phương trình & Hệ phương trình": "Equations & Systems of equations", "Căn bậc hai & Biểu thức chứa căn": "Square roots & Radical expressions", "Hình học Đường tròn & Tứ giác nội tiếp": "Circles & Cyclic quadrilaterals", "Em cần đăng nhập để làm bài kiểm tra": "Please log in to take tests", "Hãy đăng nhập tài khoản học sinh để xem các đề kiểm tra được giao cho lớp của em, xem điểm và nhận xét của giáo viên.": "Log in with your student account to see tests assigned to your class, your scores and teacher feedback.", "Đăng nhập": "Log in", "✅ Bài kiểm tra đang mở": "✅ Open tests", "Đề kiểm tra giao cho lớp của em, đảo câu hỏi & phương án, tính giờ máy chủ": "Tests for your class; questions and options shuffled; server-timed", "↻ Làm mới": "↻ Refresh", "Hiện chưa có bài kiểm tra nào đang mở cho lớp của em.": "There are no open tests for your class right now.", "⏰ Sắp mở": "⏰ Opening soon", "Không có bài kiểm tra sắp mở.": "No upcoming tests.", "Đang làm bài kiểm tra": "Taking a test", "← Câu trước": "← Previous", "Câu tiếp theo →": "Next question →", "Nộp bài & Chấm điểm": "Submit & Mark", "📊 Đã làm (Điểm & Nhận xét)": "📊 Completed (Scores & Feedback)", "Em chưa nộp bài kiểm tra nào.": "You have not submitted any tests yet.", "Từ điển thuật ngữ / Math Glossary": "Math Glossary / Từ điển thuật ngữ", "Tra cứu thuật ngữ Toán THCS Anh–Việt kèm phiên âm, phát âm 🔊 và thẻ lật Flashcard": "English–Vietnamese math terms with pronunciation 🔊 and flashcards", "🃏 Luyện tập (Flashcard)": "🃏 Practise (Flashcards)", "📖 Danh sách thuật ngữ": "📖 Term list", "Tất cả các chương": "All chapters", "Tìm thuật ngữ tiếng Anh hoặc tiếng Việt (vd: square root, biệt thức)...": "Search English or Vietnamese terms (e.g. square root, biệt thức)...", "Nhấn vào thẻ để lật mặt Anh ↔ Việt": "Tap the card to flip English ↔ Vietnamese", "← Trước": "← Previous", "🔊 Phát âm": "🔊 Pronounce", "Tiếp →": "Next →", "Thông tin & Bảo mật Hệ thống": "System Info & Security", "Giáo viên AI Toán THCS · Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary · Hiep Phuoc Secondary School", "Trạng thái bảo mật & Vận hành": "Security & Operations status", "Cấu hình kỹ thuật và khóa API được bảo vệ an toàn trên máy chủ": "Technical settings and API keys are kept safely on the server", "Hệ thống trí tuệ nhân tạo": "AI system", "Đang hoạt động ổn định": "Running normally", "Mô hình AI & API Keys": "AI models & API keys", "Đang kiểm tra...": "Checking...", "Chương trình giảng dạy": "Curriculum", "Toán THCS (Lớp 6–9) – Kết nối tri thức": "Lower Secondary Math (Grades 6–9) – Connecting Knowledge", "Đơn vị quản lý": "Managed by", "Trường THCS Hiệp Phước": "Hiep Phuoc Secondary School", "Tắt âm thanh toàn bộ": "Mute all sounds", "Dùng trong lớp học hoặc giờ kiểm tra": "For use in class or during tests", "Trạng thái Key × Mô hình & Lỗi Gemini API": "Key × Model status & Gemini API errors", "🔌 Kiểm tra kết nối": "🔌 Test connection", "Bấm \"🔌 Kiểm tra kết nối\" (nhập ADMIN_PASSWORD) để xem bảng trạng thái từng key × mô hình và gọi thử \"1+1 bằng mấy\".": "Click \"🔌 Test connection\" (enter ADMIN_PASSWORD) to see each key × model status and run a test call \"1+1 = ?\".", "Chưa ghi nhận lỗi nào.": "No errors recorded.", "Tùy chọn chế độ học tập": "Learning mode options", "Chọn cách Cô AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Cô AI responds when you send work or ask a question:", "Chọn cách Thầy AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Thầy AI responds when you send work or ask a question:", "Chế độ Gia sư (Khuyên dùng)": "Tutor Mode (Recommended)", "Chỉ ra vị trí sai đầu tiên và đặt câu hỏi gợi mở để em tự tư duy sửa bài.": "Points out the first mistake and asks guiding questions so you can fix it yourself.", "Chế độ Chấm nhanh": "Quick Check Mode", "Hiển thị ngay lỗi sai và lời giải chi tiết từng bước để đối chiếu nhanh.": "Shows the mistakes and a full step-by-step solution straight away.", "Đăng nhập Quản trị viên": "Admin login", "Khu vực dành riêng cho giáo viên quản lý hệ thống.": "For teachers who manage the system.", "Email giáo viên (hoặc admin khi chạy cục bộ)": "Teacher email (or admin when running locally)", "Mật khẩu": "Password", "Hiện / Ẩn mật khẩu": "Show / hide password", "✓ Đã xác thực quyền Quản trị viên (Trường THCS Hiệp Phước)": "✓ Admin access verified (Hiep Phuoc Secondary School)", "Đang kiểm tra lưu trữ...": "Checking storage...", "Quản lý danh sách học sinh, theo dõi quá trình học tập và cấu hình AI.": "Manage students, track learning and configure the AI.", "Cho phép học sinh tự đăng ký": "Allow student self-registration", "📥 Xuất dữ liệu (CSV)": "📥 Export data (CSV)", "📚 Vào Phần 1 · Đăng Bài giảng": "📚 Go to Part 1 · Post lessons", "📝 Vào Phần 2 · Đăng Tài liệu ôn tập": "📝 Go to Part 2 · Post review materials", "Cấu hình Tri thức & API Key": "Knowledge & API key settings", "🚪 Đăng xuất": "🚪 Log out", "➕ Cấp tài khoản học sinh (hoặc nhập hàng loạt CSV)": "➕ Create student accounts (or bulk import CSV)", "Họ và tên (vd: Lê Dương Trường Hải)": "Full name (e.g. Lê Dương Trường Hải)", "Mật khẩu (123456)": "Password (123456)", "Tạo tài khoản": "Create account", "📄 Nhập từ file CSV": "📄 Import from CSV", "Cột CSV:": "CSV columns:", "🛡️ Quản lý Đề kiểm tra chống gian lận & Giám sát bài làm": "🛡️ Anti-cheating test management & monitoring", "Hướng dẫn & Tải mẫu đề": "Guide & test templates", "↻ Cập nhật": "↻ Update", "📋 Sao chép SQL": "📋 Copy SQL", "Khôi phục": "Restore", "Bỏ nháp": "Discard draft", "Làm thử / Luyện tập": "Practice / Trial", "Không cần đặt giờ · Mở ngay khi lưu · Làm nhiều lần · Xem đáp án ngay": "No schedule · Opens on save · Unlimited attempts · Answers shown immediately", "Kiểm tra chính thức": "Official test", "Tính vào phiếu điểm chính thức · Tùy chọn giờ mở / đóng / mở đáp án": "Counts towards the official score sheet · Optional open / close / answer times", "💡 Chế độ": "💡 Mode", "Làm thử": "Practice", ": Đề mở ngay khi lưu cho tới khi thầy/cô bấm \"Đóng đề ngay\". Học sinh được làm nhiều lần, nộp xong thấy ngay điểm + đáp án + \"Vì sao sai\" (điểm ghi nhận là Làm thử, không tính vào phiếu điểm chính thức).": ": the test opens on save until the teacher clicks \"Close now\". Students can retry and see their score, answers and \"Why wrong\" right after submitting (practice scores do not count towards the official score sheet).", "Tên đề kiểm tra": "Test title", "Tên đề (vd: Kiểm tra 15p Chương I)": "Test title (e.g. 15-minute test, Chapter I)", "Khối lớp": "Grade", "Thời gian làm bài (phút)": "Time allowed (minutes)", "📄 Tải đề từ file Word (.docx)": "📄 Upload test from Word (.docx)", "📋 Dán đề dạng văn bản": "📋 Paste test as text", "📊 Tải đề từ Excel (.xlsx)": "📊 Upload test from Excel (.xlsx)", "📥 Tải file Excel mẫu": "📥 Download Excel template", "? Hướng dẫn & Mẫu đề": "? Guide & templates", "Dán nội dung đề kiểm tra (hỗ trợ Trắc nghiệm *, Đúng/Sai, Trả lời ngắn, Tham số):": "Paste the test (supports Multiple choice *, True/False, Short answer, Parameterised):", "Chèn mẫu 4 dạng câu": "Insert 4-type sample", "Đóng": "Close", "Phân tích & Xem trước": "Parse & Preview", "📐 Cấu trúc chấm điểm:": "📐 Scoring structure:", "Mặc định (1 điểm/câu — đề cũ)": "Default (1 point/question — old tests)", "Kiểm tra định kì 90 phút (12 TN, 2 Đ/S, 4 TLN, 3 TL)": "90-minute periodic test (12 MC, 2 T/F, 4 SA, 3 WR)", "Kiểm tra thường xuyên 10–20 phút (6 TN, 2 Đ/S, 2 TLN)": "10–20-minute regular test (6 MC, 2 T/F, 2 SA)", "Tùy chỉnh điểm từng loại câu": "Custom points per question type", "Điểm mỗi câu TN": "Points per MC question", "Điểm mỗi câu TL ngắn": "Points per short answer", "Điểm mặc định Tự luận": "Default points per written question", "Đ/S 1 ý": "T/F 1 item", "Đ/S 2 ý": "T/F 2 items", "Đ/S 3 ý": "T/F 3 items", "Đ/S 4 ý": "T/F 4 items", "👁️ Xem trước đề (như học sinh sẽ thấy) —": "👁️ Test preview (as students see it) —", "câu": "questions", "+ Thêm câu": "+ Add question", "⚙️ Nâng cao (JSON câu hỏi)": "⚙️ Advanced (question JSON)", "Chỉ làm 1 lần": "One attempt only", "Hiện từng câu": "One question at a time", "Không quay lại câu trước": "No going back", "Giây tối đa mỗi câu (0 = không giới hạn)": "Max seconds per question (0 = no limit)", "Số lần rời trang tối đa (0 = không giới hạn)": "Max page leaves (0 = no limit)", "🏫 Giao cho lớp (chọn ít nhất 1 lớp):": "🏫 Assign to classes (choose at least 1):", "Chọn tất cả": "Select all", "⏰ Lịch cho Kiểm tra chính thức (không tích = mở ngay / đến khi bấm Đóng đề / đáp án mở khi đóng):": "⏰ Official test schedule (unticked = opens now / until \"Close\" / answers when closed):", "Đặt giờ riêng cho từng lớp": "Set times per class", "Đặt giờ mở đề": "Set opening time", "Mở ngay khi lưu": "Opens on save", "Đặt giờ đóng đề": "Set closing time", "Mở đến khi bấm \"Đóng đề ngay\"": "Open until \"Close now\" is clicked", "Đặt giờ mở đáp án": "Set answer release time", "Đáp án mở khi đề đóng": "Answers released when the test closes", "⏰ Lịch mở / đóng đề riêng từng lớp:": "⏰ Open / close times per class:", "Áp dụng cùng giờ cho tất cả lớp": "Apply the same times to all classes", "Lớp": "Class", "Giờ mở đề": "Opens at", "Giờ đóng đề": "Closes at", "Giờ mở đáp án": "Answers at", "Hủy sửa": "Cancel edit", "💾 Lưu đề": "💾 Save test", "📖 Hướng dẫn nhập đề kiểm tra nhanh": "📖 Quick guide to entering tests", "Giáo viên có thể": "Teachers can", "tải file Word (.docx)": "upload a Word file (.docx)", "dán văn bản": "paste text", "hoặc": "or", "tải file Excel (.xlsx)": "upload an Excel file (.xlsx)", ". Công thức toán viết trong dấu": ". Write formulas inside", "(ví dụ:": "(e.g.", "File Excel gồm 8 cột:": "The Excel file has 8 columns:", "📥 Tải mẫu Word (.docx)": "📥 Download Word template (.docx)", "📥 Tải mẫu Excel (.xlsx)": "📥 Download Excel template (.xlsx)", "📋 Dùng thử mẫu 4 câu": "📋 Try the 4-question sample", "📊 Phiếu điểm bài kiểm tra theo lớp": "📊 Class score sheet", "✕ Đóng": "✕ Close", "👁️ Xem trước": "👁️ Preview", "📄 Tải PDF": "📄 Download PDF", "📝 Tải Word": "📝 Download Word", "📊 Tải Excel tổng hợp": "📊 Download Excel summary", "Làm tròn 1 chữ số thập phân": "Round to 1 decimal place", "✨ AI soạn nhận xét cả lớp": "✨ AI comments for the whole class", "Đang soạn nhận xét AI...": "Writing AI comments...", "✍️ Chấm bài Tự luận": "✍️ Mark written answers", "🔍 Giám sát làm bài:": "🔍 Test monitoring:", "Tất cả đề kiểm tra": "All tests", "Tất cả lớp": "All classes", "Tất cả khối": "All grades", "Học sinh": "Student", "Đề kiểm tra": "Test", "Điểm": "Score", "Thời gian làm": "Time taken", "Số lần rời trang": "Page leaves", "Giám sát": "Monitoring", "Chưa có bài nộp nào.": "No submissions yet.", "📋 Nhật ký lỗi & độ trễ API làm bài (>3s hoặc lỗi)": "📋 Test API error & latency log (>3s or error)", "↻ Tải nhật ký": "↻ Load log", "Chưa có lỗi API nào được ghi nhận.": "No API errors recorded.", "Mục 3 · Tải lên file HTML bài tập cho học sinh": "Section 3 · Upload HTML exercises for students", "Hệ thống tự động nhận diện tên bài và nội dung từ file `.html` để hiển thị ở mục 3.": "The system reads the title and content of the `.html` file and shows it in section 3.", "+ Tải file đề (.html)": "+ Upload test file (.html)", "Chưa có file đề HTML nào được tải lên.": "No HTML tests uploaded yet.", "📊 Thống kê đăng nhập hỏi đáp AI & Lượt học theo lớp": "📊 AI logins & learning activity by class", "Tổng lượt đăng nhập AI": "Total AI logins", "Tổng lượt học (Hỏi + Ảnh + Ôn)": "Total activity (Ask + Photo + Practice)", "Số lớp có tài khoản": "Classes with accounts", "Số HS": "Students", "Lượt đăng nhập": "Logins", "Hỏi đáp AI": "AI Q&A", "Chấm ảnh": "Photo marking", "Tự luyện": "Practice", "Tổng lượt học": "Total activity", "Đang tải thống kê theo lớp...": "Loading class statistics...", "👥 Tài khoản nghi trùng (cùng lớp)": "👥 Possible duplicate accounts (same class)", "Nhóm các tài khoản có tên giống nhau hoặc chỉ khác hậu tố (A, B, 2, chữ lặp). Không tự động xóa; giáo viên chọn gộp bài làm hoặc ẩn khỏi sĩ số.": "Groups accounts with the same name or a different suffix (A, B, 2, repeated letters). Nothing is deleted automatically; the teacher chooses to merge work or hide from the roster.", "↻ Quét trùng": "↻ Scan duplicates", "Đang kiểm tra tài khoản nghi trùng...": "Checking for duplicate accounts...", "Theo dõi tài khoản & Quá trình học tập của học sinh": "Student accounts & learning progress", "Xuất phiếu (theo bộ lọc lớp / cả khối):": "Export reports (by class filter / whole grade):", "📄 Tải file PDF": "📄 Download PDF", "📝 Tải file Word": "📝 Download Word", "📊 Tải bảng tổng hợp Excel": "📊 Download Excel summary", "Họ và tên": "Full name", "Hỏi AI": "Ask AI", "Tương tác gần nhất": "Last activity", "Đang tải dữ liệu học sinh...": "Loading student data...", "Xem trước phiếu kết quả": "Report preview", "Giảm cỡ chữ": "Smaller text", "Tăng cỡ chữ": "Larger text", "Esc · Thoát": "Esc · Exit", "Phím ← / →, Space hoặc bấm chuột để chuyển slide": "Use ← / →, Space or click to change slides", "Giáo viên AI Toán THCS": "AI Math Teacher – Lower Secondary", "Đăng ký mới": "Register", "Ví dụ: Lê Dương Trường Hải": "e.g. Lê Dương Trường Hải", "Tài khoản cũ có tên lớp khác?": "Old account with a different class name?", "Nhập tên lớp cũ (vd: 9A)": "Enter the old class name (e.g. 9A)", "Nhập mật khẩu": "Enter password", "Nhập lại mật khẩu": "Re-enter password", "Nhập lại mật khẩu (tối thiểu 6 ký tự)": "Re-enter password (at least 6 characters)", "Chưa có tài khoản? Đăng ký mới": "No account? Register", "Đã có tài khoản? Quay lại Đăng nhập": "Have an account? Back to log in", "Dùng thử không cần tài khoản": "Try without an account", "🖨️ Phiếu nhận xét quá trình học tập & làm bài": "🖨️ Learning progress report", "🖨️ In / Lưu PDF": "🖨️ Print / Save PDF", "Trường THCS Hiệp Phước · Hệ thống Trợ giảng AI Toán THCS": "Hiep Phuoc Secondary School · AI Math Teaching Assistant", "Phiếu nhận xét quá trình học tập & làm bài": "Learning Progress Report", "Họ và tên:": "Full name:", "Lớp:": "Class:", "Trạng thái:": "Status:", "Hoạt động gần nhất:": "Last activity:", "Em hãy cập nhật lại lớp trong hồ sơ": "Please update your class in your profile", "Cập nhật lớp": "Update class", "Lượt tự luyện": "Practice attempts", "Tỉ lệ đúng": "Accuracy", "Nhận xét tổng hợp từ hệ thống:": "System summary comment:", "Nhận xét thêm của Giáo viên:": "Teacher's comment:", "Nhập lời nhận xét, dặn dò của giáo viên trước khi in...": "Enter the teacher's comments before printing...", "Nhật ký học tập & làm bài gần đây:": "Recent learning log:", "Thời gian": "Time", "Hoạt động": "Activity", "Nội dung": "Details", "Phụ huynh / Học sinh": "Parent / Student", "(Ký và ghi rõ họ tên)": "(Signature and full name)", "Giáo viên bộ môn": "Subject teacher", "🖥️ Toàn màn hình": "🖥️ Fullscreen", "✓ Nộp bài / Hoàn thành": "✓ Submit / Finish", "✕ Thoát": "✕ Exit", "Em bắt buộc phải giữ chế độ toàn màn hình khi làm bài. Nếu thoát toàn màn hình đủ": "You must stay in fullscreen while doing the test. If you leave fullscreen", "3 lần": "3 times", ", bài làm sẽ bị dừng ngay lập tức và ghi nhận vi phạm quy chế.": ", the test stops immediately and a rule violation is recorded.", "🖥️ Quay lại toàn màn hình để làm tiếp": "🖥️ Return to fullscreen to continue", "Em đã vi phạm quy chế": "Rule violation", "Em đã thoát chế độ toàn màn hình": "You left fullscreen", ". Hệ thống đã dừng bài làm tại thời điểm này và em không thể làm tiếp.": ". The test has been stopped and you cannot continue.", "Đóng & Quay lại": "Close & go back", "Em có chắc muốn đăng xuất không?": "Are you sure you want to log out?", "Ở lại": "Stay", "Thử lại": "Try again", "Vẫn đăng xuất": "Log out anyway", "🔑 Đổi mật khẩu": "🔑 Change password", "Mật khẩu hiện tại": "Current password", "Mật khẩu mới (tối thiểu 6 ký tự)": "New password (at least 6 characters)", "Nhập lại mật khẩu mới": "Re-enter new password", "Hủy": "Cancel", "Lưu mật khẩu": "Save password", "⏳ Phiên làm việc sắp hết hạn": "⏳ Your session is about to expire", "Em không thao tác gần 30 phút. Hệ thống sẽ tự động lưu bài và đăng xuất sau 1 phút nữa.": "You have been inactive for almost 30 minutes. Your work will be saved and you will be logged out in 1 minute.", "Tiếp tục học": "Keep learning", "🔊 Phát âm (en-US)": "🔊 Pronounce (en-US)", "Thông báo": "Notice", "Quản Trị Hệ Thống & Tri Thức AI": "System & AI Knowledge Admin", "Tinh chỉnh 4 tệp kỹ năng sư phạm & cấu hình Gemini API Key": "Edit the 4 teaching-skill files & Gemini API key", "Kỹ năng 1: OCR & Toán LaTeX": "Skill 1: OCR & LaTeX math", "Kỹ năng 2: Chấm GDPT 2018": "Skill 2: Marking (2018 curriculum)", "Tính cách Cô AI": "Cô AI personality", "Cấu hình Agent": "Agent settings", "Tên tệp": "File name", "Mô tả": "Description", "Cấu hình Gemini API Key": "Gemini API key settings", "Hệ thống trên Server / Vercel đã được cấu hình sẵn 5 API Keys xoay vòng tự động. Bạn chỉ cần nhập thêm tại đây nếu muốn dùng khóa cá nhân riêng.": "The server (Vercel) already rotates its API keys automatically. Only enter a key here if you want to use your own.", "Google Gemini API Key (tùy chọn):": "Google Gemini API key (optional):", "AIzaSy... hoặc AQ...": "AIzaSy... or AQ...", "Khôi phục gốc": "Restore defaults", "Sao chép": "Copy", "Đã chép!": "Copied!", "● Có thay đổi chưa lưu": "● Unsaved changes", "Lưu thay đổi": "Save changes", "Tắt (GV)": "Off (teacher)", "Trường THCS Hiệp Phước · Lớp 6–9 (Kết nối tri thức)": "Hiep Phuoc Secondary School · Grades 6–9 (Connecting Knowledge)", "Ngôn ngữ:": "Language:", "Chọn lớp:": "Grade:", "Menu học tập": "Learning menu", "1. Bài giảng & Hỏi đáp AI": "1. AI Lessons & Q&A", "2. Lý thuyết bài giảng": "2. Lesson Theory", "3. Từ điển thuật ngữ": "3. Math Glossary", "1. Bài ôn & Tự luyện (7991)": "1. Review & Practice (7991)", "2. Thống kê & In phiếu": "2. Progress & Print Report", "THỬ NHANH BÀI LÀM MẪU": "TRY A SAMPLE", "SGK Kết nối tri thức (Lớp 6–9)": "Connecting Knowledge textbooks (Grades 6–9)", "Hỗ trợ chấm ảnh & giải từng bước": "Photo marking & step-by-step solutions", "Tài khoản học sinh": "Student accounts", "Số lượt tự luyện": "Practice attempts", "Số câu đã hỏi AI": "AI questions asked", "Thống kê học tập": "Learning statistics", "Tuần này": "This week", "Số liệu thực tế từ hệ thống": "Live system statistics", "Chào mừng em đến với lớp học AI!": "Welcome to the AI Math Classroom!", "Gia sư": "Tutor Mode", "Chấm nhanh": "Quick Check", "Làm mới": "Clear", "Tải ảnh bài tập": "Upload a photo", "Hỏi đáp cùng giáo viên AI": "Ask the AI teacher", "Hướng dẫn giải toán từng bước": "Step-by-step math help", "Ôn tập Toán THCS": "Lower Secondary Math Review", "Theo bộ sách Kết nối tri thức với cuộc sống": "Based on the Connecting Knowledge textbooks", "Tự luyện Toán THCS": "Lower Secondary Math Practice", "Luyện đề theo cấu trúc Công văn 7991": "Practice tests in the Official Letter 7991 format", "← Quay lại hỏi đáp AI": "← Back to AI Chat", "Song ngữ": "Bilingual", "Cô AI": "Ms. AI", "Thầy AI": "Mr. AI", "Cô AI:": "Ms. AI:", "Thầy AI:": "Mr. AI:", "Bận": "Busy", "✓ Chưa ghi nhận lỗi Gemini API nào.": "✓ No Gemini API errors recorded.", "Xem tiếng Việt": "Show Vietnamese", "Ẩn tiếng Việt": "Hide Vietnamese", "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!": "Teachers are still preparing this content. Please check back later!", "Không thể kết nối Thầy/Cô AI. Em thử lại nhé!": "Cannot reach the AI teacher. Please try again!", "Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!": "The AI teacher is busy, please try again in a few minutes!", "✓ Đã học xong": "✓ Completed", "Chưa học": "Not started", "📖 Mở bài giảng tương tác": "📖 Open interactive lesson", "1. Kiến thức trọng tâm SGK": "1. Key textbook knowledge", "Gửi câu hỏi": "Send question", "✓ Đánh dấu đã học xong bài này": "✓ Mark this lesson as completed", "✓ Đã học xong bài này (Bấm để bỏ đánh dấu)": "✓ Lesson completed (click to undo)", "📝 Sang Phần 2 · Làm bài ôn tập →": "📝 Go to Part 2 · Practice →", "3. Em chưa hiểu bước nào? Gõ câu hỏi để tương tác thêm với Thầy/Cô...": "3. Which step is unclear? Type a question for the AI teacher...", "Tuyệt vời!": "Excellent!", "Chính xác!": "Correct!", "Em giỏi quá!": "Well done!", "Gần đúng rồi, thử lại nhé!": "Almost there, try again!", "Xem Gợi ý 1 nhé!": "Look at Hint 1!", "Đã dán ảnh bài làm từ Clipboard!": "Photo pasted from the clipboard!", "Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP).": "Please choose an image file (PNG, JPG, WebP).", "Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP).": "Please choose an image file (JPG, PNG, WebP).", "Em đang làm bài kiểm tra, Thầy/Cô AI, Gia sư & Chấm nhanh tạm khóa đến khi nộp bài!": "You are taking a test. The AI teacher, Tutor and Quick Check are locked until you submit!", "Kết nối tạm thời bị gián đoạn, em hãy thử lại nhé!": "The connection was interrupted, please try again!", "🔊 Nghe từ mới:": "🔊 New words:", "Gợi ý tiếng Việt 🇻🇳": "Vietnamese hint 🇻🇳", "🔍 Bộ kiểm tra từng dòng (math.js)": "🔍 Line-by-line checker (math.js)", "Dòng": "Line", "Biểu thức": "Expression", "Giá trị số": "Value", "Kết quả": "Result", "Bài làm đã đọc (OCR)": "Work read from the photo (OCR)", "✓ Điểm em làm tốt": "✓ What you did well", "⚠ Bước cần xem lại:": "⚠ Step to review:", "💡 Gợi ý cho em:": "💡 Hint:", "💡 Hướng dẫn chi tiết hơn": "💡 More detailed guidance", "📖 Lời giải chuẩn mực GDPT 2018": "📖 Model solution (2018 curriculum)", "📝 Bài tập tương tự luyện thêm": "📝 Similar exercise for practice", "Em chưa trình bày bước giải nào": "You have not written any steps yet", "★ Nhận xét tổng quát": "★ Overall comment", "Nội dung tự luận đã đọc (OCR)": "Written answer read from the photo (OCR)", "Đã làm mới khung hỏi đáp.": "The chat has been cleared.", "Đăng nhập Quản trị viên thành công!": "Admin login successful!", "Email hoặc mật khẩu giáo viên không đúng.": "Incorrect teacher email or password.", "Không thể kết nối máy chủ xác thực.": "Cannot reach the login server.", "Đã đăng xuất quyền Quản trị viên.": "Logged out of admin.", "Vui lòng đăng nhập Quản trị viên trước.": "Please log in as admin first.", "Đã lưu cấu hình thành công!": "Settings saved!", "Đã khôi phục mặc định.": "Defaults restored.", "Chế độ dùng thử": "Guest mode", "Chế độ dùng thử (không lưu dữ liệu)": "Guest mode (data not saved)", "Không lưu dữ liệu lên đám mây": "Data is not saved to the cloud", "Chưa đăng nhập": "Not logged in", "Đăng nhập tài khoản": "Log in", "Đăng ký": "Register", "Em hãy đăng nhập hoặc chọn Dùng thử trước nhé!": "Please log in or choose Try first!", "Em hãy nhập đầy đủ Họ tên, Lớp và Mật khẩu nhé!": "Please enter your full name, class and password!", "Mật khẩu tối thiểu 6 ký tự!": "Password must be at least 6 characters!", "Mật khẩu nhập lại chưa khớp!": "Passwords do not match!", "Không đăng ký được.": "Registration failed.", "Gợi ý nhanh:": "Suggestions:", "Đăng ký thành công! Em có thể đăng nhập ngay.": "Registered! You can log in now.", "Không thể kết nối máy chủ.": "Cannot reach the server.", "Sai họ tên, lớp hoặc mật khẩu": "Wrong name, class or password", "Vui lòng nhập mật khẩu hiện tại!": "Please enter your current password!", "Không đổi được mật khẩu.": "Could not change the password.", "Đổi mật khẩu thành công!": "Password changed!", "Em chưa thực hiện câu hỏi hay bài tập nào.": "You have not asked questions or done exercises yet.", "Em hãy đăng nhập để xem và in phiếu nhận xét học tập nhé!": "Please log in to view and print your progress report!", "Không tải được dữ liệu học tập của học sinh.": "Could not load learning data.", "Không thể kết nối máy chủ để tải phiếu nhận xét.": "Cannot reach the server to load the report.", "Đã khóa": "Locked", "Đang hoạt động": "Active", "Hỏi Thầy/Cô AI": "Asked the AI teacher", "Chưa ghi nhận hoạt động học tập nào.": "No learning activity recorded yet.", "Chờ duyệt": "Pending", "Vui lòng chọn lớp hợp lệ.": "Please choose a valid class.", "Không cập nhật được lớp.": "Could not update the class.", "Lớp 6–9": "Grades 6–9", "🖥️ Bài giảng &amp; bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "🖥️ Bài giảng & bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "Đề HTML": "HTML test", "Thoát toàn màn hình: 0/3": "Fullscreen exits: 0/3", "Trạng thái: Đã dừng bài làm do vi phạm quy chế (thoát toàn màn hình 3 lần).": "Status: stopped for a rule violation (left fullscreen 3 times).", "Em muốn thoát khỏi chế độ làm bài toàn màn hình?": "Leave fullscreen test mode?", "Em hãy chụp hoặc chọn ảnh bài tự luận trước nhé!": "Please take or choose a photo of your work first!", "Có lỗi kết nối khi chấm bài, em thử lại nhé!": "Connection error while marking, please try again!", "Trình duyệt không hỗ trợ phát âm Web Speech API.": "This browser does not support speech (Web Speech API).", "Không có thuật ngữ để luyện tập.": "No terms to practise.", "English · Nhấn để lật": "English · Tap to flip", "🔒 Đang làm bài kiểm tra — AI tạm khóa đến khi nộp bài...": "🔒 Test in progress — AI is locked until you submit...", "Làm nhiều lần · Xem đáp án ngay": "Unlimited attempts · Answers shown at once", "Không giới hạn rời trang": "No page-leave limit", "Đã mở đáp án": "Answers released", "Đã đóng": "Closed", "Đang mở": "Open", "Ẩn đáp án & lời giải": "Hide answers & solutions", "Không thể bắt đầu bài kiểm tra.": "Could not start the test.", "Đã vào chế độ làm bài kiểm tra. Chúc em làm bài tốt!": "Test mode started. Good luck!", "Hoàn thành & Nộp bài": "Finish & Submit", "Câu hỏi:": "Questions:", "Đúng": "Correct", "Sai": "Wrong", "Chưa có ảnh": "No photo yet", "🔒 Đã xác nhận & khóa đáp án": "🔒 Answer confirmed & locked", "🔒 Đã xác nhận &amp; khóa đáp án": "🔒 Answer confirmed & locked", "✓ Xác nhận": "✓ Confirm", "Mất kết nối mạng (Wi-Fi/4G). Đáp án đã được giữ lại trên máy.": "Network lost (Wi-Fi/4G). Your answer is kept on this device.", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại (bài làm vẫn được giữ nguyên).": "Your session has expired. Please log in again (your work is kept).", "Máy chủ đang quá tải hoặc đang cập nhật, vui lòng chờ giây lát.": "The server is busy or updating, please wait a moment.", "Máy chủ tạm thời gặp sự cố, đang giữ lại đáp án để gửi lại.": "Temporary server problem; your answer is kept and will be resent.", "Mất kết nối mạng hoặc máy chủ đang khởi động lại. Đáp án đã được giữ lại trên máy.": "Network lost or the server is restarting. Your answer is kept on this device.", "Không thể gửi đáp án lúc này.": "Cannot send the answer right now.", "Em hãy chọn một đáp án trước khi xác nhận.": "Choose an answer before confirming.", "Đang lưu...": "Saving...", "Không lưu được đáp án.": "Could not save the answer.", "Đăng nhập lại": "Log in again", "Đang chờ mạng – đáp án đã được giữ lại": "Waiting for network – your answer is kept", "Đã xác nhận & khóa câu trả lời!": "Answer confirmed & locked!", "Không chuyển câu được.": "Could not change question.", "Không thể chuyển câu.": "Could not change question.", "Thu bài do rời trang quá số lần cho phép.": "Test collected: too many page leaves.", "⏳ Tự luận đang chờ giáo viên chấm &amp; xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "⏳ Tự luận đang chờ giáo viên chấm & xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "Chưa trả lời": "Not answered", "Lời giải giáo viên:": "Teacher's solution:", "💡 Vì sao sai:": "💡 Why it is wrong:", "Nhận xét của giáo viên:": "Teacher's comment:", "Chưa đến giờ mở đáp án.": "Answers are not released yet.", "Hết giờ! Hệ thống đã tự động nộp bài.": "Time is up! Your test was submitted automatically.", "Lỗi khi nộp bài, em thử bấm Nộp bài lại nhé.": "Error while submitting, please click Submit again.", "Chưa đặt": "Not set", "Chưa chọn": "Not chosen", "Mở ngay": "Opens now", "Mở đến khi đóng": "Open until closed", "Khi đóng đề": "When the test closes", "Chưa có đề kiểm tra nào.": "No tests yet.", "Nhận biết": "Recognition", "Thông hiểu": "Understanding", "Vận dụng": "Application", "Xóa": "Delete", "Đang chấm": "Marking", "Chưa làm bài": "Not attempted", "Câu": "Question", "Điểm đạt": "Points earned", "Đ/S": "T/F", "TL ngắn": "Short answer", "Tự luận": "Written", "Theo mức độ": "By level", "Theo loại câu": "By question type", "Em chọn": "Chosen", "Đáp án đúng": "Correct answer", "Điểm / KQ": "Points / Result", "Nội dung tóm tắt": "Summary", "Lưu ý": "Note", "Kiến thức trọng tâm": "Key knowledge", "Lỗi thường gặp": "Common mistake", "Mẹo ghi nhớ": "Memory tip", "📋 Chép vào vở": "📋 Copy", "✍️ Viết tiếp": "✍️ Continue", "🔄 Thử lại": "🔄 Retry", "Lưu ý: Thầy/Cô AI có thể tính nhầm ở bước phức tạp — em nhớ kiểm tra lại phép tính nhé!": "Note: the AI teacher may occasionally miscalculate complex steps — always double-check!", "⭐ Hoàn thành bài luyện tập": "⭐ Finish practice test", "Tất cả lớp được giao": "All assigned classes", "Đang tải bài tự luận...": "Loading written answers...", "Đề này không có câu tự luận.": "This test has no written questions.", "Chưa có học sinh nào nộp bài.": "No students have submitted yet.", "Học sinh chưa tải ảnh bài làm.": "The student has not uploaded a photo.", "Đang tải dữ liệu phiếu điểm...": "Loading score sheet...", "Lỗi kết nối máy chủ.": "Server connection error.", "Đã cập nhật trạng thái đề!": "Test status updated!", "Không thực hiện được thao tác.": "Action failed.", "Đã lưu đề kiểm tra mới!": "New test saved!", "Đã cập nhật đề kiểm tra!": "Test updated!", "💾 Lưu cập nhật đề": "💾 Save test changes", "← Quay lại đặt giờ chung 1 dòng": "← Back to one shared schedule", "Phải chọn ít nhất 1 lớp được giao đề.": "Choose at least 1 class.", "Vui lòng nhập tên đề kiểm tra.": "Please enter the test title.", "Vui lòng tải hoặc dán câu hỏi trước khi lưu đề.": "Please upload or paste questions before saving.", "Vui lòng dán nội dung đề trước.": "Please paste the test content first.", "Câu hỏi mới": "New question", "Thiếu Đ/S": "Missing T/F", "Đã khôi phục bản nháp đề kiểm tra!": "Draft test restored!", "✅ Hiện chưa phát hiện tài khoản nghi trùng nào.": "✅ No possible duplicate accounts found.", "Không tải được danh sách tài khoản nghi trùng.": "Could not load possible duplicates.", "Lỗi kết nối khi quét tài khoản nghi trùng.": "Connection error while scanning duplicates.", "Chưa có dữ liệu lớp học nào.": "No class data yet.", "Không có học sinh nào phù hợp.": "No matching students.", "☁️ Đám mây Supabase": "☁️ Supabase cloud", "⚠️ Tạm thời – sẽ mất": "⚠️ Temporary – will be lost", "Đã tắt âm thanh toàn bộ hệ thống.": "All system sounds muted.", "Đã bật lại âm thanh hệ thống.": "System sounds turned back on.", "Đã ẩn khỏi sĩ số": "Hidden from roster", "Đã chép kiến thức vào bộ nhớ tạm để dán vào vở!": "Copied key knowledge!", "Đã ghi nhận hoàn thành bài!": "Completion recorded!", "Học sinh mới đăng ký tài khoản, chưa có hoạt động hỏi đáp hoặc làm bài tập trên hệ thống. Khuyến khích em đăng nhập thường xuyên để luyện tập.": "New account with no questions or exercises yet. Log in regularly to practise.", "Chỉ giáo viên (Quản trị viên) mới có quyền truy cập trang Quản trị!": "Admin access only!", "Đang ở Chế độ dùng thử (không lưu dữ liệu).": "Guest trial mode active (not saved).", "Chưa lưu được dữ liệu, kiểm tra kết nối mạng.": "Could not save data, please check your connection.", "Đã đăng xuất. Hẹn gặp lại em!": "Logged out. See you again!", "📽️ Trình chiếu": "📽️ Present", "🖥️ Vào học / Làm bài toàn màn hình": "🖥️ Open / Do it in fullscreen", "Bình thường": "Normal", "Bấm nút": "Click", "Bắt đầu": "Start", "Cho làm tiếp": "Allow to continue", "Chưa có điểm bài kiểm tra/luyện tập nào.": "No test or practice scores yet.", "Chưa mở": "Not open yet", "Câu sau →": "Next →", "Duyệt": "Approve", "Em hãy chọn một đáp án": "Please choose an answer", "Ghi chú": "Note", "Gộp vào tài khoản chính": "Merge into main account", "Hướng dẫn chấm (chỉ GV thấy):": "Marking guide (teacher only):", "Hướng dẫn chấm:": "Marking guide:", "Khóa": "Lock", "Kiểm tra mở đáp án": "Check whether answers are open", "Kết quả chi tiết": "Detailed result", "Làm bài ngay →": "Start now →", "Làm thử (không tính phiếu điểm chính thức)": "Practice (not counted in the official score sheet)", "Lưu": "Save", "Mô hình": "Model", "Mở khóa": "Unlock", "Nhân bản": "Duplicate", "Nhận xét tự luận:": "Written answer comment:", "Nhận xét:": "Comment:", "Nội dung bài giảng đang được cập nhật.": "Lesson content is being updated.", "Sửa": "Edit", "Trạng thái": "Status", "Tạm thời – sẽ mất": "Temporary – will be lost", "Đám mây Supabase": "Supabase cloud", "Tự luận đang chấm": "Written part being marked", "(Tự luận đang chấm)": "(Written part being marked)", "Xem đáp án & lời giải": "View answers & solutions", "Xóa ảnh": "Remove photo", "bên trên để nghe giảng từng bước theo SGK Kết nối tri thức.": "above to hear a step-by-step explanation following the textbook.", "Điểm TB": "Average", "Đáp án chuẩn:": "Correct answer:", "Đã làm": "Done", "Đặt lại MK": "Reset password", "Đủ 100%": "100% complete", "⏹ Đóng đề ngay": "⏹ Close now", "▶ Mở đề ngay": "▶ Open now", "⚠️ Cần xem lại": "⚠️ Needs review", "✅ Chưa có lỗi hoặc API chậm nào được ghi nhận.": "✅ No errors or slow API calls recorded.", "✍️ Chấm tự luận": "✍️ Mark written answers", "✨ AI soạn": "✨ AI draft", "👁 Mở đáp án ngay": "👁 Release answers now", "💡 Gợi ý thêm": "💡 More hints", "📊 Phiếu điểm": "📊 Score sheet", "📖 Xem lời giải chuẩn": "📖 View model solution", "📷 Chụp / Tải ảnh bài làm (chọn nhiều ảnh)": "📷 Take / upload photos of your work (several allowed)", "🔄 Chấm lại": "🔄 Re-mark", "🔒 Đáp án và nhận xét chi tiết sẽ mở lúc": "🔒 Answers and detailed feedback open at", "🖨️ In / Tải PDF": "🖨️ Print / PDF", "🖨️ In phiếu": "🖨️ Print report", "🗑️ Xóa hình": "🗑️ Remove image", "🤖 AI gợi ý chấm": "🤖 AI marking suggestion", "Điểm từng đề kiểm tra / tự luyện:": "Score for each test / practice:", "Loại câu | Nội dung | A | B | C | D | Đáp án | Lời giải": "Question type | Content | A | B | C | D | Answer | Solution", "label>Đúng": "True", "label>Sai": "False", "Giáo viên AI Toán THCS | Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary | Hiep Phuoc Secondary School", "Bài 1 (Toán 6): Lũy thừa & Thứ tự tính": "Ex 1 (Grade 6): Exponents & Order of Ops", "Bài 2 (Toán 6): Cộng, trừ số nguyên âm": "Ex 2 (Grade 6): Negative Integer Operations", "Bài 3 (Toán 6): Tìm ƯCLN(24, 36) (Đạt 10đ)": "Ex 3 (Grade 6): Finding GCD(24, 36) (10/10)", "Bài 1 (Toán 7): Dãy tỉ số bằng nhau": "Ex 1 (Grade 7): Equal Ratios Property", "Bài 2 (Toán 7): Giá trị tuyệt đối số thực": "Ex 2 (Grade 7): Absolute Value Equations", "Bài 3 (Toán 7): Hai tam giác bằng nhau (10đ)": "Ex 3 (Grade 7): Congruent Triangles (10/10)", "Bài 1 (Toán 8): Hằng đẳng thức đáng nhớ": "Ex 1 (Grade 8): Algebraic Identities", "Bài 2 (Toán 8): Quên ĐKXĐ phân thức": "Ex 2 (Grade 8): Rational Expression Domain", "Bài 3 (Toán 8): Phương trình bậc nhất (10đ)": "Ex 3 (Grade 8): Linear Equation (10/10)", "Bài 1 (Toán 9): Nhầm dấu căn thức √A²": "Ex 1 (Grade 9): Square Root Sign Error", "Bài 2 (Toán 9): Quên ĐKXĐ PT chứa ẩn ở mẫu": "Ex 2 (Grade 9): Extraneous Root in Equation", "Bài 3 (Toán 9): Giải hệ PT (Đạt 10đ)": "Ex 3 (Grade 9): System of Equations (10/10)", "🛡️ Giáo viên / Quản trị viên? Đăng nhập tại đây": "🛡️ Teacher / Admin? Log in here", "Vui lòng đăng nhập để tiếp tục.": "Please log in to continue.", "Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.": "Administrator (teacher) access only.", "Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại.": "Admin session expired. Please log in again.", "Không tải được danh sách học sinh. Vui lòng đăng nhập lại quyền Quản trị.": "Could not load student list. Please log in as Admin again.", "Nhập đủ tiêu đề và nội dung bài giảng nhé!": "Please enter both the lesson title and content!", "Đã đăng bài giảng lên Phần 1!": "Lesson posted to Part 1!", "Không đăng được bài giảng.": "Could not post the lesson.", "Không tải lên được file bài giảng.": "Could not upload the lesson file.", "Xóa bài giảng này?": "Delete this lesson?", "Đã xóa bài giảng.": "Lesson deleted.", "Nhập đủ tên tài liệu và nội dung ôn tập nhé!": "Please enter both the material title and review content!", "Đã đăng tài liệu ôn tập lên Phần 2!": "Review material posted to Part 2!", "Không đăng được tài liệu.": "Could not post the material.", "Sai email hoặc mật khẩu giáo viên": "Incorrect teacher email or password", "⚠️ Báo AI sai": "⚠️ Report a wrong answer", "✓ Đã báo thầy cô kiểm tra": "✓ Reported for teacher review", "⚠️ Báo Thầy/Cô AI trả lời sai": "⚠️ Report a wrong AI answer", "Chọn lý do để thầy cô kiểm tra lại câu trả lời này (không gửi ảnh gốc):": "Choose a reason so your teacher can review this answer (original photo is not sent):", "Giải sai / đáp số sai": "Wrong solution / wrong answer", "Dùng kiến thức chưa học": "Uses untaught knowledge", "Đọc sai ảnh bài làm": "Misread handwritten work photo", "Khó hiểu": "Hard to understand", "Khác": "Other", "Ghi chú thêm (không bắt buộc, tối đa 300 ký tự)": "Optional note (up to 300 characters)", "Mô tả ngắn chỗ em thấy sai hoặc chưa rõ...": "Briefly describe what looks wrong or unclear...", "Gửi báo cáo": "Submit report", "Đang gửi...": "Sending...", "Vui lòng chọn 1 lý do trước khi gửi.": "Please select a reason before submitting.", "Vui lòng chọn lý do báo AI sai.": "Please select a reason for the report.", "Thiếu nội dung câu trả lời của AI cần báo cáo.": "Missing AI answer content to report.", "Ghi chú tối đa 300 ký tự.": "Note must be at most 300 characters.", "Cảm ơn em! Thầy cô sẽ kiểm tra lại câu trả lời này.": "Thank you! Your teacher will review this answer.", "Câu trả lời này đã được báo trên thiết bị của em rồi.": "This answer has already been reported on this device.", "Em chỉ được gửi tối đa 10 báo cáo mỗi giờ. Vui lòng thử lại sau nhé!": "You can send at most 10 reports per hour. Please try again later!", "🛟 Kiểm duyệt AI": "🛟 AI Review", "🛟 Hàng chờ kiểm duyệt câu trả lời AI": "🛟 AI Answer Review Queue", "Học sinh báo các câu trả lời nghi sai để giáo viên kiểm chứng, phản hồi và thống kê nghiên cứu.": "Student-reported AI answers for teacher verification, feedback, and research tracking.", "📥 Xuất CSV": "📥 Export CSV", "Mới": "New", "Đã xử lý": "Resolved", "Tất cả": "All", "Tất cả lý do": "All reasons", "Khách (chưa đăng nhập)": "Guest (not logged in)", "Đang tải danh sách báo cáo...": "Loading reports...", "Chưa có báo cáo nào phù hợp bộ lọc.": "No reports match the current filter.", "Câu hỏi của học sinh:": "Student's question:", "Câu trả lời của AI:": "AI's answer:", "Ghi chú của học sinh:": "Student's note:", "Kết luận của giáo viên:": "Teacher's conclusion:", "AI sai – đã giải thích lại cho học sinh": "AI wrong – re-explained to student", "AI đúng – học sinh hiểu nhầm": "AI right – student misunderstood", "Đã sửa quy tắc cho AI": "Updated AI rules", "Chưa xử lý (Mới)": "Pending (New)", "Nhận xét / giải thích ngắn gửi học sinh...": "Short feedback / explanation for the student...", "💾 Lưu kết luận": "💾 Save conclusion", "Đã lưu kết luận kiểm duyệt!": "Review conclusion saved!", "Không cập nhật được trạng thái báo cáo.": "Could not update report status.", "Không có dữ liệu báo cáo để xuất CSV.": "No report data to export to CSV.", "🔔 Phản hồi từ Thầy/Cô về câu trả lời AI em đã báo": "🔔 Teacher feedback on the AI answer you reported", "Đã hiểu": "Got it", "Bài giảng": "Lesson", "Thầy cô đã ghi nhận báo cáo của em.": "Your teacher has noted your report."};
+  var P = [["^Toán (\\d)$", "Math $1"], ["^Khối (\\d)$", "Grade $1"], ["^Lớp (\\d+/\\d+)$", "Class $1"], ["^Lớp (\\d)$", "Grade $1"], ["^(\\d+) câu$", "$1 questions"], ["^(\\d+) phút$", "$1 min"], ["^(\\d+) lần$", "$1 times"], ["^(\\d+) ký tự$", "$1 characters"], ["^(\\d+) bài đang mở$", "$1 open"], ["^(\\d+) bài đã làm$", "$1 attempts"], ["^Rời trang: (\\d+) lần$", "Page leaves: $1"], ["^Rời trang: (\\d+)/(\\d+) lần$", "Page leaves: $1/$2"], ["^Rời trang tối đa (\\d+) lần$", "Max $1 page leaves"], ["^Câu: (\\d\\d:\\d\\d)$", "Question: $1"], ["^Câu (\\d+)$", "Question $1"], ["^Câu (\\d+)/(\\d+)$", "Question $1/$2"], ["^Thoát toàn màn hình: (\\d+)/3$", "Fullscreen exits: $1/3"], ["^Cảnh báo thoát toàn màn hình \\((\\d)/3\\)$", "Fullscreen warning ($1/3)"], ["^Thẻ (\\d+) / (\\d+)$", "Card $1 / $2"], ["^Ôn tập lý thuyết Toán (\\d)$", "Grade $1 Math Theory Review"], ["^Tự luyện Toán (\\d) theo cấu trúc Công văn 7991$", "Grade $1 Math Practice Tests (Official Letter 7991)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^(Cô|Thầy) AI sẵn sàng giải đáp Toán (?:Lớp )?(\\d) & chấm từng bước bài làm viết tay qua ảnh\\.$", "$1 AI is ready to answer Grade $2 math questions and check handwritten work step by step."], ["^(Cô|Thầy) AI đang suy nghĩ(…|\\.\\.\\.)?$", "$1 AI is thinking$2"], ["^(Cô|Thầy) AI đang suy nghĩ câu trả lời\\.\\.\\.$", "$1 AI is thinking..."], ["^(Cô|Thầy) AI đang đọc ảnh bài làm & chuẩn hóa LaTeX\\.\\.\\.$", "$1 AI is reading your photo..."], ["^(Cô|Thầy) AI đang soạn bài giảng tương tác\\.\\.\\.$", "$1 AI is preparing the interactive lesson..."], ["^(Cô|Thầy) AI đang chuẩn bị gợi ý tiếng Việt\\.\\.\\.$", "$1 AI is preparing a Vietnamese hint..."], ["^(Cô|Thầy) AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em\\.\\.\\.$", "$1 AI is reading your handwriting and marking each step..."], ["^(Cô|Thầy) AI đã chấm xong bài tự luận của em!$", "$1 AI has finished marking your written work!"], ["^✓ Gửi (Cô|Thầy) AI chấm bài tự luận$", "✓ Send to $1 AI for marking"], ["^Chọn cách (Cô|Thầy) AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:$", "Choose how $1 AI responds when you send work or ask a question:"], ["^Tính cách (Cô|Thầy) AI$", "$1 AI personality"], ["^🎓 Nghe (Cô|Thầy) AI giảng chi tiết & ví dụ$", "🎓 Listen to $1 AI explain with examples"], ["^2\\. Bài giảng tương tác & Ví dụ cùng (Cô|Thầy) AI$", "2. Interactive lesson & examples with $1 AI"], ["^📈 Tiến trình học theo SGK Kết nối tri thức \\(Toán (\\d)\\)$", "📈 Progress through the textbook (Grade $1 Math)"], ["^(\\d+)/(\\d+) bài \\((\\d+)%\\)$", "$1/$2 lessons ($3%)"], ["^Toán (\\d) – Lớp (.+)$", "Grade $1 Math – Class $2"], ["^Lớp (.+) \\(cần cập nhật\\)$", "Class $1 (needs update)"], ["^Học sinh: (.+) — Lớp (.+)$", "Student: $1 — Class $2"], ["^Giáo viên: (.+)$", "Teacher: $1"], ["^Chào mừng (.+) \\((.+)\\)!$", "Welcome $1 ($2)!"], ["^Đăng ký thành công! Chào mừng (.+) \\((.+)\\)!$", "Registered! Welcome $1 ($2)!"], ["^Đã chuyển sang Lớp (\\d)!?$", "Switched to Grade $1!"], ["^✓ Đã chuyển sang Lớp (\\d)$", "✓ Switched to Grade $1"], ["^🔄 Chuyển sang Lớp (\\d)$", "🔄 Switch to Grade $1"], ["^Đã hoàn thành bài \"(.+)\"!$", "Completed \"$1\"!"], ["^Đã đăng file bài giảng \"(.+)\"!$", "Uploaded lesson file \"$1\"!"], ["^Đã nhận diện & tải lên bài: \"(.+)\"$", "Uploaded test file: \"$1\""], ["^Đã ghi nhận hoàn thành bài \"(.+)\"!$", "Completion of \"$1\" recorded!"], ["^Sắp mở lúc (.+)$", "Opens at $1"], ["^Đã tải (\\d+) ảnh$", "$1 photo(s) uploaded"], ["^Bài làm tự luận (\\d+)$", "Written work $1"], ["^Ngày xuất phiếu: (.+)$", "Report date: $1"], ["^Đã tự động gửi (\\d+) đáp án đang chờ mạng lên máy chủ!$", "$1 pending answers were sent to the server!"], ["^Đã nộp bài: (\\S+)/(\\S+) điểm!$", "Submitted: $1/$2 points!"], ["^Không lưu được đáp án \\(mã lỗi (\\d+)\\)\\.$", "Could not save the answer (error $1)."], ["^Em còn (\\d+) câu chưa làm: câu (.+)\\. Vẫn nộp bài\\?$", "You still have $1 unanswered: question(s) $2. Submit anyway?"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Rời trang thêm 1 lần nữa bài sẽ bị thu tự động\\.$", "⚠️ You have left the page $1 times. One more time and your test will be collected automatically."], ["^⚠️ Em đã rời trang (\\d+) lần \\(tối đa (\\d+) lần\\)\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times (max $2). Please stay focused!"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times. Please stay focused!"], ["^Điểm ghi nhận tại thời điểm dừng: (.+)$", "Score recorded when stopped: $1"], ["^(.+) \\(Toán (\\d) - Kết nối tri thức\\)$", "$1 (Grade $2 Math)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^💬 Hỏi (Cô|Thầy) AI$", "💬 Ask $1 AI"], ["^Nhờ (Cô|Thầy) AI tạo thêm đề Công văn 7991 →$", "Ask $1 AI for another practice test →"], ["^(\\d+) ảnh$", "$1 photos"], ["^Tất cả các chương \\((\\d+)\\)$", "All chapters ($1)"], ["^Không tìm thấy thuật ngữ phù hợp với \"(.*)\"\\.$", "No terms match \"$1\"."], ["^\\((\\d+)/(\\d+) câu\\)$", "($1/$2 questions)"], ["^(\\d+)/(\\d+) bài đã nộp$", "$1/$2 submitted"], ["^Thầy cô đã xem câu em báo: (.+)$", "Your teacher reviewed your reported answer: $1"]].map(function (p) { return [new RegExp(p[0]), p[1]]; });
   var R = {};
   Object.keys(D).forEach(function (k) { if (k.indexOf('>') < 0 || /^[a-z]+>/.test(k) === false) { var e = D[k]; if (!(e in R)) R[e] = k.replace(/^[a-z]+>/, ''); } });
   var VN = /[À-ỹđĐ]/;
