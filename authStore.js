@@ -306,17 +306,59 @@ export async function setAllowSelfRegister(allow) {
 // VERIFY REQUEST TOKEN
 // ==========================================
 export async function authenticateRequest(req) {
-  const auth = req.headers['authorization'] || '';
+  const auth = req.headers?.['authorization'] || req.headers?.['Authorization'] || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token) return null;
 
   if (isSupabaseConfigured()) {
-    const u = await supaFetch('/auth/v1/user', { method: 'GET', useServiceRole: false, bearer: token });
-    if (u.ok && u.data?.id) {
-      const p = await supaFetch(`/rest/v1/profiles?id=eq.${u.data.id}&select=*`);
-      const profile = Array.isArray(p.data) ? p.data[0] : null;
-      if (!profile || profile.locked) return null;
-      return { userId: u.data.id, token, profile, isSupabase: true };
+    const isJwtShape = token.split('.').length === 3;
+    if (isJwtShape) {
+      const u = await supaFetch('/auth/v1/user', { method: 'GET', useServiceRole: false, bearer: token });
+      if (u.ok && u.data?.id) {
+        const p = await supaFetch(`/rest/v1/profiles?id=eq.${u.data.id}&select=*`);
+        let profile = Array.isArray(p.data) ? p.data[0] : null;
+        if (!profile && u.data.user_metadata?.role === 'admin') {
+          const healProfile = {
+            id: u.data.id,
+            role: 'admin',
+            full_name: u.data.user_metadata?.full_name || 'Giáo viên Quản trị',
+            ho_ten_chuan_hoa: `admin_${String(u.data.id).slice(0, 8)}`,
+            class_name: 'ADMIN',
+            auth_email: u.data.email || null,
+            approved: true,
+            locked: false,
+          };
+          await supaFetch('/rest/v1/profiles', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates' },
+            body: healProfile,
+          });
+          profile = healProfile;
+        }
+        if (!profile || profile.locked) return null;
+        return { userId: u.data.id, token, profile, isSupabase: true };
+      }
+      return null;
+    }
+
+    // SEC-03: Không bao giờ rơi về verifyLocalToken cho học sinh hoặc khi thiếu AUTH_TOKEN_SECRET.
+    // Chỉ chấp nhận token phiên admin_root được ký bằng AUTH_TOKEN_SECRET tường minh do chính loginAdmin cấp.
+    if (process.env.AUTH_TOKEN_SECRET) {
+      const parsed = verifyLocalToken(token);
+      if (parsed && parsed.role === 'admin' && parsed.userId === 'admin_root') {
+        return {
+          userId: 'admin_root',
+          token,
+          profile: {
+            id: 'admin_root',
+            role: 'admin',
+            full_name: 'Giáo viên Quản trị',
+            class_name: 'THCS Hiệp Phước',
+            email: parsed.email || 'admin@hiepphuoc.edu.vn',
+          },
+          isSupabase: false,
+        };
+      }
     }
     return null;
   }
@@ -336,6 +378,33 @@ export async function authenticateRequest(req) {
   if (!profile || profile.locked) return null;
   const { password_hash: _, ...safeProfile } = profile;
   return { userId: profile.id, token, profile: safeProfile, isSupabase: false };
+}
+
+export async function refreshAuthSession(refreshToken) {
+  const cleanRefresh = String(refreshToken || '').trim();
+  if (!cleanRefresh || !isSupabaseConfigured()) {
+    return { ok: false, status: 401, message: 'Phiên đăng nhập đã hết hạn.' };
+  }
+  const r = await supaFetch('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    useServiceRole: false,
+    body: { refresh_token: cleanRefresh },
+  });
+  if (!r.ok || !r.data?.access_token || !r.data?.user?.id) {
+    return { ok: false, status: 401, message: 'Phiên đăng nhập đã hết hạn.' };
+  }
+  const uid = r.data.user.id;
+  const pr = await supaFetch(`/rest/v1/profiles?id=eq.${uid}&select=*`);
+  const profile = Array.isArray(pr.data) ? pr.data[0] : null;
+  if (!profile || profile.locked) {
+    return { ok: false, status: 403, message: 'Tài khoản không hợp lệ hoặc đã bị khóa.' };
+  }
+  return {
+    ok: true,
+    token: r.data.access_token,
+    refresh_token: r.data.refresh_token || cleanRefresh,
+    profile,
+  };
 }
 
 // ==========================================
@@ -369,7 +438,7 @@ export async function loginStudent({ fullName, className, password }) {
     await supaFetch(`/rest/v1/profiles?id=eq.${profile.id}`, { method: 'PATCH', body: { last_login_at: new Date().toISOString() } });
     await supaFetch('/rest/v1/activity_log', { method: 'POST', body: { user_id: profile.id, event_type: 'login', summary: 'Đăng nhập học sinh' } });
     const bundle = await loadUserCloudData(profile.id);
-    return { ok: true, token: r.data.access_token, profile, ...bundle };
+    return { ok: true, token: r.data.access_token, refresh_token: r.data.refresh_token || null, profile, ...bundle };
   }
 
   const store = readLocalCloud();
@@ -402,7 +471,10 @@ export async function loginStudent({ fullName, className, password }) {
 export async function loginAdmin({ email, password }) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const pw = String(password || '');
-  const defaultAdminEmail = (process.env.ADMIN_EMAIL || 'admin@hiepphuoc.local').trim().toLowerCase();
+  const configuredAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const defaultAdminEmail = configuredAdminEmail || 'admin@hiepphuoc.edu.vn';
+  const legacyAdminEmail = 'admin@hiepphuoc.local';
+  const isDefaultAdminAlias = cleanEmail === 'admin' || cleanEmail === defaultAdminEmail || cleanEmail === legacyAdminEmail;
   const resolvedEmail = cleanEmail === 'admin' ? defaultAdminEmail : cleanEmail;
   const envAdminPw = process.env.ADMIN_PASSWORD || '';
 
@@ -414,75 +486,141 @@ export async function loginAdmin({ email, password }) {
     };
   }
 
-  if (envAdminPw && (cleanEmail === 'admin' || resolvedEmail === defaultAdminEmail) && pw !== envAdminPw) {
+  if (envAdminPw && isDefaultAdminAlias && pw !== envAdminPw) {
     return { ok: false, status: 401, message: 'Sai email hoặc mật khẩu giáo viên' };
   }
 
   if (isSupabaseConfigured()) {
+    let loginEmail = resolvedEmail;
     let r = await supaFetch('/auth/v1/token?grant_type=password', {
       method: 'POST',
       useServiceRole: false,
-      body: { email: resolvedEmail, password: pw },
+      body: { email: loginEmail, password: pw },
     });
 
-    // Nếu đăng nhập bằng 'admin' + đúng ADMIN_PASSWORD trên env -> tự tạo hoặc đồng bộ mật khẩu user admin trên Supabase
-    const envAdminPw = process.env.ADMIN_PASSWORD || '';
-    if ((!r.ok || !r.data?.access_token) && envAdminPw && pw === envAdminPw && (cleanEmail === 'admin' || resolvedEmail === defaultAdminEmail)) {
-      let targetUid = null;
-      const created = await supaFetch('/auth/v1/admin/users', {
+    if ((!r.ok || !r.data?.access_token) && cleanEmail === 'admin' && !configuredAdminEmail) {
+      const rLegacy = await supaFetch('/auth/v1/token?grant_type=password', {
         method: 'POST',
-        body: {
-          email: resolvedEmail,
-          password: pw,
-          email_confirm: true,
-          user_metadata: { role: 'admin', full_name: 'Giáo viên Quản trị' },
-        },
+        useServiceRole: false,
+        body: { email: legacyAdminEmail, password: pw },
       });
-      targetUid = created.data?.id || created.data?.user?.id || null;
-      if (!targetUid) {
-        const listed = await supaFetch('/auth/v1/admin/users?page=1&per_page=200', { method: 'GET' });
-        const usersArr = Array.isArray(listed.data?.users) ? listed.data.users : [];
-        const existing = usersArr.find((u) => String(u.email || '').toLowerCase() === resolvedEmail);
-        if (existing?.id) {
-          targetUid = existing.id;
-          await supaFetch(`/auth/v1/admin/users/${targetUid}`, {
-            method: 'PUT',
-            body: { password: pw, email_confirm: true },
-          });
+      if (rLegacy.ok && rLegacy.data?.access_token) {
+        r = rLegacy;
+        loginEmail = legacyAdminEmail;
+      }
+    }
+
+    // Nếu đăng nhập bằng 'admin' + đúng ADMIN_PASSWORD trên env -> tự tạo hoặc đồng bộ mật khẩu user admin trên Supabase
+    if ((!r.ok || !r.data?.access_token) && envAdminPw && pw === envAdminPw && isDefaultAdminAlias) {
+      let targetUid = null;
+      let targetEmail = configuredAdminEmail || 'admin@hiepphuoc.edu.vn';
+      const candidateEmails = new Set([resolvedEmail, defaultAdminEmail, legacyAdminEmail].filter(Boolean));
+
+      // 1) Tìm nhanh qua bảng profiles (role = 'admin') trước để không phụ thuộc số lượng user trong auth.users
+      const adminProfilesRes = await supaFetch('/rest/v1/profiles?role=eq.admin&select=id,auth_email&limit=10');
+      if (adminProfilesRes.ok && Array.isArray(adminProfilesRes.data)) {
+        for (const prof of adminProfilesRes.data) {
+          if (!prof?.id) continue;
+          const uCheck = await supaFetch(`/auth/v1/admin/users/${prof.id}`, { method: 'GET' });
+          const uObj = uCheck.data?.user || uCheck.data;
+          const uMail = String(uObj?.email || prof.auth_email || '').trim().toLowerCase();
+          if (uCheck.ok && uObj?.id && (!configuredAdminEmail || uMail === configuredAdminEmail || candidateEmails.has(uMail))) {
+            targetUid = uObj.id;
+            if (uMail && !uMail.endsWith('.local')) targetEmail = uMail;
+            break;
+          }
         }
       }
-      if (targetUid) {
-        await supaFetch('/rest/v1/profiles', {
+
+      // 2) Nếu chưa có trong profiles -> thử tạo mới; nếu đã tồn tại thì phân trang tìm qua tất cả trang của auth.users
+      if (!targetUid) {
+        const created = await supaFetch('/auth/v1/admin/users', {
           method: 'POST',
-          headers: { Prefer: 'resolution=merge-duplicates' },
           body: {
-            id: targetUid,
-            role: 'admin',
-            full_name: 'Giáo viên Quản trị',
-            class_name: 'THCS Hiệp Phước',
-            approved: true,
-            locked: false,
+            email: targetEmail,
+            password: pw,
+            email_confirm: true,
+            user_metadata: { role: 'admin', full_name: 'Giáo viên Quản trị' },
           },
         });
+        targetUid = created.data?.id || created.data?.user?.id || null;
+      }
+
+      if (!targetUid) {
+        for (let page = 1; page <= 10 && !targetUid; page++) {
+          const listed = await supaFetch(`/auth/v1/admin/users?page=${page}&per_page=1000`, { method: 'GET' });
+          const usersArr = Array.isArray(listed.data?.users) ? listed.data.users : [];
+          if (!usersArr.length) break;
+          const existing = usersArr.find((u) => candidateEmails.has(String(u.email || '').trim().toLowerCase()));
+          if (existing?.id) {
+            targetUid = existing.id;
+            const exMail = String(existing.email || '').trim().toLowerCase();
+            if (exMail && !exMail.endsWith('.local')) targetEmail = exMail;
+            break;
+          }
+          if (usersArr.length < 1000) break;
+        }
+      }
+
+      if (targetUid) {
+        const upd = await supaFetch(`/auth/v1/admin/users/${targetUid}`, {
+          method: 'PUT',
+          body: {
+            email: targetEmail,
+            password: pw,
+            email_confirm: true,
+            user_metadata: { role: 'admin', full_name: 'Giáo viên Quản trị' },
+          },
+        });
+        const finalAuthEmail = String((upd.data?.user || upd.data)?.email || targetEmail).trim().toLowerCase();
+        const existingProf = await supaFetch(`/rest/v1/profiles?id=eq.${targetUid}&select=id`);
+        if (existingProf.ok && Array.isArray(existingProf.data) && existingProf.data.length > 0) {
+          await supaFetch(`/rest/v1/profiles?id=eq.${targetUid}`, {
+            method: 'PATCH',
+            body: {
+              role: 'admin',
+              auth_email: finalAuthEmail,
+              approved: true,
+              locked: false,
+            },
+          });
+        } else {
+          await supaFetch('/rest/v1/profiles', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates' },
+            body: {
+              id: targetUid,
+              role: 'admin',
+              full_name: 'Giáo viên Quản trị',
+              ho_ten_chuan_hoa: `admin_${String(targetUid).slice(0, 8)}`,
+              class_name: 'ADMIN',
+              auth_email: finalAuthEmail,
+              approved: true,
+              locked: false,
+            },
+          });
+        }
+        loginEmail = finalAuthEmail;
         r = await supaFetch('/auth/v1/token?grant_type=password', {
           method: 'POST',
           useServiceRole: false,
-          body: { email: resolvedEmail, password: pw },
+          body: { email: loginEmail, password: pw },
         });
       }
+
       if (!r.ok || !r.data?.access_token) {
         let token;
-  try {
-    token = signSessionToken({ userId: 'admin_root', role: 'admin', email: resolvedEmail });
-  } catch (err) {
-    if (err?.message === 'MISSING_AUTH_TOKEN_SECRET') {
-      return { ok: false, status: 503, message: 'Thiếu biến môi trường AUTH_TOKEN_SECRET trên production, từ chối cấp token quản trị cục bộ.' };
-    }
-    throw err;
-  }
-        const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: resolvedEmail };
+        try {
+          token = signSessionToken({ userId: 'admin_root', role: 'admin', email: targetEmail });
+        } catch (err) {
+          if (err?.message === 'MISSING_AUTH_TOKEN_SECRET') {
+            return { ok: false, status: 503, message: 'Thiếu biến môi trường AUTH_TOKEN_SECRET trên production, từ chối cấp token quản trị cục bộ.' };
+          }
+          throw err;
+        }
+        const profile = { id: 'admin_root', role: 'admin', full_name: 'Giáo viên Quản trị', class_name: 'THCS Hiệp Phước', email: targetEmail };
         const bundle = await loadUserCloudData('admin_root');
-        return { ok: true, token, profile, ...bundle };
+        return { ok: true, token, refresh_token: null, profile, ...bundle };
       }
     }
 
@@ -498,7 +636,7 @@ export async function loginAdmin({ email, password }) {
     await supaFetch(`/rest/v1/profiles?id=eq.${uid}`, { method: 'PATCH', body: { last_login_at: new Date().toISOString() } });
     await supaFetch('/rest/v1/activity_log', { method: 'POST', body: { user_id: uid, event_type: 'admin_login', summary: 'Đăng nhập quản trị' } });
     const bundle = await loadUserCloudData(uid);
-    return { ok: true, token: r.data.access_token, profile, ...bundle };
+    return { ok: true, token: r.data.access_token, refresh_token: r.data.refresh_token || null, profile, ...bundle };
   }
 
   const expectedPw = process.env.ADMIN_PASSWORD || 'hiepphuoc2026';
@@ -628,6 +766,11 @@ export async function loadBatchStudentReportData(userIds = []) {
 
 export async function loadUserCloudData(userId) {
   if (isSupabaseConfigured()) {
+    if (userId === 'admin_root') {
+      const cfgRes = await supaFetch('/rest/v1/app_config?key=eq.admin_root_settings&select=value');
+      const settings = (cfgRes.ok && Array.isArray(cfgRes.data) && cfgRes.data[0]?.value) || null;
+      return { settings, messages: [], practice_results: [], activity_log: [] };
+    }
     const [sRes, mRes, pRes, aRes] = await Promise.all([
       supaFetch(`/rest/v1/settings?user_id=eq.${userId}&select=*`),
       supaFetch(`/rest/v1/messages?user_id=eq.${userId}&order=created_at.asc&limit=40&select=*`),
@@ -654,6 +797,26 @@ export async function syncUserCloudData(userId, payload = {}) {
   const { settings, newMessages, newPractice, newActivity } = payload;
 
   if (isSupabaseConfigured()) {
+    if (userId === 'admin_root') {
+      if (settings) {
+        await supaFetch('/rest/v1/app_config', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates' },
+          body: {
+            key: 'admin_root_settings',
+            value: {
+              lang_mode: settings.lang_mode || 'vi',
+              selected_grade: Number(settings.selected_grade || 9),
+              teacher_gender: settings.teacher_gender || 'co',
+              sound_enabled: settings.sound_enabled !== false,
+              sound_volume: Number(settings.sound_volume ?? 0.4),
+            },
+            updated_at: new Date().toISOString(),
+          },
+        });
+      }
+      return { ok: true };
+    }
     if (settings) {
       await supaFetch('/rest/v1/settings', {
         method: 'POST',

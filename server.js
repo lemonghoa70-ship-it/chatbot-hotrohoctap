@@ -20,6 +20,7 @@ import {
   setAllowSelfRegister,
   loginStudent,
   loginAdmin,
+  refreshAuthSession,
   registerStudent,
   loadUserCloudData,
   loadBatchStudentReportData,
@@ -1782,6 +1783,15 @@ export async function handleRequest(req, res) {
         return sendJson(res, result.status || 401, { ok: false, message: result.message });
       }
       await clearFailedAttempts(lockKey);
+      return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/auth/refresh') {
+      const body = await readRequestBody(req);
+      const result = await refreshAuthSession(body.refresh_token);
+      if (!result.ok) {
+        return sendJson(res, result.status || 401, { ok: false, message: result.message || 'Phiên đăng nhập đã hết hạn.' });
+      }
       return sendJson(res, 200, result);
     }
 
