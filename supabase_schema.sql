@@ -251,3 +251,37 @@ create policy "security_counters_service_only" on public.security_counters for a
 grant select, insert, update, delete on public.security_counters to service_role;
 
 notify pgrst, 'reload schema';
+
+-- ==========================================
+-- 10. BẢNG AI_REPORTS (Báo cáo & kiểm duyệt câu trả lời AI bởi giáo viên)
+-- ==========================================
+create table if not exists public.ai_reports (
+  id text primary key,
+  created_at timestamptz not null default now(),
+  student_id text default '',
+  student_name text not null default '',
+  class_name text not null default '',
+  grade text not null default '',
+  lang text not null default 'vi',
+  mode text not null default 'tutor',
+  question_text text not null default '',
+  ai_answer text not null default '',
+  reason text not null default '',
+  note text not null default '',
+  status text not null default 'moi' check (status in ('moi', 'dung_ai_sai', 'ai_dung', 'da_sua')),
+  teacher_note text not null default '',
+  resolved_at timestamptz default null,
+  resolved_by text default '',
+  student_notified_at timestamptz default null
+);
+
+create index if not exists idx_ai_reports_status_created on public.ai_reports (status, created_at desc);
+create index if not exists idx_ai_reports_student_id on public.ai_reports (student_id);
+create index if not exists idx_ai_reports_class_name on public.ai_reports (class_name);
+
+alter table public.ai_reports enable row level security;
+drop policy if exists "ai_reports_service_only" on public.ai_reports;
+create policy "ai_reports_service_only" on public.ai_reports for all using (public.is_admin());
+grant select, insert, update, delete on public.ai_reports to service_role;
+
+notify pgrst, 'reload schema';
