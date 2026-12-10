@@ -1323,6 +1323,7 @@ export async function callGeminiChatStream(opts, onDelta) {
 let memoryStudentsStore = [];
 let memoryPracticesStore = [];
 let memoryLecturesStore = [];
+let memoryAiReportsStore = [];
 
 function getDataFilePath(filename) {
   const localDir = path.join(__dirname, 'data');
@@ -1382,6 +1383,16 @@ function readLecturesStore() {
 function writeLecturesStore(list) {
   memoryLecturesStore = list;
   writeJsonStore('lectures.json', list);
+}
+
+function readAiReportsStore() {
+  memoryAiReportsStore = readJsonStore('ai_reports.json', memoryAiReportsStore);
+  return memoryAiReportsStore;
+}
+
+function writeAiReportsStore(list) {
+  memoryAiReportsStore = list;
+  writeJsonStore('ai_reports.json', list);
 }
 
 export function isSupabaseContentConfigured() {
@@ -1580,6 +1591,312 @@ export async function deletePractice(id) {
   return { ok: true };
 }
 
+// 6C. BÁO CÁO & KIỂM DUYỆT CÂU TRẢ LỜI AI (CON NGƯỜI KIỂM SOÁT AI)
+export const AI_REPORT_REASONS = [
+  'Giải sai / đáp số sai',
+  'Dùng kiến thức chưa học',
+  'Đọc sai ảnh bài làm',
+  'Khó hiểu',
+  'Khác',
+];
+
+const AI_REPORT_REASON_ALIASES = {
+  wrong_answer: 'Giải sai / đáp số sai',
+  'wrong answer / calculation': 'Giải sai / đáp số sai',
+  out_of_scope: 'Dùng kiến thức chưa học',
+  'uses untaught knowledge': 'Dùng kiến thức chưa học',
+  ocr_error: 'Đọc sai ảnh bài làm',
+  'misread handwritten photo': 'Đọc sai ảnh bài làm',
+  confusing: 'Khó hiểu',
+  'hard to understand': 'Khó hiểu',
+  other: 'Khác',
+};
+
+export const AI_REPORT_STATUSES = ['moi', 'dung_ai_sai', 'ai_dung', 'da_sua'];
+
+export function normalizeAiReportReason(rawReason) {
+  const s = String(rawReason || '').normalize('NFC').trim();
+  if (!s) return '';
+  if (AI_REPORT_REASONS.includes(s)) return s;
+  const alias = AI_REPORT_REASON_ALIASES[s.toLowerCase()];
+  return alias || '';
+}
+
+function stripBase64DataUrls(str) {
+  return String(str || '').replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+/g, '[có ảnh]');
+}
+
+function mapAiReportRow(row) {
+  return {
+    id: String(row.id || ''),
+    created_at: row.created_at || new Date().toISOString(),
+    student_id: row.student_id || '',
+    student_name: row.student_name || '',
+    class_name: row.class_name || '',
+    grade: row.grade || '',
+    lang: row.lang || 'vi',
+    mode: row.mode || 'tutor',
+    question_text: row.question_text || '',
+    ai_answer: row.ai_answer || '',
+    reason: row.reason || '',
+    note: row.note || '',
+    status: AI_REPORT_STATUSES.includes(row.status) ? row.status : 'moi',
+    teacher_note: row.teacher_note || '',
+    resolved_at: row.resolved_at || null,
+    resolved_by: row.resolved_by || '',
+    student_notified_at: row.student_notified_at || null,
+  };
+}
+
+export function validateAiReportInput({ reason, ai_answer, note }) {
+  const cleanReason = normalizeAiReportReason(reason);
+  if (!cleanReason) {
+    return { ok: false, status: 400, message: 'Vui lòng chọn lý do báo AI sai.' };
+  }
+  const cleanAnswer = stripBase64DataUrls(ai_answer).trim();
+  if (!cleanAnswer) {
+    return { ok: false, status: 400, message: 'Thiếu nội dung câu trả lời của AI cần báo cáo.' };
+  }
+  const cleanNote = stripBase64DataUrls(note).trim();
+  if (cleanNote.length > 300) {
+    return { ok: false, status: 400, message: 'Ghi chú tối đa 300 ký tự.' };
+  }
+  return { ok: true, cleanReason, cleanAnswer, cleanNote };
+}
+
+export async function createAiReport({
+  student_id = '',
+  student_name = '',
+  class_name = '',
+  grade = '',
+  lang = 'vi',
+  mode = 'tutor',
+  question_text = '',
+  ai_answer = '',
+  has_image = false,
+  reason = '',
+  note = '',
+  created_at = null,
+}) {
+  const val = validateAiReportInput({ reason, ai_answer, note });
+  if (!val.ok) return val;
+
+  let cleanQuestion = stripBase64DataUrls(question_text).trim().slice(0, 4000);
+  if (has_image) {
+    if (!cleanQuestion) cleanQuestion = 'có ảnh';
+    else if (!/có ảnh/i.test(cleanQuestion)) cleanQuestion = `${cleanQuestion} (có ảnh)`;
+  }
+  if (!cleanQuestion) cleanQuestion = '(Không có nội dung câu hỏi)';
+
+  const nowIso = created_at && !Number.isNaN(Date.parse(created_at))
+    ? new Date(created_at).toISOString()
+    : new Date().toISOString();
+  const id = 'air_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
+  const row = {
+    id,
+    created_at: nowIso,
+    student_id: String(student_id || '').trim(),
+    student_name: String(student_name || '').trim(),
+    class_name: String(class_name || '').trim(),
+    grade: String(grade || '').trim().slice(0, 32),
+    lang: String(lang || 'vi').trim().slice(0, 16),
+    mode: String(mode || 'tutor').trim().slice(0, 32),
+    question_text: cleanQuestion,
+    ai_answer: val.cleanAnswer.slice(0, 12000),
+    reason: val.cleanReason,
+    note: val.cleanNote,
+    status: 'moi',
+    teacher_note: '',
+    resolved_at: null,
+    resolved_by: '',
+    student_notified_at: null,
+  };
+
+  if (isSupabaseContentConfigured()) {
+    try {
+      const saved = await supaContentFetch('/rest/v1/ai_reports', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: row,
+      });
+      const item = Array.isArray(saved) && saved[0] ? mapAiReportRow(saved[0]) : row;
+      return { ok: true, report: item };
+    } catch (err) {
+      if (/student_notified_at/i.test(err?.message || '')) {
+        const { student_notified_at: _, ...legacyRow } = row;
+        const saved = await supaContentFetch('/rest/v1/ai_reports', {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: legacyRow,
+        });
+        const item = Array.isArray(saved) && saved[0] ? mapAiReportRow(saved[0]) : row;
+        return { ok: true, report: item };
+      }
+      throw err;
+    }
+  }
+
+  const list = readAiReportsStore();
+  list.unshift(row);
+  writeAiReportsStore(list);
+  return { ok: true, report: row };
+}
+
+export async function listAiReports({ status = '', className = '', reason = '' } = {}) {
+  let all = [];
+  if (isSupabaseContentConfigured()) {
+    const rows = await supaContentFetch('/rest/v1/ai_reports?select=*&order=created_at.desc&limit=1000');
+    all = Array.isArray(rows) ? rows.map(mapAiReportRow) : [];
+  } else {
+    all = readAiReportsStore().map(mapAiReportRow);
+  }
+
+  const counts = {
+    total: all.length,
+    new_count: all.filter((r) => r.status === 'moi').length,
+    resolved_count: all.filter((r) => r.status !== 'moi').length,
+  };
+
+  const cleanStatus = String(status || '').trim();
+  const cleanClass = String(className || '').trim();
+  const cleanReason = String(reason || '').trim();
+  const normReason = normalizeAiReportReason(cleanReason) || cleanReason;
+
+  const filtered = all.filter((r) => {
+    if (cleanStatus && cleanStatus !== 'all') {
+      if (cleanStatus === 'moi' && r.status !== 'moi') return false;
+      if ((cleanStatus === 'da_xu_ly' || cleanStatus === 'resolved') && r.status === 'moi') return false;
+      if (['dung_ai_sai', 'ai_dung', 'da_sua'].includes(cleanStatus) && r.status !== cleanStatus) return false;
+    }
+    if (cleanClass) {
+      if (cleanClass === 'guest') {
+        if (r.class_name) return false;
+      } else if (String(r.class_name || '').trim() !== cleanClass) {
+        return false;
+      }
+    }
+    if (normReason && r.reason !== normReason) return false;
+    return true;
+  });
+
+  return { ok: true, reports: filtered, counts };
+}
+
+export async function updateAiReportStatus(id, { status, teacher_note = '', resolved_by = '' } = {}) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return { ok: false, status: 400, message: 'Thiếu mã báo cáo.' };
+  const cleanStatus = String(status || '').trim();
+  if (!AI_REPORT_STATUSES.includes(cleanStatus)) {
+    return { ok: false, status: 400, message: 'Trạng thái kết luận không hợp lệ.' };
+  }
+  const cleanTeacherNote = String(teacher_note || '').trim().slice(0, 1000);
+  const nowIso = cleanStatus === 'moi' ? null : new Date().toISOString();
+  const cleanResolvedBy = cleanStatus === 'moi' ? '' : String(resolved_by || '').trim();
+
+  if (isSupabaseContentConfigured()) {
+    const patchBody = {
+      status: cleanStatus,
+      teacher_note: cleanTeacherNote,
+      resolved_at: nowIso,
+      resolved_by: cleanResolvedBy,
+      student_notified_at: null,
+    };
+    let rows;
+    try {
+      rows = await supaContentFetch(`/rest/v1/ai_reports?id=eq.${encodeURIComponent(cleanId)}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: patchBody,
+      });
+    } catch (err) {
+      if (/student_notified_at/i.test(err?.message || '')) {
+        const { student_notified_at: _, ...legacyBody } = patchBody;
+        rows = await supaContentFetch(`/rest/v1/ai_reports?id=eq.${encodeURIComponent(cleanId)}`, {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: legacyBody,
+        });
+      } else {
+        throw err;
+      }
+    }
+    if (!Array.isArray(rows) || !rows[0]) {
+      return { ok: false, status: 404, message: 'Không tìm thấy báo cáo cần cập nhật.' };
+    }
+    return { ok: true, report: mapAiReportRow(rows[0]) };
+  }
+
+  const list = readAiReportsStore();
+  const idx = list.findIndex((r) => String(r.id) === cleanId);
+  if (idx === -1) {
+    return { ok: false, status: 404, message: 'Không tìm thấy báo cáo cần cập nhật.' };
+  }
+  list[idx] = {
+    ...list[idx],
+    status: cleanStatus,
+    teacher_note: cleanTeacherNote,
+    resolved_at: nowIso,
+    resolved_by: cleanResolvedBy,
+    student_notified_at: null,
+  };
+  writeAiReportsStore(list);
+  return { ok: true, report: mapAiReportRow(list[idx]) };
+}
+
+export async function getUnreadStudentAiReportNotifications(studentId) {
+  const cleanSid = String(studentId || '').trim();
+  if (!cleanSid) return [];
+  let rows = [];
+  if (isSupabaseContentConfigured()) {
+    try {
+      const data = await supaContentFetch(
+        `/rest/v1/ai_reports?student_id=eq.${encodeURIComponent(cleanSid)}&status=neq.moi&order=resolved_at.desc&limit=50`
+      );
+      rows = Array.isArray(data) ? data.map(mapAiReportRow) : [];
+    } catch {
+      rows = [];
+    }
+  } else {
+    rows = readAiReportsStore()
+      .map(mapAiReportRow)
+      .filter((r) => r.student_id === cleanSid && r.status !== 'moi');
+  }
+  return rows.filter((r) => !r.student_notified_at);
+}
+
+export async function ackStudentAiReportNotifications(studentId, reportIds = []) {
+  const cleanSid = String(studentId || '').trim();
+  const ids = (Array.isArray(reportIds) ? reportIds : []).map((x) => String(x || '').trim()).filter(Boolean);
+  if (!cleanSid || !ids.length) return { ok: true };
+  const nowIso = new Date().toISOString();
+
+  if (isSupabaseContentConfigured()) {
+    try {
+      const inList = ids.map((id) => encodeURIComponent(id)).join(',');
+      await supaContentFetch(
+        `/rest/v1/ai_reports?student_id=eq.${encodeURIComponent(cleanSid)}&id=in.(${inList})`,
+        {
+          method: 'PATCH',
+          body: { student_notified_at: nowIso },
+        }
+      );
+    } catch {}
+    return { ok: true };
+  }
+
+  const list = readAiReportsStore();
+  const idSet = new Set(ids);
+  let changed = false;
+  for (const r of list) {
+    if (r.student_id === cleanSid && idSet.has(String(r.id))) {
+      r.student_notified_at = nowIso;
+      changed = true;
+    }
+  }
+  if (changed) writeAiReportsStore(list);
+  return { ok: true };
+}
+
 // 7. XỬ LÝ HTTP SERVER
 function readRequestBody(req) {
   if (req.body && typeof req.body === 'object') {
@@ -1609,7 +1926,7 @@ function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   });
   res.end(payload);
@@ -1633,7 +1950,7 @@ export async function handleRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     });
     res.end();
@@ -1842,6 +2159,98 @@ export async function handleRequest(req, res) {
       const r = await adminUpdateStudent(auth.userId, { class_name: cls });
       if (!r.ok) return sendJson(res, r.status || 400, { ok: false, message: r.message || 'Không thể cập nhật lớp.' });
       return sendJson(res, 200, { ok: true, class_name: cls, message: 'Cập nhật lớp thành công!' });
+    }
+
+    // API: POST /api/ai-reports (Học sinh hoặc khách gửi báo cáo khi nghi AI trả lời sai)
+    if (req.method === 'POST' && pathname === '/api/ai-reports') {
+      const body = await readRequestBody(req);
+      const val = validateAiReportInput({
+        reason: body.reason,
+        ai_answer: body.ai_answer,
+        note: body.note,
+      });
+      if (!val.ok) {
+        return sendJson(res, val.status || 400, { ok: false, message: val.message });
+      }
+      const auth = await authenticateRequest(req);
+      const rlKey = `ai_report:${auth?.userId || getClientIp(req)}`;
+      const rl = await checkAndIncrementRateLimit(rlKey, 10, 60 * 60 * 1000);
+      if (!rl.allowed) {
+        return sendJson(res, 429, {
+          ok: false,
+          message: 'Em chỉ được gửi tối đa 10 báo cáo mỗi giờ. Vui lòng thử lại sau nhé!',
+          retry_after: rl.retryAfterSeconds,
+        });
+      }
+      const isStudentOrUser = Boolean(auth && auth.profile);
+      const result = await createAiReport({
+        student_id: isStudentOrUser ? auth.userId : '',
+        student_name: isStudentOrUser ? (auth.profile.full_name || '') : '',
+        class_name: isStudentOrUser ? (auth.profile.class_name || '') : '',
+        grade: body.grade || '',
+        lang: body.lang || 'vi',
+        mode: body.mode || 'tutor',
+        question_text: body.question_text || '',
+        ai_answer: body.ai_answer || '',
+        has_image: Boolean(body.has_image),
+        reason: body.reason,
+        note: body.note || '',
+        created_at: null, // thời điểm do máy chủ ghi, không nhận từ trình duyệt
+      });
+      if (!result.ok) {
+        return sendJson(res, result.status || 400, { ok: false, message: result.message });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        report: result.report,
+        message: 'Cảm ơn em! Thầy cô sẽ kiểm tra lại câu trả lời này.',
+      });
+    }
+
+    // API: GET & POST /api/ai-reports/notifications (Thông báo kết luận của giáo viên cho học sinh ở lần đăng nhập sau)
+    if (req.method === 'GET' && pathname === '/api/ai-reports/notifications') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập' });
+      const items = await getUnreadStudentAiReportNotifications(auth.userId);
+      return sendJson(res, 200, { ok: true, notifications: items });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/ai-reports/notifications/ack') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập' });
+      const body = await readRequestBody(req);
+      await ackStudentAiReportNotifications(auth.userId, body.ids || []);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // API QUẢN TRỊ: GET /api/admin/ai-reports & PATCH /api/admin/ai-reports/:id
+    if (pathname === '/api/admin/ai-reports' || pathname.startsWith('/api/admin/ai-reports/')) {
+      const adminAuth = await requireAdminAuth(req, res);
+      if (!adminAuth) return;
+
+      if (req.method === 'GET' && pathname === '/api/admin/ai-reports') {
+        const listed = await listAiReports({
+          status: parsedUrl.query?.status || '',
+          className: parsedUrl.query?.class_name || '',
+          reason: parsedUrl.query?.reason || '',
+        });
+        return sendJson(res, 200, listed);
+      }
+
+      if (req.method === 'PATCH' && pathname.startsWith('/api/admin/ai-reports/')) {
+        const reportId = decodeURIComponent(pathname.slice('/api/admin/ai-reports/'.length)).trim();
+        const body = await readRequestBody(req);
+        const resolvedBy = adminAuth.profile?.full_name || adminAuth.profile?.email || adminAuth.userId || 'admin';
+        const updated = await updateAiReportStatus(reportId, {
+          status: body.status,
+          teacher_note: body.teacher_note,
+          resolved_by: resolvedBy,
+        });
+        if (!updated.ok) {
+          return sendJson(res, updated.status || 400, { ok: false, message: updated.message });
+        }
+        return sendJson(res, 200, updated);
+      }
     }
 
     // API QUẢN TRỊ (BẮT BUỘC VAI TRÒ ADMIN PHÍA SERVER)
