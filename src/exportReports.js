@@ -472,6 +472,41 @@ export function exportExamScoreExcel(report) {
   return filename;
 }
 
+export function exportClassMasteryExcel(matrixData, onlyNeedSupport = false) {
+  const lessons = Array.isArray(matrixData?.lessons) ? matrixData.lessons : [];
+  let students = Array.isArray(matrixData?.students) ? matrixData.students : [];
+  if (onlyNeedSupport) {
+    students = students.filter((s) => Boolean(s.needsSupport));
+  }
+  const rows = students.map((st, idx) => {
+    const rec = {
+      STT: idx + 1,
+      'Họ và tên': st.full_name || '',
+      'Lớp': st.class_name || '',
+      'Cần hỗ trợ': st.needsSupport ? 'Cần hỗ trợ' : 'Ổn định',
+      'Tổng số câu (30 ngày)': st.totalQuestions || 0,
+      'Tỉ lệ đúng chung (%)': st.totalQuestions > 0 ? `${st.overallAccuracyPct}%` : '—',
+    };
+    lessons.forEach((les) => {
+      const cell = st.cells?.[les.lessonKey];
+      const colName = les.shortLabelVi || les.titleVi || les.lessonKey;
+      if (!cell || !cell.totalQuestions) {
+        rec[colName] = 'Chưa làm';
+      } else {
+        rec[colName] = `${cell.masteryLabelVi} (${cell.correctQuestions}/${cell.totalQuestions} - ${cell.accuracyPct}%)`;
+      }
+    });
+    return rec;
+  });
+  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Thông báo': 'Chưa có dữ liệu học sinh phù hợp' }]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Muc_do_nam_vung');
+  const clsToken = formatScopeFileToken(matrixData?.grade || '', matrixData?.className || '');
+  const filename = `Muc_do_nam_vung_${clsToken}_${formatDateDDMMYYYY()}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  return filename;
+}
+
 if (typeof window !== 'undefined') {
   window.ReportExporter = {
     formatDateDDMMYYYY,
@@ -497,5 +532,6 @@ if (typeof window !== 'undefined') {
     exportExamScorePdfSequential,
     exportExamScoreWord,
     exportExamScoreExcel,
+    exportClassMasteryExcel,
   };
 }
