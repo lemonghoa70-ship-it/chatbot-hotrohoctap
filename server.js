@@ -2303,6 +2303,9 @@ export async function handleRequest(req, res) {
       const className = String(parsedUrl.query?.class || parsedUrl.query?.class_name || '').trim();
       const gradeParam = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
       const onlyNeedSupport = String(parsedUrl.query?.need_support || '') === '1';
+      if (!className) {
+        return sendJson(res, 400, { ok: false, message: 'Vui lòng chọn một lớp để xem bảng mức độ nắm vững (tránh quá tải máy chủ).' });
+      }
       const students = await adminListStudents();
       const scopedStudents = students.filter((s) => {
         if (!s || s.hidden_from_roster) return false;
