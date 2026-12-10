@@ -12,11 +12,25 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import vm from 'vm';
 import { fileURLToPath } from 'url';
-import { isShortAnswerMatch, sanitizeSvg } from './examParser.js';
+import { isShortAnswerMatch, sanitizeSvg, normalizeQuestionLevel } from './examParser.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function loadCjsDataFile(filePath) {
+  try {
+    const code = fs.readFileSync(filePath, 'utf8');
+    const mod = { exports: {} };
+    vm.runInNewContext(code, { module: mod, exports: mod.exports });
+    return mod.exports;
+  } catch {
+    return {};
+  }
+}
+
+const CURRICULUM_CATALOG = loadCjsDataFile(path.join(__dirname, 'curriculum_data.js'));
 
 let memExamsStore = null;
 let memAttemptsStore = null;
@@ -850,12 +864,13 @@ export function validateExamAgainstStructure(questions = [], rawStructure = null
 function normalizeQuestionsInput(questions) {
   return questions.map((q, idx) => {
     const qType = q.type || 'static';
-    const validLevels = ['nhan_biet', 'thong_hieu', 'van_dung'];
-    const level = validLevels.includes(q.level) ? q.level : getDefaultQuestionLevel(qType);
+    const level = normalizeQuestionLevel(q.level, qType);
+    const cleanLesson = q.lesson ? String(q.lesson).trim() : '';
     return {
       id: String(q.id || `q_${idx + 1}`),
       type: qType,
       level,
+      ...(cleanLesson ? { lesson: cleanLesson } : {}),
       prompt: String(q.prompt || q.question || '').trim(),
       promptTemplate: q.promptTemplate ? String(q.promptTemplate).trim() : undefined,
       minRoot: q.minRoot !== undefined ? Number(q.minRoot) : undefined,
@@ -2586,5 +2601,1069 @@ export async function confirmEssayGrade({ attemptId, qId, confirmedScore, confir
     total: evalRes.total,
     score10: evalRes.score10,
     essayPending: evalRes.essayPending,
+  };
+}
+
+// =========================================================================
+// CÁ NHÂN HÓA ÔN TẬP DỰA TRÊN DỮ LIỆU LÀM BÀI THẬT (KHÔNG DÙNG AI ĐỂ TÍNH)
+// =========================================================================
+
+// Tên bài tiếng Việt SGK Kết nối tri thức tương ứng 1-1 với số thứ tự bài trong curriculum_data.js
+const KNTT_VI_LESSONS = {
+  6: {
+    1: 'Tập hợp', 2: 'Cách ghi số tự nhiên', 3: 'Thứ tự trong tập hợp các số tự nhiên',
+    4: 'Phép cộng và phép trừ số tự nhiên', 5: 'Phép nhân và phép chia số tự nhiên',
+    6: 'Lũy thừa với số mũ tự nhiên', 7: 'Thứ tự thực hiện các phép tính',
+    8: 'Quan hệ chia hết và tính chất', 9: 'Dấu hiệu chia hết', 10: 'Số nguyên tố',
+    11: 'Ước chung. Ước chung lớn nhất', 12: 'Bội chung. Bội chung nhỏ nhất',
+    13: 'Tập hợp các số nguyên', 14: 'Phép cộng và phép trừ số nguyên', 15: 'Quy tắc dấu ngoặc',
+    16: 'Phép nhân số nguyên', 17: 'Phép chia hết. Ước và bội của một số nguyên',
+    18: 'Hình tam giác đều. Hình vuông. Hình lục giác đều',
+    19: 'Hình chữ nhật. Hình thoi. Hình bình hành. Hình thang cân',
+    20: 'Chu vi và diện tích của một số tứ giác đã học',
+    21: 'Hình có trục đối xứng', 22: 'Hình có tâm đối xứng',
+    23: 'Mở rộng phân số. Phân số bằng nhau', 24: 'So sánh phân số. Hỗn số dương',
+    25: 'Phép cộng và phép trừ phân số', 26: 'Phép nhân và phép chia phân số',
+    27: 'Hai bài toán về phân số', 28: 'Số thập phân', 29: 'Tính toán với số thập phân',
+    30: 'Làm tròn và ước lượng', 31: 'Một số bài toán về tỉ số và tỉ số phần trăm',
+    32: 'Điểm và đường thẳng', 33: 'Điểm nằm giữa hai điểm. Tia',
+    34: 'Đoạn thẳng. Độ dài đoạn thẳng', 35: 'Trung điểm của đoạn thẳng',
+    36: 'Góc', 37: 'Số đo góc', 38: 'Dữ liệu và thu thập dữ liệu',
+    39: 'Bảng thống kê và biểu đồ tranh', 40: 'Biểu đồ cột', 41: 'Biểu đồ cột kép',
+    42: 'Kết quả có thể và sự kiện trong trò chơi, thí nghiệm', 43: 'Xác suất thực nghiệm',
+  },
+  7: {
+    1: 'Tập hợp các số hữu tỉ', 2: 'Cộng, trừ, nhân, chia số hữu tỉ',
+    3: 'Lũy thừa với số mũ tự nhiên của một số hữu tỉ', 4: 'Thứ tự thực hiện các phép tính. Quy tắc chuyển vế',
+    5: 'Làm quen với số thập phân vô hạn tuần hoàn', 6: 'Số vô tỉ. Căn bậc hai số học',
+    7: 'Tập hợp các số thực', 8: 'Góc ở vị trí đặc biệt. Tia phân giác của một góc',
+    9: 'Hai đường thẳng song song và dấu hiệu nhận biết', 10: 'Tiên đề Euclid. Tính chất của hai đường thẳng song song',
+    11: 'Định lí và chứng minh định lí', 12: 'Tổng các góc trong một tam giác',
+    13: 'Hai tam giác bằng nhau. Trường hợp bằng nhau thứ nhất của tam giác',
+    14: 'Trường hợp bằng nhau thứ hai và thứ ba của tam giác',
+    15: 'Các trường hợp bằng nhau của tam giác vuông',
+    16: 'Tam giác cân. Đường trung trực của đoạn thẳng',
+    17: 'Thu thập và phân loại dữ liệu', 18: 'Biểu đồ hình quạt tròn', 19: 'Biểu đồ đoạn thẳng',
+    20: 'Tỉ lệ thức', 21: 'Tính chất của dãy tỉ số bằng nhau',
+    22: 'Đại lượng tỉ lệ thuận', 23: 'Đại lượng tỉ lệ nghịch',
+    24: 'Biểu thức đại số', 25: 'Đa thức một biến',
+    26: 'Phép cộng và phép trừ đa thức một biến', 27: 'Phép nhân đa thức một biến',
+    28: 'Phép chia đa thức một biến', 29: 'Làm quen với biến cố', 30: 'Làm quen với xác suất của biến cố',
+    31: 'Quan hệ giữa góc và cạnh đối diện trong một tam giác',
+    32: 'Quan hệ giữa đường vuông góc và đường xiên',
+    33: 'Quan hệ giữa ba cạnh của một tam giác',
+    34: 'Sự đồng quy của ba đường trung tuyến, ba đường phân giác trong một tam giác',
+    35: 'Sự đồng quy của ba đường trung trực, ba đường cao trong một tam giác',
+    36: 'Hình hộp chữ nhật và hình lập phương', 37: 'Hình lăng trụ đứng tam giác và hình lăng trụ đứng tứ giác',
+  },
+  8: {
+    1: 'Đơn thức', 2: 'Đa thức', 3: 'Phép cộng và phép trừ đa thức',
+    4: 'Phép nhân đa thức', 5: 'Phép chia đa thức cho đơn thức',
+    6: 'Hiệu hai bình phương. Bình phương của một tổng hay một hiệu',
+    7: 'Lập phương của một tổng. Lập phương của một hiệu',
+    8: 'Tổng và hiệu hai lập phương', 9: 'Phân tích đa thức thành nhân tử',
+    10: 'Tứ giác', 11: 'Hình thang cân', 12: 'Hình bình hành', 13: 'Hình chữ nhật',
+    14: 'Hình thoi và hình vuông', 15: 'Định lí Thalès trong tam giác',
+    16: 'Đường trung bình của tam giác', 17: 'Tính chất đường phân giác của tam giác',
+    18: 'Thu thập và phân loại dữ liệu', 19: 'Biểu diễn dữ liệu bằng bảng, biểu đồ',
+    20: 'Phân tích số liệu thống kê dựa vào biểu đồ',
+    21: 'Phân thức đại số', 22: 'Tính chất cơ bản của phân thức đại số',
+    23: 'Phép cộng và phép trừ phân thức đại số', 24: 'Phép nhân và phép chia phân thức đại số',
+    25: 'Phương trình bậc nhất một ẩn', 26: 'Giải bài toán bằng cách lập phương trình',
+    27: 'Khái niệm hàm số và đồ thị của hàm số', 28: 'Hàm số bậc nhất và đồ thị của hàm số bậc nhất',
+    29: 'Hệ số góc của đường thẳng', 30: 'Kết quả có thể và kết quả thuận lợi',
+    31: 'Cách tính xác suất của biến cố bằng tỉ số', 32: 'Mối liên hệ giữa xác suất thực nghiệm với xác suất và ứng dụng',
+    33: 'Hai tam giác đồng dạng', 34: 'Ba trường hợp đồng dạng của hai tam giác',
+    35: 'Định lí Pythagore và ứng dụng', 36: 'Các trường hợp đồng dạng của hai tam giác vuông',
+    37: 'Hình đồng dạng', 38: 'Hình chóp tam giác đều', 39: 'Hình chóp tứ giác đều',
+  },
+  9: {
+    1: 'Khái niệm phương trình và hệ hai phương trình bậc nhất hai ẩn',
+    2: 'Giải hệ hai phương trình bậc nhất hai ẩn',
+    3: 'Giải bài toán bằng cách lập hệ phương trình',
+    4: 'Phương trình quy về phương trình bậc nhất một ẩn',
+    5: 'Bất đẳng thức và tính chất',
+    6: 'Bất phương trình bậc nhất một ẩn',
+    7: 'Căn bậc hai và căn thức bậc hai',
+    8: 'Khai căn bậc hai với phép nhân và phép chia',
+    9: 'Biến đổi đơn giản và rút gọn biểu thức chứa căn thức bậc hai',
+    10: 'Căn bậc ba và căn thức bậc ba',
+    11: 'Tỉ số lượng giác của góc nhọn',
+    12: 'Một số hệ thức giữa cạnh, góc trong tam giác vuông và ứng dụng',
+    13: 'Mở đầu về đường tròn',
+    14: 'Cung và dây của một đường tròn',
+    15: 'Độ dài của cung tròn. Diện tích hình quạt tròn và hình vành khuyên',
+    16: 'Vị trí tương đối của đường thẳng và đường tròn',
+    17: 'Vị trí tương đối của hai đường tròn',
+    18: 'Hàm số y = ax² (a ≠ 0)',
+    19: 'Phương trình bậc hai một ẩn',
+    20: 'Định lí Viète và ứng dụng',
+    21: 'Giải bài toán bằng cách lập phương trình',
+    22: 'Bảng tần số và biểu đồ tần số',
+    23: 'Bảng tần số tương đối và biểu đồ tần số tương đối',
+    24: 'Bảng tần số, tần số tương đối ghép nhóm và biểu đồ',
+    25: 'Phép thử ngẫu nhiên và không gian mẫu',
+    26: 'Xác suất của biến cố liên quan tới phép thử',
+    27: 'Góc nội tiếp',
+    28: 'Đường tròn ngoại tiếp và đường tròn nội tiếp của một tam giác',
+    29: 'Tứ giác nội tiếp',
+    30: 'Đa giác đều',
+    31: 'Hình trụ và hình nón',
+    32: 'Hình cầu',
+  },
+};
+
+function normMatchKey(str) {
+  return String(str || '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const LESSON_INDEX_BY_GRADE = (() => {
+  const out = {};
+  for (const g of [6, 7, 8, 9]) {
+    const gData = CURRICULUM_CATALOG?.[String(g)] || { chapters: [], vocab: [] };
+    const byNo = new Map();
+    const list = [];
+    const vocabByLesson = new Map();
+    for (const v of gData.vocab || []) {
+      if (!Array.isArray(v) || v.length < 3) continue;
+      const lNo = Number(v[2]);
+      if (!vocabByLesson.has(lNo)) vocabByLesson.set(lNo, []);
+      vocabByLesson.get(lNo).push({ en: String(v[0] || ''), vi: String(v[1] || '') });
+    }
+    for (const ch of gData.chapters || []) {
+      for (const les of ch.lessons || []) {
+        const lNo = Number(les.no);
+        const coreVi = KNTT_VI_LESSONS[g]?.[lNo] || les.vi || les.en;
+        const coreEn = les.en || coreVi;
+        const vocs = vocabByLesson.get(lNo) || [];
+        const entry = {
+          lessonKey: `${g}:bai_${lNo}`,
+          grade: g,
+          lessonNo: lNo,
+          chapterNo: Number(ch.no),
+          chapterVi: ch.vi || '',
+          chapterEn: ch.en || '',
+          coreVi,
+          coreEn,
+          titleVi: `Bài ${lNo}. ${coreVi}`,
+          titleEn: `Lesson ${lNo}. ${coreEn}`,
+          shortLabelVi: `Bài ${lNo}`,
+          shortLabelEn: `Lesson ${lNo}`,
+          normVi: normMatchKey(coreVi),
+          normEn: normMatchKey(coreEn),
+          vocabNorms: vocs
+            .flatMap((it) => [
+              { term: it.vi, norm: normMatchKey(it.vi) },
+              { term: it.en, norm: normMatchKey(it.en) },
+            ])
+            .filter((it) => it.norm.length >= 5),
+        };
+        byNo.set(lNo, entry);
+        list.push(entry);
+      }
+    }
+    list.sort((a, b) => a.lessonNo - b.lessonNo);
+    out[g] = { byNo, list, chapters: gData.chapters || [] };
+  }
+  return out;
+})();
+
+export function getCurriculumLessonList(grade = 9) {
+  const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  return LESSON_INDEX_BY_GRADE[g]?.list || [];
+}
+
+export function normalizeLessonByCurriculum(rawLesson, grade = 9, fallbackTitle = '') {
+  const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const idx = LESSON_INDEX_BY_GRADE[g];
+  const candidate = String(rawLesson || '').trim() || String(fallbackTitle || '').trim();
+  if (!candidate) {
+    return {
+      lessonKey: `${g}:tong_hop`,
+      grade: g,
+      lessonNo: null,
+      chapterNo: null,
+      chapterVi: '',
+      chapterEn: '',
+      titleVi: `Ôn tập tổng hợp Toán ${g}`,
+      titleEn: `Grade ${g} General Review`,
+      shortLabelVi: `Tổng hợp Toán ${g}`,
+      shortLabelEn: `General ${g}`,
+      focusHintVi: 'các kiến thức trọng tâm',
+      focusHintEn: 'key concepts',
+    };
+  }
+
+  // 1) Khớp trực tiếp "Bài <số>" hoặc "Lesson <số>"
+  const numMatch = candidate.match(/(?:^|\b)(?:Bài|Bai|Lesson)\s*(\d{1,2})(?:\b|[.:])/i);
+  if (numMatch && idx) {
+    const lNo = Number(numMatch[1]);
+    const found = idx.byNo.get(lNo);
+    if (found) {
+      return {
+        lessonKey: found.lessonKey,
+        grade: g,
+        lessonNo: found.lessonNo,
+        chapterNo: found.chapterNo,
+        chapterVi: found.chapterVi,
+        chapterEn: found.chapterEn,
+        titleVi: found.titleVi,
+        titleEn: found.titleEn,
+        shortLabelVi: found.shortLabelVi,
+        shortLabelEn: found.shortLabelEn,
+        focusHintVi: found.coreVi.toLowerCase(),
+        focusHintEn: found.coreEn.toLowerCase(),
+      };
+    }
+  }
+
+  // 2) Khớp theo tên bài tiếng Việt / tiếng Anh / từ khóa thuật ngữ trong curriculum_data.js
+  const normCand = normMatchKey(candidate);
+  if (normCand && idx) {
+    let best = null;
+    let bestScore = 0;
+    for (const entry of idx.list) {
+      let sc = 0;
+      if (entry.normVi && (normCand === entry.normVi || normCand.includes(entry.normVi))) {
+        sc = Math.max(sc, 100 + entry.normVi.length);
+      } else if (entry.normVi && entry.normVi.includes(normCand) && normCand.length >= 10) {
+        sc = Math.max(sc, 80 + normCand.length);
+      }
+      if (entry.normEn && (normCand === entry.normEn || normCand.includes(entry.normEn))) {
+        sc = Math.max(sc, 100 + entry.normEn.length);
+      }
+      for (const vn of entry.vocabNorms) {
+        if (normCand.includes(vn.norm)) {
+          sc = Math.max(sc, 30 + vn.norm.length);
+        }
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = entry;
+      }
+    }
+    if (best && bestScore >= 36) {
+      return {
+        lessonKey: best.lessonKey,
+        grade: g,
+        lessonNo: best.lessonNo,
+        chapterNo: best.chapterNo,
+        chapterVi: best.chapterVi,
+        chapterEn: best.chapterEn,
+        titleVi: best.titleVi,
+        titleEn: best.titleEn,
+        shortLabelVi: best.shortLabelVi,
+        shortLabelEn: best.shortLabelEn,
+        focusHintVi: best.coreVi.toLowerCase(),
+        focusHintEn: best.coreEn.toLowerCase(),
+      };
+    }
+  }
+
+  // 3) Khớp theo Chương (ví dụ: "Kiểm tra 15p Chương I" hoặc "Chương 3")
+  const romanMap = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+  const chapMatch = candidate.match(/(?:Chương|Chuong|Chapter)\s*([IVX]+|\d{1,2})\b/i);
+  if (chapMatch && idx) {
+    const rawCh = chapMatch[1].toLowerCase();
+    const chNo = romanMap[rawCh] || Number(rawCh);
+    const chObj = idx.chapters.find((c) => Number(c.no) === chNo);
+    if (chObj) {
+      return {
+        lessonKey: `${g}:chuong_${chNo}`,
+        grade: g,
+        lessonNo: null,
+        chapterNo: chNo,
+        chapterVi: chObj.vi || '',
+        chapterEn: chObj.en || '',
+        titleVi: `Chương ${chNo}. ${chObj.vi}`,
+        titleEn: `Chapter ${chNo}. ${chObj.en}`,
+        shortLabelVi: `Chương ${chNo}`,
+        shortLabelEn: `Chapter ${chNo}`,
+        focusHintVi: (chObj.vi || 'chương này').toLowerCase(),
+        focusHintEn: (chObj.en || 'this chapter').toLowerCase(),
+      };
+    }
+  }
+
+  // 4) Giữ tên đề/chuyên đề tùy chỉnh của giáo viên
+  const cleaned = candidate.replace(/\s+/g, ' ').trim().slice(0, 90);
+  const slug = normCand.slice(0, 48).replace(/\s+/g, '_') || 'custom';
+  return {
+    lessonKey: `${g}:custom_${slug}`,
+    grade: g,
+    lessonNo: null,
+    chapterNo: null,
+    chapterVi: '',
+    chapterEn: '',
+    titleVi: cleaned,
+    titleEn: cleaned,
+    shortLabelVi: cleaned.length > 26 ? `${cleaned.slice(0, 24)}…` : cleaned,
+    shortLabelEn: cleaned.length > 26 ? `${cleaned.slice(0, 24)}…` : cleaned,
+    focusHintVi: cleaned.toLowerCase(),
+    focusHintEn: cleaned.toLowerCase(),
+  };
+}
+
+export function classifyMasteryLevel(correctQuestions, totalQuestions) {
+  const total = Math.max(0, Number(totalQuestions || 0));
+  const correct = Math.max(0, Math.min(total, Number(correctQuestions || 0)));
+  const accuracyPct = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+  if (total < 5) {
+    return {
+      masteryLevel: 'chua_du_du_lieu',
+      masteryLabelVi: 'Chưa đủ dữ liệu',
+      masteryLabelEn: 'Not enough data',
+      accuracyPct,
+    };
+  }
+  if (accuracyPct < 50) {
+    return {
+      masteryLevel: 'can_cung_co',
+      masteryLabelVi: 'Cần củng cố',
+      masteryLabelEn: 'Needs reinforcement',
+      accuracyPct,
+    };
+  }
+  if (accuracyPct < 80) {
+    return {
+      masteryLevel: 'dang_tien_bo',
+      masteryLabelVi: 'Đang tiến bộ',
+      masteryLabelEn: 'Improving',
+      accuracyPct,
+    };
+  }
+  return {
+    masteryLevel: 'vung',
+    masteryLabelVi: 'Vững',
+    masteryLabelEn: 'Mastered',
+    accuracyPct,
+  };
+}
+
+const VN_TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function toVietnamDayIndex(tsMs) {
+  return Math.floor((Number(tsMs) + VN_TZ_OFFSET_MS) / DAY_MS);
+}
+
+export function toVietnamDateString(tsMs) {
+  const d = new Date(Number(tsMs) + VN_TZ_OFFSET_MS);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function computeStudyStreakVN({
+  activityLog = [],
+  examAttempts = [],
+  practiceResults = [],
+  weeklyGoal = 3,
+  nowMs = Date.now(),
+} = {}) {
+  const qualifyingTypes = new Set([
+    'chat_question',
+    'grade_image',
+    'quiz_attempt',
+    'exam_submit',
+    'exam_attempt',
+  ]);
+  const activeDays = new Set();
+
+  for (const act of Array.isArray(activityLog) ? activityLog : []) {
+    if (!act || !qualifyingTypes.has(String(act.event_type || ''))) continue;
+    const ts = act.timestamp != null ? Number(act.timestamp) : Date.parse(act.created_at || '');
+    if (Number.isFinite(ts) && ts > 0) activeDays.add(toVietnamDayIndex(ts));
+  }
+  for (const att of Array.isArray(examAttempts) ? examAttempts : []) {
+    const ts = Number(att?.submittedAt || att?.startedAt || Date.parse(att?.createdAt || ''));
+    if (Number.isFinite(ts) && ts > 0) activeDays.add(toVietnamDayIndex(ts));
+  }
+  for (const pr of Array.isArray(practiceResults) ? practiceResults : []) {
+    const ts = pr?.timestamp != null ? Number(pr.timestamp) : Date.parse(pr?.created_at || '');
+    if (Number.isFinite(ts) && ts > 0) activeDays.add(toVietnamDayIndex(ts));
+  }
+
+  const todayIdx = toVietnamDayIndex(nowMs);
+  const studiedToday = activeDays.has(todayIdx);
+  let streakDays = 0;
+  let cursor = studiedToday ? todayIdx : (activeDays.has(todayIdx - 1) ? todayIdx - 1 : -1);
+  while (cursor >= 0 && activeDays.has(cursor)) {
+    streakDays += 1;
+    cursor -= 1;
+  }
+
+  // Thứ Hai..Chủ Nhật theo giờ Việt Nam (1970-01-01 = Thứ Năm -> dow = (dayIdx + 3) % 7)
+  const dow = ((todayIdx + 3) % 7 + 7) % 7;
+  const mondayIdx = todayIdx - dow;
+  const weekDaysActive = [];
+  let daysThisWeek = 0;
+  for (let i = 0; i < 7; i++) {
+    const on = activeDays.has(mondayIdx + i);
+    weekDaysActive.push(on);
+    if (on) daysThisWeek += 1;
+  }
+
+  const cleanGoal = [2, 3, 5].includes(Number(weeklyGoal)) ? Number(weeklyGoal) : 3;
+  const goalProgressPct = Math.min(100, Math.round((daysThisWeek / cleanGoal) * 100));
+
+  return {
+    streakDays,
+    studiedToday,
+    daysThisWeek,
+    weekDaysActive,
+    weeklyGoal: cleanGoal,
+    goalProgressPct,
+    goalReached: daysThisWeek >= cleanGoal,
+  };
+}
+
+function aggregateStudentLessonsFromRecords({
+  grade = 9,
+  studentAttempts = [],
+  examsById = new Map(),
+  practiceResults = [],
+  nowMs = Date.now(),
+}) {
+  const cutoff30d = nowMs - 30 * DAY_MS;
+  const bucketMap = new Map();
+
+  const ensureBucket = (lessonInfo) => {
+    if (!bucketMap.has(lessonInfo.lessonKey)) {
+      bucketMap.set(lessonInfo.lessonKey, {
+        ...lessonInfo,
+        totalQuestions: 0,
+        correctQuestions: 0,
+        byLevelRaw: {
+          nhan_biet: { correct: 0, total: 0 },
+          thong_hieu: { correct: 0, total: 0 },
+          van_dung: { correct: 0, total: 0 },
+        },
+        lastAttemptAtMs: 0,
+      });
+    }
+    return bucketMap.get(lessonInfo.lessonKey);
+  };
+
+  for (const att of studentAttempts) {
+    if (!att || att.status !== 'submitted') continue;
+    const ts = Number(att.submittedAt || att.startedAt || Date.parse(att.createdAt || '') || 0);
+    if (!ts || ts < cutoff30d || ts > nowMs + 60_000) continue;
+    const exam = examsById.get(att.examId);
+    if (!exam || !Array.isArray(exam.questions)) continue;
+
+    const { questionOrder } = buildShuffledMapping(exam, att.seed);
+    const evalRes = evaluateAttemptQuestions(exam, att);
+    for (let displayQi = 0; displayQi < questionOrder.length; displayQi++) {
+      const origQi = questionOrder[displayQi];
+      const origQ = exam.questions[origQi];
+      const revItem = evalRes.review[displayQi];
+      if (!origQ || !revItem) continue;
+      if (origQ.type === 'essay' && revItem.essayPending) continue;
+
+      const lessonInfo = normalizeLessonByCurriculum(origQ.lesson, exam.grade || grade, exam.title);
+      const lvl = normalizeQuestionLevel(origQ.level, origQ.type);
+      const isOk = Boolean(revItem.isCorrect);
+      const b = ensureBucket(lessonInfo);
+      b.totalQuestions += 1;
+      if (isOk) b.correctQuestions += 1;
+      b.byLevelRaw[lvl].total += 1;
+      if (isOk) b.byLevelRaw[lvl].correct += 1;
+      if (ts > b.lastAttemptAtMs) b.lastAttemptAtMs = ts;
+    }
+  }
+
+  for (const pr of Array.isArray(practiceResults) ? practiceResults : []) {
+    if (!pr) continue;
+    const ts = pr.timestamp != null ? Number(pr.timestamp) : Date.parse(pr.created_at || '');
+    if (!Number.isFinite(ts) || ts < cutoff30d || ts > nowMs + 60_000) continue;
+    const details = pr.details && typeof pr.details === 'object' ? pr.details : {};
+
+    if (Array.isArray(details.questions) && details.questions.length > 0) {
+      for (const pq of details.questions) {
+        const lessonInfo = normalizeLessonByCurriculum(pq.lesson, grade, pr.title || details.summary || '');
+        const lvl = normalizeQuestionLevel(pq.level, 'static');
+        const isOk = Boolean(pq.isCorrect);
+        const b = ensureBucket(lessonInfo);
+        b.totalQuestions += 1;
+        if (isOk) b.correctQuestions += 1;
+        b.byLevelRaw[lvl].total += 1;
+        if (isOk) b.byLevelRaw[lvl].correct += 1;
+        if (ts > b.lastAttemptAtMs) b.lastAttemptAtMs = ts;
+      }
+      continue;
+    }
+
+    const rawTitle = String(details.lesson || pr.title || details.summary || '').trim();
+    if (!rawTitle) continue;
+    const total = Math.max(1, Math.round(Number(pr.total ?? details.total ?? details.max ?? 1)));
+    const rawScore = Number(pr.score ?? details.score ?? 0);
+    const correct = Math.max(0, Math.min(total, Math.round(Number.isFinite(rawScore) ? rawScore : 0)));
+    const lvl = normalizeQuestionLevel(details.level, 'static');
+    const lessonInfo = normalizeLessonByCurriculum(details.lesson, grade, rawTitle);
+    const b = ensureBucket(lessonInfo);
+    b.totalQuestions += total;
+    b.correctQuestions += correct;
+    b.byLevelRaw[lvl].total += total;
+    b.byLevelRaw[lvl].correct += correct;
+    if (ts > b.lastAttemptAtMs) b.lastAttemptAtMs = ts;
+  }
+
+  const fmtLvl = (obj) => ({
+    correct: obj.correct,
+    total: obj.total,
+    accuracyPct: obj.total > 0 ? Math.round((obj.correct / obj.total) * 100) : null,
+  });
+
+  const lessons = [...bucketMap.values()].map((b) => {
+    const cls = classifyMasteryLevel(b.correctQuestions, b.totalQuestions);
+    return {
+      lessonKey: b.lessonKey,
+      grade: b.grade,
+      lessonNo: b.lessonNo,
+      chapterNo: b.chapterNo,
+      chapterVi: b.chapterVi,
+      chapterEn: b.chapterEn,
+      titleVi: b.titleVi,
+      titleEn: b.titleEn,
+      shortLabelVi: b.shortLabelVi,
+      shortLabelEn: b.shortLabelEn,
+      focusHintVi: b.focusHintVi,
+      focusHintEn: b.focusHintEn,
+      totalQuestions: b.totalQuestions,
+      correctQuestions: b.correctQuestions,
+      accuracyPct: cls.accuracyPct,
+      masteryLevel: cls.masteryLevel,
+      masteryLabelVi: cls.masteryLabelVi,
+      masteryLabelEn: cls.masteryLabelEn,
+      byLevel: {
+        NB: fmtLvl(b.byLevelRaw.nhan_biet),
+        TH: fmtLvl(b.byLevelRaw.thong_hieu),
+        VD: fmtLvl(b.byLevelRaw.van_dung),
+      },
+      lastAttemptAtMs: b.lastAttemptAtMs,
+      lastAttemptAt: b.lastAttemptAtMs ? new Date(b.lastAttemptAtMs).toISOString() : null,
+    };
+  });
+
+  lessons.sort((a, b) => {
+    if (a.lessonNo !== null && b.lessonNo !== null) return a.lessonNo - b.lessonNo;
+    if (a.lessonNo !== null) return -1;
+    if (b.lessonNo !== null) return 1;
+    return a.titleVi.localeCompare(b.titleVi, 'vi');
+  });
+
+  return lessons;
+}
+
+function matchTeacherResourcesForLesson({
+  lessonKey,
+  chapterNo,
+  grade,
+  desiredLevels = null,
+  teacherLectures = [],
+  teacherPractices = [],
+  teacherPracticeExams = [],
+}) {
+  const matchedLectures = [];
+  const matchedPractices = [];
+  const matchedTrialExams = [];
+
+  for (const lec of teacherLectures) {
+    if (lec.grade && lec.grade !== 'all' && Number(lec.grade) !== Number(grade)) continue;
+    const info = normalizeLessonByCurriculum('', grade, lec.title);
+    if (info.lessonKey === lessonKey || (chapterNo && info.chapterNo === chapterNo)) {
+      matchedLectures.push({
+        kind: 'lecture',
+        id: lec.id,
+        title: lec.title,
+        exact: info.lessonKey === lessonKey,
+      });
+    }
+  }
+  matchedLectures.sort((a, b) => Number(b.exact) - Number(a.exact));
+
+  for (const prac of teacherPractices) {
+    if (prac.grade && prac.grade !== 'all' && Number(prac.grade) !== Number(grade)) continue;
+    const info = normalizeLessonByCurriculum('', grade, prac.title);
+    if (info.lessonKey === lessonKey || (chapterNo && info.chapterNo === chapterNo)) {
+      matchedPractices.push({
+        kind: 'practice',
+        id: prac.id,
+        title: prac.title,
+        exact: info.lessonKey === lessonKey,
+      });
+    }
+  }
+  matchedPractices.sort((a, b) => Number(b.exact) - Number(a.exact));
+
+  for (const ex of teacherPracticeExams) {
+    if (Number(ex.grade) !== Number(grade)) continue;
+    const qs = Array.isArray(ex.questions) ? ex.questions : [];
+    let hasLesson = false;
+    let hasDesiredLvl = !desiredLevels || desiredLevels.length === 0;
+    const examInfo = normalizeLessonByCurriculum('', grade, ex.title);
+    if (examInfo.lessonKey === lessonKey) hasLesson = true;
+
+    for (const q of qs) {
+      const qInfo = normalizeLessonByCurriculum(q.lesson, grade, ex.title);
+      const qLvl = normalizeQuestionLevel(q.level, q.type);
+      if (qInfo.lessonKey === lessonKey) {
+        hasLesson = true;
+        if (desiredLevels && desiredLevels.includes(qLvl)) hasDesiredLvl = true;
+      }
+    }
+    if (hasLesson || (chapterNo && examInfo.chapterNo === chapterNo)) {
+      matchedTrialExams.push({
+        kind: 'practice_exam',
+        id: ex.id,
+        title: ex.title,
+        exact: hasLesson && hasDesiredLvl,
+      });
+    }
+  }
+  matchedTrialExams.sort((a, b) => Number(b.exact) - Number(a.exact));
+
+  return {
+    lecture: matchedLectures[0] || null,
+    practice: matchedTrialExams[0] || matchedPractices[0] || null,
+  };
+}
+
+export function buildDailyStudyRecommendations({
+  lessons = [],
+  grade = 9,
+  studentClass = '',
+  teacherLectures = [],
+  teacherPractices = [],
+  allExams = [],
+  nowMs = Date.now(),
+} = {}) {
+  const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const teacherPracticeExams = (Array.isArray(allExams) ? allExams : []).filter((ex) => {
+    if (ex.examMode !== 'practice' || Number(ex.grade) !== g) return false;
+    const sched = getClassScheduleForStudent(ex, studentClass, nowMs);
+    return sched.allowed && !sched.closed && !sched.notOpenedYet;
+  });
+
+  const recs = [];
+  const usedLessonKeys = new Set();
+
+  const weakLessons = lessons
+    .filter((l) => l.masteryLevel === 'can_cung_co')
+    .sort((a, b) => a.accuracyPct - b.accuracyPct || b.totalQuestions - a.totalQuestions);
+
+  const improvingLessons = lessons
+    .filter((l) => l.masteryLevel === 'dang_tien_bo')
+    .sort((a, b) => a.accuracyPct - b.accuracyPct);
+
+  const masteredLessons = lessons.filter((l) => l.masteryLevel === 'vung');
+  const evaluatedCount = weakLessons.length + improvingLessons.length + masteredLessons.length;
+
+  // 1) Bài "Cần củng cố" (<50%): mở lại bài giảng Phần 1 + bài ôn mức NB/TH + nhắc dùng chế độ Gia sư 3 mức
+  for (const m of weakLessons) {
+    if (recs.length >= 3) break;
+    usedLessonKeys.add(m.lessonKey);
+    const resMatch = matchTeacherResourcesForLesson({
+      lessonKey: m.lessonKey,
+      chapterNo: m.chapterNo,
+      grade: g,
+      desiredLevels: ['nhan_biet', 'thong_hieu'],
+      teacherLectures,
+      teacherPractices,
+      teacherPracticeExams,
+    });
+    const actions = [];
+    if (resMatch.lecture) actions.push(resMatch.lecture);
+    if (resMatch.practice) actions.push(resMatch.practice);
+    recs.push({
+      type: 'reinforce',
+      lessonKey: m.lessonKey,
+      lessonTitleVi: m.titleVi,
+      lessonTitleEn: m.titleEn,
+      targetLevels: ['NB', 'TH'],
+      remindTutorMode: true,
+      reasonVi: `Em làm đúng ${m.correctQuestions}/${m.totalQuestions} câu (${m.accuracyPct}%) ở ${m.titleVi} – mình mở lại bài giảng Phần 1, làm bài ôn mức Nhận biết / Thông hiểu và bật Chế độ Gia sư 3 mức để nắm chắc phần ${m.focusHintVi} nhé.`,
+      reasonEn: `You got ${m.correctQuestions}/${m.totalQuestions} (${m.accuracyPct}%) in ${m.titleEn} – review the Part 1 lesson, practise Recognition / Understanding questions, and use 3-level Tutor Mode.`,
+      resources: actions,
+    });
+  }
+
+  // 2) Bài "Đang tiến bộ" (50–79%): bài ôn mức TH/VD của bài đó
+  for (const m of improvingLessons) {
+    if (recs.length >= 3) break;
+    usedLessonKeys.add(m.lessonKey);
+    const resMatch = matchTeacherResourcesForLesson({
+      lessonKey: m.lessonKey,
+      chapterNo: m.chapterNo,
+      grade: g,
+      desiredLevels: ['thong_hieu', 'van_dung'],
+      teacherLectures,
+      teacherPractices,
+      teacherPracticeExams,
+    });
+    const actions = [];
+    if (resMatch.practice) actions.push(resMatch.practice);
+    else if (resMatch.lecture) actions.push(resMatch.lecture);
+    recs.push({
+      type: 'improve',
+      lessonKey: m.lessonKey,
+      lessonTitleVi: m.titleVi,
+      lessonTitleEn: m.titleEn,
+      targetLevels: ['TH', 'VD'],
+      remindTutorMode: false,
+      reasonVi: `Em làm đúng ${m.correctQuestions}/${m.totalQuestions} câu (${m.accuracyPct}%) ở ${m.titleVi} – mình luyện thêm bài ôn mức Thông hiểu & Vận dụng do thầy cô đăng để lên mức Vững nhé.`,
+      reasonEn: `You got ${m.correctQuestions}/${m.totalQuestions} (${m.accuracyPct}%) in ${m.titleEn} – practise Understanding & Application exercises posted by your teacher to reach Mastered.`,
+      resources: actions,
+    });
+  }
+
+  // 3) Ôn giãn cách: bài đã học nhưng lâu hơn 7 ngày chưa ôn lại
+  const staleLessons = lessons
+    .filter((l) => l.lastAttemptAtMs > 0 && (nowMs - l.lastAttemptAtMs) > 7 * DAY_MS && !usedLessonKeys.has(l.lessonKey))
+    .sort((a, b) => a.lastAttemptAtMs - b.lastAttemptAtMs);
+
+  for (const m of staleLessons) {
+    if (recs.length >= 3) break;
+    usedLessonKeys.add(m.lessonKey);
+    const daysAgo = Math.floor((nowMs - m.lastAttemptAtMs) / DAY_MS);
+    const resMatch = matchTeacherResourcesForLesson({
+      lessonKey: m.lessonKey,
+      chapterNo: m.chapterNo,
+      grade: g,
+      desiredLevels: ['thong_hieu', 'van_dung'],
+      teacherLectures,
+      teacherPractices,
+      teacherPracticeExams,
+    });
+    const actions = [];
+    if (resMatch.practice) actions.push(resMatch.practice);
+    if (resMatch.lecture) actions.push(resMatch.lecture);
+    recs.push({
+      type: 'spaced_review',
+      lessonKey: m.lessonKey,
+      lessonTitleVi: m.titleVi,
+      lessonTitleEn: m.titleEn,
+      targetLevels: ['TH'],
+      remindTutorMode: false,
+      reasonVi: `Đã ${daysAgo} ngày em chưa ôn lại ${m.titleVi} (lần trước đúng ${m.correctQuestions}/${m.totalQuestions} câu) – mình ôn giãn cách lại bài này để nhớ lâu hơn nhé.`,
+      reasonEn: `It has been ${daysAgo} days since you practised ${m.titleEn} (${m.correctQuestions}/${m.totalQuestions} last time) – do a spaced review to retain it long-term.`,
+      resources: actions,
+    });
+  }
+
+  // 4) Mọi bài đã đánh giá đều "Vững": gợi ý câu Vận dụng / thử thách của bài đang học hoặc bài tiếp theo trong chương trình
+  if (evaluatedCount > 0 && weakLessons.length === 0 && improvingLessons.length === 0 && recs.length < 3) {
+    const latestMastered = [...masteredLessons].sort((a, b) => b.lastAttemptAtMs - a.lastAttemptAtMs)[0];
+    if (latestMastered) {
+      const vdMatch = matchTeacherResourcesForLesson({
+        lessonKey: latestMastered.lessonKey,
+        chapterNo: latestMastered.chapterNo,
+        grade: g,
+        desiredLevels: ['van_dung'],
+        teacherLectures,
+        teacherPractices,
+        teacherPracticeExams,
+      });
+      recs.push({
+        type: 'challenge_vd',
+        lessonKey: latestMastered.lessonKey,
+        lessonTitleVi: latestMastered.titleVi,
+        lessonTitleEn: latestMastered.titleEn,
+        targetLevels: ['VD'],
+        remindTutorMode: false,
+        reasonVi: `Xuất sắc! Em đã nắm vững ${latestMastered.titleVi} (đúng ${latestMastered.correctQuestions}/${latestMastered.totalQuestions} câu, ${latestMastered.accuracyPct}%) – thử sức các câu Vận dụng trong đề ôn của thầy cô nhé!`,
+        reasonEn: `Awesome! You mastered ${latestMastered.titleEn} (${latestMastered.correctQuestions}/${latestMastered.totalQuestions}, ${latestMastered.accuracyPct}%) – challenge yourself with Application questions from your teacher's sets!`,
+        resources: [vdMatch.practice, vdMatch.lecture].filter(Boolean),
+      });
+
+      if (recs.length < 3 && latestMastered.lessonNo !== null) {
+        const catalogList = getCurriculumLessonList(g);
+        const nextEntry = catalogList.find((it) => it.lessonNo > latestMastered.lessonNo);
+        if (nextEntry) {
+          const nextMatch = matchTeacherResourcesForLesson({
+            lessonKey: nextEntry.lessonKey,
+            chapterNo: nextEntry.chapterNo,
+            grade: g,
+            desiredLevels: ['nhan_biet', 'thong_hieu'],
+            teacherLectures,
+            teacherPractices,
+            teacherPracticeExams,
+          });
+          recs.push({
+            type: 'next_lesson',
+            lessonKey: nextEntry.lessonKey,
+            lessonTitleVi: nextEntry.titleVi,
+            lessonTitleEn: nextEntry.titleEn,
+            targetLevels: ['NB', 'TH'],
+            remindTutorMode: false,
+            reasonVi: `Mọi bài đã làm đều đạt mức Vững – em có thể xem trước bài tiếp theo trong chương trình là ${nextEntry.titleVi} từ tài liệu thầy cô đã đăng nhé.`,
+            reasonEn: `All completed lessons are Mastered – preview the next lesson in the curriculum (${nextEntry.titleEn}) from your teacher's materials.`,
+            resources: [nextMatch.lecture, nextMatch.practice].filter(Boolean),
+          });
+        }
+      }
+    }
+  }
+
+  // 5) Nếu học sinh mới làm < 5 câu (Chưa đủ dữ liệu) và chưa có gợi ý nào ở trên
+  if (recs.length === 0) {
+    const partial = lessons.find((l) => l.masteryLevel === 'chua_du_du_lieu');
+    if (partial) {
+      const rem = Math.max(1, 5 - partial.totalQuestions);
+      const pMatch = matchTeacherResourcesForLesson({
+        lessonKey: partial.lessonKey,
+        chapterNo: partial.chapterNo,
+        grade: g,
+        desiredLevels: ['nhan_biet', 'thong_hieu'],
+        teacherLectures,
+        teacherPractices,
+        teacherPracticeExams,
+      });
+      recs.push({
+        type: 'collect_data',
+        lessonKey: partial.lessonKey,
+        lessonTitleVi: partial.titleVi,
+        lessonTitleEn: partial.titleEn,
+        targetLevels: ['NB', 'TH'],
+        remindTutorMode: false,
+        reasonVi: `Em mới làm ${partial.totalQuestions}/5 câu ở ${partial.titleVi} – hãy làm thêm ít nhất ${rem} câu trong đề Làm thử hoặc đề ôn của thầy cô để hệ thống đánh giá chính xác mức độ nắm vững nhé.`,
+        reasonEn: `You have completed ${partial.totalQuestions}/5 questions in ${partial.titleEn} – answer at least ${rem} more in your teacher's practice tests to unlock your mastery rating.`,
+        resources: [pMatch.practice, pMatch.lecture].filter(Boolean),
+      });
+    } else {
+      const samplePracticeExam = teacherPracticeExams[0];
+      const samplePractice = teacherPractices.find((p) => !p.grade || p.grade === 'all' || Number(p.grade) === g);
+      const sampleLecture = teacherLectures.find((l) => !l.grade || l.grade === 'all' || Number(l.grade) === g);
+      const starterResources = [];
+      if (sampleLecture) starterResources.push({ kind: 'lecture', id: sampleLecture.id, title: sampleLecture.title });
+      if (samplePracticeExam) starterResources.push({ kind: 'practice_exam', id: samplePracticeExam.id, title: samplePracticeExam.title });
+      else if (samplePractice) starterResources.push({ kind: 'practice', id: samplePractice.id, title: samplePractice.title });
+      recs.push({
+        type: 'starter',
+        lessonKey: `${g}:starter`,
+        lessonTitleVi: `Toán ${g}`,
+        lessonTitleEn: `Grade ${g} Math`,
+        targetLevels: ['NB', 'TH'],
+        remindTutorMode: true,
+        reasonVi: `Em chưa có bài làm nào trong 30 ngày qua – hãy bắt đầu với bài giảng Phần 1 hoặc một đề Làm thử của thầy cô giao cho khối ${g} nhé!`,
+        reasonEn: `No practice records in the last 30 days – start with a Part 1 lesson or a teacher-assigned Practice test for Grade ${g}!`,
+        resources: starterResources,
+      });
+    }
+  }
+
+  return recs.slice(0, 3);
+}
+
+export async function computeStudentMasteryReport({
+  studentId,
+  studentName = '',
+  className = '',
+  grade = 9,
+  practiceResults = [],
+  activityLog = [],
+  weeklyGoal = 3,
+  teacherLectures = [],
+  teacherPractices = [],
+  examsOverride = null,
+  attemptsOverride = null,
+  nowMs = Date.now(),
+}) {
+  const cleanSid = String(studentId || '').trim();
+  const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const allExams = Array.isArray(examsOverride) ? examsOverride : await dbListExams();
+  const examsById = new Map(allExams.map((e) => [e.id, e]));
+
+  let studentAttempts = [];
+  if (Array.isArray(attemptsOverride)) {
+    studentAttempts = attemptsOverride.filter((a) => a.studentId === cleanSid && a.status === 'submitted');
+  } else if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetch(
+      `/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(cleanSid)}&status=eq.submitted&order=submitted_at.desc&select=*`
+    );
+    studentAttempts = Array.isArray(rows) ? rows.map(mapAttemptRow) : [];
+  } else {
+    studentAttempts = readAttemptsStore().filter((a) => a.studentId === cleanSid && a.status === 'submitted');
+  }
+
+  const lessons = aggregateStudentLessonsFromRecords({
+    grade: g,
+    studentAttempts,
+    examsById,
+    practiceResults,
+    nowMs,
+  });
+
+  const recommendations = buildDailyStudyRecommendations({
+    lessons,
+    grade: g,
+    studentClass: className,
+    teacherLectures,
+    teacherPractices,
+    allExams,
+    nowMs,
+  });
+
+  const streak = computeStudyStreakVN({
+    activityLog,
+    examAttempts: studentAttempts,
+    practiceResults,
+    weeklyGoal,
+    nowMs,
+  });
+
+  return {
+    ok: true,
+    windowDays: 30,
+    student: {
+      id: cleanSid,
+      full_name: studentName,
+      class_name: className,
+      grade: g,
+    },
+    lessons,
+    recommendations,
+    streak,
+  };
+}
+
+export async function computeClassMasteryMatrix({
+  className = '',
+  grade = null,
+  students = [],
+  batchPracticeByUser = new Map(),
+  onlyNeedSupport = false,
+  examsOverride = null,
+  attemptsOverride = null,
+  nowMs = Date.now(),
+}) {
+  const cleanClass = String(className || '').trim();
+  const parsedClassGrade = cleanClass.match(/^([6-9])\//) ? Number(cleanClass[0]) : null;
+  const resolvedGrade = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : (parsedClassGrade || 9);
+
+  const roster = (Array.isArray(students) ? students : [])
+    .filter((s) => {
+      if (!s || s.role === 'admin' || s.hidden_from_roster) return false;
+      const sCls = String(s.class_name || '').trim();
+      if (cleanClass) return sCls === cleanClass;
+      if (grade) return sCls.startsWith(`${resolvedGrade}/`);
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const cmpCls = String(a.class_name || '').localeCompare(String(b.class_name || ''), 'vi', { numeric: true });
+      if (cmpCls !== 0) return cmpCls;
+      return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'vi');
+    });
+
+  const allExams = Array.isArray(examsOverride) ? examsOverride : await dbListExams();
+  const examsById = new Map(allExams.map((e) => [e.id, e]));
+  const allSubmitted = Array.isArray(attemptsOverride) ? attemptsOverride : await dbListSubmittedAttempts();
+  const attemptsByStudent = new Map();
+  for (const att of allSubmitted) {
+    if (!att || att.status !== 'submitted') continue;
+    if (!attemptsByStudent.has(att.studentId)) attemptsByStudent.set(att.studentId, []);
+    attemptsByStudent.get(att.studentId).push(att);
+  }
+
+  const lessonColsMap = new Map();
+  // Đưa sẵn các bài từ đề giao cho lớp để bảng luôn hiển thị cột bài dù lớp mới bắt đầu làm
+  for (const ex of allExams) {
+    if (Number(ex.grade) !== resolvedGrade) continue;
+    if (cleanClass && Array.isArray(ex.assignedClasses) && ex.assignedClasses.length > 0 && !ex.assignedClasses.includes(cleanClass)) {
+      continue;
+    }
+    for (const q of ex.questions || []) {
+      const info = normalizeLessonByCurriculum(q.lesson, ex.grade || resolvedGrade, ex.title);
+      if (!lessonColsMap.has(info.lessonKey)) lessonColsMap.set(info.lessonKey, info);
+    }
+  }
+
+  const studentRows = roster.map((stu) => {
+    const stuGrade = String(stu.class_name || '').match(/^([6-9])\//) ? Number(String(stu.class_name)[0]) : resolvedGrade;
+    const bundle = batchPracticeByUser.get(stu.id) || { practice_results: [] };
+    const lessons = aggregateStudentLessonsFromRecords({
+      grade: stuGrade,
+      studentAttempts: attemptsByStudent.get(stu.id) || [],
+      examsById,
+      practiceResults: bundle.practice_results || [],
+      nowMs,
+    });
+    const cells = {};
+    let totalQuestions = 0;
+    let correctQuestions = 0;
+    let weakLessonsCount = 0;
+    let improvingLessonsCount = 0;
+    let masteredLessonsCount = 0;
+
+    for (const les of lessons) {
+      cells[les.lessonKey] = les;
+      totalQuestions += les.totalQuestions;
+      correctQuestions += les.correctQuestions;
+      if (les.masteryLevel === 'can_cung_co') weakLessonsCount += 1;
+      else if (les.masteryLevel === 'dang_tien_bo') improvingLessonsCount += 1;
+      else if (les.masteryLevel === 'vung') masteredLessonsCount += 1;
+      if (!lessonColsMap.has(les.lessonKey)) {
+        lessonColsMap.set(les.lessonKey, {
+          lessonKey: les.lessonKey,
+          grade: les.grade,
+          lessonNo: les.lessonNo,
+          chapterNo: les.chapterNo,
+          titleVi: les.titleVi,
+          titleEn: les.titleEn,
+          shortLabelVi: les.shortLabelVi,
+          shortLabelEn: les.shortLabelEn,
+        });
+      }
+    }
+
+    const overallAccuracyPct = totalQuestions > 0 ? Math.round((correctQuestions / totalQuestions) * 100) : 0;
+    const needsSupport = weakLessonsCount > 0 || (totalQuestions >= 5 && overallAccuracyPct < 50);
+
+    return {
+      id: stu.id,
+      full_name: stu.full_name,
+      class_name: stu.class_name || '',
+      totalQuestions,
+      correctQuestions,
+      overallAccuracyPct,
+      weakLessonsCount,
+      improvingLessonsCount,
+      masteredLessonsCount,
+      needsSupport,
+      cells,
+    };
+  });
+
+  const lessonsCols = [...lessonColsMap.values()].sort((a, b) => {
+    if (a.lessonNo !== null && b.lessonNo !== null) return a.lessonNo - b.lessonNo;
+    if (a.lessonNo !== null) return -1;
+    if (b.lessonNo !== null) return 1;
+    return String(a.titleVi || '').localeCompare(String(b.titleVi || ''), 'vi');
+  });
+
+  const filteredStudents = onlyNeedSupport ? studentRows.filter((s) => s.needsSupport) : studentRows;
+
+  return {
+    ok: true,
+    windowDays: 30,
+    className: cleanClass,
+    grade: resolvedGrade,
+    lessons: lessonsCols,
+    students: filteredStudents,
+    summary: {
+      totalStudents: studentRows.length,
+      needSupportCount: studentRows.filter((s) => s.needsSupport).length,
+    },
   };
 }
