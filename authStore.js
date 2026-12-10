@@ -794,7 +794,8 @@ export async function loadUserCloudData(userId) {
 }
 
 export async function syncUserCloudData(userId, payload = {}) {
-  const { settings, newMessages, newPractice, newActivity } = payload;
+  const { settings, newMessages, newPractice, practiceResult, newActivity } = payload;
+  const practiceEntry = newPractice || practiceResult;
 
   if (isSupabaseConfigured()) {
     if (userId === 'admin_root') {
@@ -857,10 +858,19 @@ export async function syncUserCloudData(userId, payload = {}) {
         });
       }
     }
-    if (newPractice) {
+    if (practiceEntry) {
+      const pDetails = {
+        ...(practiceEntry.details && typeof practiceEntry.details === 'object' ? practiceEntry.details : {}),
+      };
+      if (practiceEntry.total !== undefined && pDetails.total === undefined) pDetails.total = practiceEntry.total;
       await supaFetch('/rest/v1/practice_results', {
         method: 'POST',
-        body: { user_id: userId, title: String(newPractice.title || 'Luyện tập'), score: newPractice.score ?? null, details: newPractice.details || {} },
+        body: {
+          user_id: userId,
+          title: String(practiceEntry.title || pDetails.summary || practiceEntry.practice_id || 'Luyện tập'),
+          score: practiceEntry.score ?? null,
+          details: pDetails,
+        },
       });
     }
     if (newActivity) {
@@ -874,23 +884,69 @@ export async function syncUserCloudData(userId, payload = {}) {
 
   const store = readLocalCloud();
   if (settings) {
-    store.settings[userId] = { ...settings, updated_at: new Date().toISOString() };
+    const prevGoal = store.settings[userId]?.weekly_goal;
+    store.settings[userId] = { ...(prevGoal ? { weekly_goal: prevGoal } : {}), ...settings, updated_at: new Date().toISOString() };
   }
   if (Array.isArray(newMessages) && newMessages.length > 0) {
     store.messages[userId] = store.messages[userId] || [];
     newMessages.forEach((m) => store.messages[userId].push({ ...m, created_at: new Date().toISOString() }));
     if (store.messages[userId].length > 60) store.messages[userId] = store.messages[userId].slice(-60);
   }
-  if (newPractice) {
+  if (practiceEntry) {
     store.practice_results[userId] = store.practice_results[userId] || [];
-    store.practice_results[userId].unshift({ ...newPractice, created_at: new Date().toISOString() });
+    store.practice_results[userId].unshift({
+      ...practiceEntry,
+      title: String(practiceEntry.title || practiceEntry.details?.summary || practiceEntry.practice_id || 'Luyện tập'),
+      created_at: practiceEntry.created_at || new Date().toISOString(),
+    });
   }
   if (newActivity) {
     store.activity_log[userId] = store.activity_log[userId] || [];
-    store.activity_log[userId].unshift({ ...newActivity, created_at: new Date().toISOString() });
+    store.activity_log[userId].unshift({ ...newActivity, created_at: newActivity.created_at || new Date().toISOString() });
   }
   writeLocalCloud(store);
   return { ok: true };
+}
+
+export async function getStudentWeeklyGoal(userId) {
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return 3;
+  if (isSupabaseConfigured()) {
+    try {
+      const r = await supaFetch(`/rest/v1/app_config?key=eq.${encodeURIComponent(`student_goal:${cleanId}`)}&select=value&limit=1`);
+      const val = Array.isArray(r.data) && r.data[0]?.value?.weekly_goal;
+      if ([2, 3, 5].includes(Number(val))) return Number(val);
+    } catch {}
+    return 3;
+  }
+  const store = readLocalCloud();
+  const val = store.settings?.[cleanId]?.weekly_goal;
+  return [2, 3, 5].includes(Number(val)) ? Number(val) : 3;
+}
+
+export async function setStudentWeeklyGoal(userId, rawGoal) {
+  const cleanId = String(userId || '').trim();
+  const goal = Number(rawGoal);
+  if (!cleanId) return { ok: false, status: 401, message: 'Chưa đăng nhập' };
+  if (![2, 3, 5].includes(goal)) {
+    return { ok: false, status: 400, message: 'Mục tiêu tuần chỉ nhận 2, 3 hoặc 5 buổi.' };
+  }
+  if (isSupabaseConfigured()) {
+    await supaFetch('/rest/v1/app_config', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates' },
+      body: {
+        key: `student_goal:${cleanId}`,
+        value: { weekly_goal: goal },
+        updated_at: new Date().toISOString(),
+      },
+    });
+    return { ok: true, weeklyGoal: goal };
+  }
+  const store = readLocalCloud();
+  store.settings[cleanId] = { ...(store.settings[cleanId] || {}), weekly_goal: goal, updated_at: new Date().toISOString() };
+  writeLocalCloud(store);
+  return { ok: true, weeklyGoal: goal };
 }
 
 export async function changeUserPassword(userId, newPassword, oldPassword = '') {
