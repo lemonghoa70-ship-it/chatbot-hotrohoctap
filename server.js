@@ -36,6 +36,8 @@ import {
   adminSetStudentHidden,
   findDuplicateStudentGroups,
   checkAndIncrementRateLimit,
+  getStudentWeeklyGoal,
+  setStudentWeeklyGoal,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
@@ -66,6 +68,8 @@ import {
   getEssayGradingList,
   saveEssayAiProposal,
   confirmEssayGrade,
+  computeStudentMasteryReport,
+  computeClassMasteryMatrix,
 } from './examMode.js';
 import { createRequire } from 'module';
 import vm from 'vm';
@@ -2251,6 +2255,71 @@ export async function handleRequest(req, res) {
         }
         return sendJson(res, 200, updated);
       }
+    }
+
+    // API CÁ NHÂN HÓA ÔN TẬP: GET /api/student/mastery, POST /api/student/weekly-goal, GET /api/admin/mastery
+    if (req.method === 'GET' && pathname === '/api/student/mastery') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
+      const reqStudentId = String(parsedUrl.query?.student_id || '').trim();
+      if (reqStudentId && reqStudentId !== auth.userId) {
+        return sendJson(res, 403, { ok: false, message: 'Không được phép xem dữ liệu học tập của học sinh khác.' });
+      }
+      const accountGrade = parseGradeFromClassName(auth.profile?.class_name);
+      const reqGrade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+      const grade = accountGrade || ([6, 7, 8, 9].includes(reqGrade) ? reqGrade : 9);
+      const [cloudBundle, weeklyGoal, teacherLectures, teacherPractices] = await Promise.all([
+        loadUserCloudData(auth.userId),
+        getStudentWeeklyGoal(auth.userId),
+        listLectures(),
+        listPractices(),
+      ]);
+      const report = await computeStudentMasteryReport({
+        studentId: auth.userId,
+        studentName: auth.profile?.full_name || '',
+        className: auth.profile?.class_name || '',
+        grade,
+        practiceResults: cloudBundle?.practice_results || [],
+        activityLog: cloudBundle?.activity_log || [],
+        weeklyGoal,
+        teacherLectures,
+        teacherPractices,
+      });
+      return sendJson(res, 200, report);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/student/weekly-goal') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
+      const body = await readRequestBody(req);
+      const saved = await setStudentWeeklyGoal(auth.userId, body.weekly_goal);
+      if (!saved.ok) return sendJson(res, saved.status || 400, saved);
+      return sendJson(res, 200, saved);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/admin/mastery') {
+      const adminAuth = await requireAdminAuth(req, res);
+      if (!adminAuth) return;
+      const className = String(parsedUrl.query?.class || parsedUrl.query?.class_name || '').trim();
+      const gradeParam = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+      const onlyNeedSupport = String(parsedUrl.query?.need_support || '') === '1';
+      const students = await adminListStudents();
+      const scopedStudents = students.filter((s) => {
+        if (!s || s.hidden_from_roster) return false;
+        const sCls = String(s.class_name || '').trim();
+        if (className) return sCls === className;
+        if (gradeParam) return sCls.startsWith(`${gradeParam}/`);
+        return true;
+      });
+      const batchPracticeByUser = await loadBatchStudentReportData(scopedStudents.map((s) => s.id));
+      const matrix = await computeClassMasteryMatrix({
+        className,
+        grade: gradeParam,
+        students,
+        batchPracticeByUser,
+        onlyNeedSupport,
+      });
+      return sendJson(res, 200, matrix);
     }
 
     // API QUẢN TRỊ (BẮT BUỘC VAI TRÒ ADMIN PHÍA SERVER)
