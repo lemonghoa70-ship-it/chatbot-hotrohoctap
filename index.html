@@ -4222,6 +4222,14 @@ Mức độ: VD</div>
             <td class="px-2.5 py-1.5 text-center">${mark}</td>
           </tr>`;
         }).join('');
+        const isUnverified = v.status !== 'VERIFIED_CORRECT' && v.status !== 'VERIFIED_ERROR';
+        if (isUnverified) {
+          // Dạng bài máy chưa tính số được (hình học, phương trình, lời văn...): chỉ hiện 1 dòng ghi chú, không hiện bảng toàn dấu "—"
+          verifyTableHtml = `
+          <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+            🔍 ${escapeHtml(currentLang === 'vi' ? 'Bộ kiểm tra số (math.js): dạng bài này chưa kiểm chứng tự động — nhận xét dựa trên Giáo viên AI.' : 'Numeric checker (math.js): this problem type is not auto-verified — feedback is from the AI teacher.')}
+          </div>`;
+        } else {
         verifyTableHtml = `
           <div class="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4243,6 +4251,7 @@ Mức độ: VD</div>
             </div>
           </div>
         `;
+        }
       }
 
       div.innerHTML = `
@@ -4465,7 +4474,8 @@ Mức độ: VD</div>
           { left: '\\(', right: '\\)', display: false }
         ],
         ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-        throwOnError: false
+        throwOnError: false,
+        macros: { '\\overparen': '\\overset{\\frown}{#1}' }
       };
       if (typeof renderMathInElement === 'function') {
         renderMathInElement(el, opts);
@@ -6544,7 +6554,8 @@ Mức độ: VD</div>
             { left: '$$', right: '$$', display: true },
             { left: '$', right: '$', display: false }
           ],
-          throwOnError: false
+          throwOnError: false,
+          macros: { '\\overparen': '\\overset{\\frown}{#1}' }
         });
       }
     }
@@ -6585,7 +6596,7 @@ Mức độ: VD</div>
           <div class="text-xs text-slate-500">${item.example_vi || ''}</div>
         `;
         if (typeof renderMathInElement === 'function') {
-          renderMathInElement(content, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+          renderMathInElement(content, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false, macros: { '\\overparen': '\\overset{\\frown}{#1}' } });
         }
       }
     }
@@ -10850,7 +10861,7 @@ Mức độ: VD</div>
       const sel = document.getElementById('adm-mastery-class-select');
       if (!sel) return;
       if (sel.options.length === 0) {
-        const opts = ['<option value="">Tất cả lớp</option>'];
+        const opts = ['<option value="">— Chọn lớp —</option>'];
         SCHOOL_GRADES.forEach(g => {
           getClassesForGrade(g).forEach(cls => {
             opts.push(`<option value="${cls}">${cls}</option>`);
@@ -10866,6 +10877,10 @@ Mức độ: VD</div>
       const sel = document.getElementById('adm-mastery-class-select');
       if (!wrap || !getAuthToken()) return;
       const cls = sel ? sel.value : '';
+      if (!cls) {
+        wrap.innerHTML = '<p class="p-4 text-center text-slate-500 italic">Thầy cô chọn một lớp để xem bảng mức độ nắm vững (tải từng lớp để máy chủ không bị quá tải).</p>';
+        return;
+      }
       wrap.innerHTML = '<p class="p-4 text-center text-slate-400 italic">Đang tải bảng mức độ nắm vững...</p>';
       try {
         const qs = cls ? `?class=${encodeURIComponent(cls)}` : '';
