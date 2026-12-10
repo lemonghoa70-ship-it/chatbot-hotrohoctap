@@ -31,12 +31,48 @@ Lời giải: $2x = 5 \\Rightarrow x = 2,5$.
 Câu 4 (Tham số). Giải phương trình $x^2 - {s}x + {p} = 0$. Nghiệm từ -5 đến 5.`;
 
 export const SAMPLE_EXCEL_ROWS = [
-  ['Loại câu', 'Nội dung', 'A', 'B', 'C', 'D', 'Đáp án', 'Lời giải'],
-  ['Trắc nghiệm', 'Nghiệm của phương trình $x^2 - 5x + 6 = 0$ là:', '$x=-2; x=-3$', '$x=1; x=6$', '$x=2; x=3$', '$x=-1; x=6$', 'C', 'Phân tích $(x-2)(x-3)=0$.'],
-  ['Đúng/Sai', 'Cho hàm số $y = 2x - 4$. Các khẳng định sau:', 'Cắt trục tung tại $(0; -4)$', 'Nghịch biến trên $\\mathbb{R}$', 'Đi qua điểm $A(2; 0)$', 'Hệ số góc bằng $-4$', 'Đ, S, Đ, S', 'Hệ số góc $a = 2 > 0$ nên đồng biến.'],
-  ['Trả lời ngắn', 'Tìm $x$ biết $2x - 5 = 0$.', '', '', '', '', '2,5', '$x = 5/2 = 2,5$.'],
-  ['Tham số', 'Giải phương trình $x^2 - {s}x + {p} = 0$', '', '', '', '', '-5..5', 'Sinh nghiệm nguyên ngẫu nhiên theo mã đề.'],
+  ['Loại câu', 'Nội dung', 'A', 'B', 'C', 'D', 'Đáp án', 'Lời giải', 'Bài', 'Mức độ'],
+  ['Trắc nghiệm', 'Nghiệm của phương trình $x^2 - 5x + 6 = 0$ là:', '$x=-2; x=-3$', '$x=1; x=6$', '$x=2; x=3$', '$x=-1; x=6$', 'C', 'Phân tích $(x-2)(x-3)=0$.', 'Bài 19. Phương trình bậc hai một ẩn', 'NB'],
+  ['Đúng/Sai', 'Cho hàm số $y = 2x - 4$. Các khẳng định sau:', 'Cắt trục tung tại $(0; -4)$', 'Nghịch biến trên $\\mathbb{R}$', 'Đi qua điểm $A(2; 0)$', 'Hệ số góc bằng $-4$', 'Đ, S, Đ, S', 'Hệ số góc $a = 2 > 0$ nên đồng biến.', 'Bài 28. Hàm số bậc nhất và đồ thị của hàm số bậc nhất', 'TH'],
+  ['Trả lời ngắn', 'Tìm $x$ biết $2x - 5 = 0$.', '', '', '', '', '2,5', '$x = 5/2 = 2,5$.', 'Bài 25. Phương trình bậc nhất một ẩn', 'TH'],
+  ['Tham số', 'Giải phương trình $x^2 - {s}x + {p} = 0$', '', '', '', '', '-5..5', 'Sinh nghiệm nguyên ngẫu nhiên theo mã đề.', 'Bài 19. Phương trình bậc hai một ẩn', 'VD'],
 ];
+
+export function getDefaultQuestionLevel(qType) {
+  if (qType === 'true_false' || qType === 'short_answer') return 'thong_hieu';
+  if (qType === 'essay') return 'van_dung';
+  return 'nhan_biet';
+}
+
+export function normalizeQuestionLevel(rawLevel, qType = 'static') {
+  const raw = String(rawLevel || '').trim();
+  if (!raw) return getDefaultQuestionLevel(qType);
+  const clean = raw
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_]+/g, ' ')
+    .trim();
+  if (clean === 'nb' || clean === 'nhan_biet' || clean === 'nhan biet' || clean === 'recognition') {
+    return 'nhan_biet';
+  }
+  if (clean === 'th' || clean === 'thong_hieu' || clean === 'thong hieu' || clean === 'understanding') {
+    return 'thong_hieu';
+  }
+  if (
+    clean === 'vd' ||
+    clean === 'vdc' ||
+    clean === 'van_dung' ||
+    clean === 'van dung' ||
+    clean === 'van dung cao' ||
+    clean === 'van_dung_cao' ||
+    clean === 'application'
+  ) {
+    return 'van_dung';
+  }
+  return getDefaultQuestionLevel(qType);
+}
 
 function decodeXmlEntities(str) {
   return String(str || '')
@@ -335,6 +371,8 @@ export function parseExamText(rawText, imageMap = []) {
     let gradingGuide = '';
     let maxScore = null;
     let image = '';
+    let lesson = '';
+    let explicitLevel = '';
     const bodyLines = [];
     let inExplanation = false;
     let inGradingGuide = false;
@@ -369,6 +407,16 @@ export function parseExamText(rawText, imageMap = []) {
         }
         continue;
       }
+      const lessonMatch = l.match(/^(?:Bài|Bai|Bài học|Bai hoc)\s*:\s*(.+)$/i);
+      if (lessonMatch) {
+        lesson = lessonMatch[1].trim();
+        continue;
+      }
+      const levelMatch = l.match(/^(?:Mức độ|Muc do)\s*:\s*(.+)$/i);
+      if (levelMatch) {
+        explicitLevel = levelMatch[1].trim();
+        continue;
+      }
       const scoreMatch = l.match(/^(?:Điểm|Diem)\s*:\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:điểm|diem|đ|d)?$/i);
       if (scoreMatch && !inExplanation && !inGradingGuide) {
         const num = Number(scoreMatch[1].replace(',', '.'));
@@ -396,7 +444,13 @@ export function parseExamText(rawText, imageMap = []) {
       }
     }
 
-    const withImage = (qObj) => (image ? { ...qObj, image } : qObj);
+    const withMeta = (qObj) => {
+      const resolvedLevel = normalizeQuestionLevel(explicitLevel, qObj.type);
+      const out = { ...qObj, level: resolvedLevel };
+      if (lesson) out.lesson = lesson;
+      if (image) out.image = image;
+      return out;
+    };
 
     // Detect type if not explicitly tagged
     let qType = blk.typeHint;
@@ -413,7 +467,7 @@ export function parseExamText(rawText, imageMap = []) {
     }
 
     if (qType === 'essay') {
-      return withImage({
+      return withMeta({
         id: `q_${idx + 1}`,
         type: 'essay',
         level: 'van_dung',
@@ -444,7 +498,7 @@ export function parseExamText(rawText, imageMap = []) {
           promptLines.push(l);
         }
       }
-      return withImage({
+      return withMeta({
         id: `q_${idx + 1}`,
         type: 'true_false',
         prompt: promptLines.join(' ').trim(),
@@ -465,7 +519,7 @@ export function parseExamText(rawText, imageMap = []) {
           promptLines.push(l);
         }
       }
-      return withImage({
+      return withMeta({
         id: `q_${idx + 1}`,
         type: 'short_answer',
         prompt: promptLines.join(' ').trim(),
@@ -485,7 +539,7 @@ export function parseExamText(rawText, imageMap = []) {
         maxRoot = Number(rangeMatch[2]);
         fullPrompt = (fullPrompt.slice(0, rangeMatch.index) + fullPrompt.slice(rangeMatch.index + rangeMatch[0].length)).trim();
       }
-      return withImage({
+      return withMeta({
         id: `q_${idx + 1}`,
         type: 'param_quadratic',
         prompt: fullPrompt,
@@ -525,7 +579,7 @@ export function parseExamText(rawText, imageMap = []) {
         }
       }
     }
-    return withImage({
+    return withMeta({
       id: `q_${idx + 1}`,
       type: 'static',
       prompt: promptLines.join(' ').trim(),
@@ -563,7 +617,18 @@ export function parseExamExcelRows(rows) {
     return { questions: [], errors: [{ questionIndex: 0, questionNumber: 1, message: 'File Excel trống.' }] };
   }
   const firstRow = rows[0].map((c) => String(c || '').trim().toLowerCase());
-  const startIdx = (firstRow[0].includes('loại') || firstRow[0].includes('loai') || firstRow[1]?.includes('nội dung') || firstRow[1]?.includes('noi dung')) ? 1 : 0;
+  const hasHeader = firstRow[0].includes('loại') || firstRow[0].includes('loai') || firstRow[1]?.includes('nội dung') || firstRow[1]?.includes('noi dung');
+  const startIdx = hasHeader ? 1 : 0;
+
+  let lessonColIdx = 8;
+  let levelColIdx = 9;
+  if (hasHeader) {
+    const normHdr = (s) => s.replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const foundLesson = firstRow.findIndex((h, i) => i >= 8 && /^(bai|bai hoc|lesson)$/.test(normHdr(h)));
+    const foundLevel = firstRow.findIndex((h, i) => i >= 8 && /^(muc do|level)$/.test(normHdr(h)));
+    if (foundLesson >= 0) lessonColIdx = foundLesson;
+    if (foundLevel >= 0) levelColIdx = foundLevel;
+  }
 
   const questions = [];
   for (let r = startIdx; r < rows.length; r++) {
@@ -577,9 +642,16 @@ export function parseExamExcelRows(rows) {
     const colD = String(row[5] ?? '').trim();
     const rawAns = String(row[6] ?? '').trim();
     const explanation = String(row[7] ?? '').trim();
+    const rawLesson = lessonColIdx >= 0 ? String(row[lessonColIdx] ?? '').trim() : '';
+    const rawLevel = levelColIdx >= 0 ? String(row[levelColIdx] ?? '').trim() : '';
 
     const qType = normalizeQuestionHeaderType(rawType) || 'static';
     const qIdx = questions.length;
+    const attachExcelMeta = (qObj) => {
+      const out = { ...qObj, level: normalizeQuestionLevel(rawLevel, qType) };
+      if (rawLesson) out.lesson = rawLesson;
+      return out;
+    };
 
     if (qType === 'true_false') {
       const options = [colA, colB, colC, colD].filter((x) => x !== '');
@@ -589,23 +661,23 @@ export function parseExamExcelRows(rows) {
         .filter(Boolean);
       const expanded = tokens.length === 1 && tokens[0].length === 4 ? tokens[0].split('') : tokens;
       const correctBooleans = options.map((_, i) => parseBoolToken(expanded[i]));
-      questions.push({
+      questions.push(attachExcelMeta({
         id: `q_${qIdx + 1}`,
         type: 'true_false',
         prompt,
         options,
         correctBooleans,
         explanation,
-      });
+      }));
     } else if (qType === 'short_answer') {
-      questions.push({
+      questions.push(attachExcelMeta({
         id: `q_${qIdx + 1}`,
         type: 'short_answer',
         prompt,
         options: [],
         correctAnswer: rawAns,
         explanation,
-      });
+      }));
     } else if (qType === 'param_quadratic') {
       let minRoot = -5;
       let maxRoot = 5;
@@ -614,7 +686,7 @@ export function parseExamExcelRows(rows) {
         minRoot = Number(rm[1]);
         maxRoot = Number(rm[2]);
       }
-      questions.push({
+      questions.push(attachExcelMeta({
         id: `q_${qIdx + 1}`,
         type: 'param_quadratic',
         prompt,
@@ -624,7 +696,15 @@ export function parseExamExcelRows(rows) {
         options: [],
         correctIndex: 0,
         explanation,
-      });
+      }));
+    } else if (qType === 'essay') {
+      questions.push(attachExcelMeta({
+        id: `q_${qIdx + 1}`,
+        type: 'essay',
+        prompt,
+        gradingGuide: rawAns,
+        explanation,
+      }));
     } else {
       const options = [colA, colB, colC, colD].filter((x) => x !== '');
       let correctIndex = -1;
@@ -634,14 +714,14 @@ export function parseExamExcelRows(rows) {
       } else if (/^[1-4]$/.test(ansUpper)) {
         correctIndex = Number(ansUpper) - 1;
       }
-      questions.push({
+      questions.push(attachExcelMeta({
         id: `q_${qIdx + 1}`,
         type: 'static',
         prompt,
         options,
         correctIndex,
         explanation,
-      });
+      }));
     }
   }
 
@@ -661,6 +741,8 @@ export function buildSampleExcelArrayBuffer() {
     { wch: 22 },
     { wch: 14 },
     { wch: 30 },
+    { wch: 36 },
+    { wch: 10 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Mau_De_Kiem_Tra');
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
