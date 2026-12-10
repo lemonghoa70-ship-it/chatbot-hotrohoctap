@@ -156,16 +156,24 @@ function writeLocalCloud(store) {
 async function supaFetch(endpoint, { method = 'GET', body = null, useServiceRole = true, bearer = null, headers = {} } = {}) {
   const url = `${process.env.SUPABASE_URL.replace(/\/$/, '')}${endpoint}`;
   const key = useServiceRole ? process.env.SUPABASE_SERVICE_ROLE_KEY : process.env.SUPABASE_ANON_KEY;
-  const resp = await fetch(url, {
-    method,
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${bearer || key}`,
-      'Content-Type': 'application/json',
-      ...headers,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method,
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${bearer || key}`,
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      // Không để một truy vấn treo làm cả hàm Vercel quá 60 giây
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (err) {
+    console.warn('[supaFetch] lỗi mạng/quá thời gian:', endpoint.split('?')[0], err?.name || err);
+    return { ok: false, status: 504, data: { message: 'Supabase timeout' } };
+  }
   const text = await resp.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text }; }
@@ -420,6 +428,9 @@ export async function loginStudent({ fullName, className, password }) {
 
   if (isSupabaseConfigured()) {
     const pr = await supaFetch(`/rest/v1/profiles?role=eq.student&ho_ten_chuan_hoa=eq.${encodeURIComponent(lookup)}&class_name=eq.${encodeURIComponent(cls)}&select=*`);
+    if (!pr.ok && (pr.status === 429 || pr.status >= 500)) {
+      return { ok: false, status: 503, message: 'Hệ thống đang đông, em chờ khoảng 1 phút rồi đăng nhập lại nhé (không phải sai mật khẩu).' };
+    }
     const profile = Array.isArray(pr.data) ? pr.data[0] : null;
     if (!profile || !profile.auth_email) {
       return { ok: false, status: 401, message: 'Sai họ tên, lớp hoặc mật khẩu' };
@@ -429,6 +440,9 @@ export async function loginStudent({ fullName, className, password }) {
       useServiceRole: false,
       body: { email: profile.auth_email, password: pw },
     });
+    if (r.status === 429 || r.status >= 500) {
+      return { ok: false, status: 503, message: 'Hệ thống đang đông, em chờ khoảng 1 phút rồi đăng nhập lại nhé (không phải sai mật khẩu).' };
+    }
     if (!r.ok || !r.data?.access_token) {
       return { ok: false, status: 401, message: 'Sai họ tên, lớp hoặc mật khẩu' };
     }
