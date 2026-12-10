@@ -2676,3 +2676,269 @@ test('47. Admin login & lecture upload in EN/Bilingual modes work end-to-end und
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test('48. Human-in-the-loop AI wrong-answer reports: valid submit (no raw image), missing reason rejected (400), >10/hour rate limit (429), student blocked from admin APIs (401/403), teacher conclusion & next-login notification', async () => {
+  const http = (await import('node:http')).default;
+  const server = (await import('../server.js')).default;
+
+  // 1) Verify UI modal (no alert/confirm), i18n dictionary D entries, KaTeX queue & SQL schema
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const schemaSql = fs.readFileSync(path.join(ROOT, 'supabase_schema.sql'), 'utf8');
+  assert.match(schemaSql, /create table if not exists public\.ai_reports/i);
+  assert.match(schemaSql, /idx_ai_reports_status_created/i);
+
+  assert.ok(html.includes('id="ai-report-modal"'));
+  assert.ok(html.includes('id="admin-ai-reports-section"'));
+  assert.ok(html.includes('🛟 Hàng chờ kiểm duyệt câu trả lời AI'));
+  assert.ok(html.includes('"⚠️ Báo AI sai": "⚠️ Report a wrong answer"'));
+  assert.ok(html.includes('"AI sai – đã giải thích lại cho học sinh": "AI wrong – re-explained to student"'));
+  assert.ok(html.includes('"AI đúng – học sinh hiểu nhầm": "AI right – student misunderstood"'));
+  assert.ok(html.includes('"Đã sửa quy tắc cho AI": "Updated AI rules"'));
+  assert.ok(html.includes('exportAdminAiReportsCsv()'));
+
+  const modalFnsMatch = html.match(/function openAiReportModal[\s\S]*?function getAiReportConclusionLabel/);
+  assert.ok(modalFnsMatch, 'Expected openAiReportModal..submitAiReportModal in index.html');
+  assert.equal(/\b(alert|confirm|prompt)\s*\(/.test(modalFnsMatch[0]), false, 'Report modal must not use browser alert/confirm/prompt');
+
+  const i18nScriptMatch = html.match(/<script id="ui-i18n-layer">([\s\S]*?)<\/script>/);
+  assert.ok(i18nScriptMatch);
+  assert.doesNotThrow(() => new Function(i18nScriptMatch[1]));
+
+  // Snapshot local ai_reports.json so test leaves existing data untouched
+  const reportsFilePath = path.join(ROOT, 'data', 'ai_reports.json');
+  const hadReportsFile = fs.existsSync(reportsFilePath);
+  const origReportsJson = hadReportsFile ? fs.readFileSync(reportsFilePath, 'utf8') : null;
+
+  const uniqName = `Trần Kiểm Duyệt ${Date.now().toString().slice(-5)}`;
+  const reg = await registerStudent({ fullName: uniqName, className: '9/4', password: 'pw123456', approved: true });
+  assert.equal(reg.ok, true);
+  const studentUid = reg.profile.id;
+  const stuLogin = await loginStudent({ fullName: uniqName, className: '9/4', password: 'pw123456' });
+  assert.equal(stuLogin.ok, true);
+  const studentToken = stuLogin.token;
+
+  const admLogin = await loginAdmin({
+    email: 'admin',
+    password: process.env.ADMIN_PASSWORD || 'hiepphuoc2026',
+  });
+  assert.equal(admLogin.ok, true);
+  const adminToken = admLogin.token;
+
+  const srv = await new Promise((resolve) => {
+    const s = server.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const port = srv.address().port;
+
+  const apiCall = (method, urlPath, bodyObj = null, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : null;
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: urlPath,
+          method,
+          headers: {
+            ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+            ...headers,
+          },
+        },
+        (res) => {
+          let raw = '';
+          res.on('data', (c) => (raw += c));
+          res.on('end', () => {
+            let data = null;
+            try { data = raw ? JSON.parse(raw) : null; } catch { data = { raw }; }
+            resolve({ status: res.statusCode, data });
+          });
+        }
+      );
+      req.on('error', reject);
+      if (payload) req.write(payload);
+      req.end();
+    });
+
+  try {
+    // 2) Báo cáo thiếu lý do bị từ chối (400) & ghi chú > 300 ký tự bị từ chối (400)
+    const missingReason = await apiCall(
+      'POST',
+      '/api/ai-reports',
+      { question_text: 'Giải $2x - 4 = 0$', ai_answer: '$x = -2$', reason: '', note: 'Sai dấu' },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(missingReason.status, 400);
+    assert.equal(missingReason.data.ok, false);
+
+    const tooLongNote = await apiCall(
+      'POST',
+      '/api/ai-reports',
+      { question_text: 'Giải $2x - 4 = 0$', ai_answer: '$x = -2$', reason: 'Giải sai / đáp số sai', note: 'a'.repeat(301) },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(tooLongNote.status, 400);
+    assert.equal(tooLongNote.data.ok, false);
+
+    // 3) Gửi báo cáo hợp lệ (đăng nhập + có ảnh -> KHÔNG lưu ảnh gốc, chỉ ghi "có ảnh")
+    const validSub = await apiCall(
+      'POST',
+      '/api/ai-reports',
+      {
+        question_text: 'Cô xem bước 2 giúp em data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA',
+        ai_answer: 'Ta có $2x - 4 = 0 \\Rightarrow 2x = -4 \\Rightarrow x = -2$.',
+        has_image: true,
+        grade: '9',
+        lang: 'bilingual',
+        mode: 'tutor',
+        reason: 'Giải sai / đáp số sai',
+        note: 'Chuyển -4 sang vế phải phải là +4 ạ.',
+      },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(validSub.status, 200);
+    assert.equal(validSub.data.ok, true);
+    assert.equal(validSub.data.message, 'Cảm ơn em! Thầy cô sẽ kiểm tra lại câu trả lời này.');
+    const createdReport = validSub.data.report;
+    assert.ok(createdReport.id.startsWith('air_'));
+    assert.equal(createdReport.student_id, studentUid);
+    assert.equal(createdReport.class_name, '9/4');
+    assert.equal(createdReport.status, 'moi');
+    assert.equal(createdReport.question_text.includes('data:image/'), false, 'Raw base64 image must never be stored');
+    assert.match(createdReport.question_text, /có ảnh/i);
+
+    // Khách (chưa đăng nhập) gửi báo cáo -> student_id để trống dù body cố gửi giả
+    const guestIp = `10.99.88.${Math.floor(Math.random() * 200) + 10}`;
+    const guestSub = await apiCall(
+      'POST',
+      '/api/ai-reports',
+      {
+        student_id: 'spoofed_id',
+        question_text: '',
+        ai_answer: 'Áp dụng đạo hàm $f\'(x) = 2x$',
+        has_image: true,
+        grade: '8',
+        lang: 'vi',
+        mode: 'quick',
+        reason: 'Dùng kiến thức chưa học',
+        note: 'Lớp 8 chưa học đạo hàm',
+      },
+      { 'x-forwarded-for': guestIp }
+    );
+    assert.equal(guestSub.status, 200);
+    assert.equal(guestSub.data.report.student_id, '');
+    assert.equal(guestSub.data.report.question_text, 'có ảnh');
+
+    // 4) Vượt 10 lần/giờ bị chặn (429) trên cùng học sinh / IP
+    const spamIp = `10.77.66.${Math.floor(Math.random() * 200) + 10}`;
+    for (let i = 1; i <= 10; i++) {
+      const r = await apiCall(
+        'POST',
+        '/api/ai-reports',
+        {
+          question_text: `Câu hỏi thử giới hạn #${i}`,
+          ai_answer: `Trả lời AI #${i}`,
+          grade: '9',
+          lang: 'vi',
+          mode: 'tutor',
+          reason: 'Khó hiểu',
+        },
+        { 'x-forwarded-for': spamIp }
+      );
+      assert.equal(r.status, 200, `Expected report #${i} to succeed`);
+    }
+    const eleventh = await apiCall(
+      'POST',
+      '/api/ai-reports',
+      {
+        question_text: 'Câu hỏi thứ 11 vượt ngưỡng',
+        ai_answer: 'Trả lời AI #11',
+        grade: '9',
+        lang: 'vi',
+        mode: 'tutor',
+        reason: 'Khó hiểu',
+      },
+      { 'x-forwarded-for': spamIp }
+    );
+    assert.equal(eleventh.status, 429);
+    assert.equal(eleventh.data.ok, false);
+
+    // 5) Học sinh & khách KHÔNG xem/sửa được API quản trị (401 / 403)
+    const unauthAdminGet = await apiCall('GET', '/api/admin/ai-reports?status=moi');
+    assert.equal(unauthAdminGet.status, 401);
+
+    const studentAdminGet = await apiCall('GET', '/api/admin/ai-reports?status=moi', null, {
+      Authorization: `Bearer ${studentToken}`,
+    });
+    assert.equal(studentAdminGet.status, 403);
+
+    const studentAdminPatch = await apiCall(
+      'PATCH',
+      `/api/admin/ai-reports/${encodeURIComponent(createdReport.id)}`,
+      { status: 'ai_dung', teacher_note: 'Hack' },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(studentAdminPatch.status, 403);
+
+    // 6) Giáo viên xem hàng chờ, lọc theo lớp/lý do & đổi trạng thái thành công -> học sinh nhận thông báo ở lần đăng nhập sau
+    const adminListNew = await apiCall('GET', '/api/admin/ai-reports?status=moi&class_name=9%2F4', null, {
+      Authorization: `Bearer ${adminToken}`,
+    });
+    assert.equal(adminListNew.status, 200);
+    assert.equal(adminListNew.data.ok, true);
+    assert.ok(adminListNew.data.counts.new_count >= 1);
+    assert.ok(adminListNew.data.reports.some((r) => r.id === createdReport.id));
+
+    const patchRes = await apiCall(
+      'PATCH',
+      `/api/admin/ai-reports/${encodeURIComponent(createdReport.id)}`,
+      {
+        status: 'dung_ai_sai',
+        teacher_note: 'Em phát hiện rất tốt! Chuyển $-4$ sang vế phải được $2x = 4 \\Rightarrow x = 2$.',
+      },
+      { Authorization: `Bearer ${adminToken}` }
+    );
+    assert.equal(patchRes.status, 200);
+    assert.equal(patchRes.data.ok, true);
+    assert.equal(patchRes.data.report.status, 'dung_ai_sai');
+    assert.ok(patchRes.data.report.resolved_at);
+    assert.ok(patchRes.data.report.resolved_by);
+
+    const adminListResolved = await apiCall('GET', '/api/admin/ai-reports?status=da_xu_ly&class_name=9%2F4', null, {
+      Authorization: `Bearer ${adminToken}`,
+    });
+    assert.equal(adminListResolved.status, 200);
+    assert.ok(adminListResolved.data.reports.some((r) => r.id === createdReport.id));
+
+    // Học sinh đăng nhập lần sau -> nhận thông báo kết luận của giáo viên, sau khi ack thì không hiện lặp lại
+    const notifRes = await apiCall('GET', '/api/ai-reports/notifications', null, {
+      Authorization: `Bearer ${studentToken}`,
+    });
+    assert.equal(notifRes.status, 200);
+    const myNotif = notifRes.data.notifications.find((n) => n.id === createdReport.id);
+    assert.ok(myNotif, 'Expected unread notification for resolved AI report');
+    assert.equal(myNotif.status, 'dung_ai_sai');
+    assert.match(myNotif.teacher_note, /x = 2/);
+
+    const ackRes = await apiCall(
+      'POST',
+      '/api/ai-reports/notifications/ack',
+      { ids: [createdReport.id] },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(ackRes.status, 200);
+
+    const notifAfterAck = await apiCall('GET', '/api/ai-reports/notifications', null, {
+      Authorization: `Bearer ${studentToken}`,
+    });
+    assert.equal(notifAfterAck.data.notifications.some((n) => n.id === createdReport.id), false);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    await adminDeleteStudent(studentUid);
+    try {
+      if (hadReportsFile && origReportsJson !== null) {
+        fs.writeFileSync(reportsFilePath, origReportsJson, 'utf8');
+      } else if (fs.existsSync(reportsFilePath)) {
+        fs.unlinkSync(reportsFilePath);
+      }
+    } catch {}
+  }
+});
