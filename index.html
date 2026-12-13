@@ -1192,6 +1192,7 @@
             </div>
           </div>
 
+          <div id="stats-notice" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2"></div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-100">
               <div class="text-xs text-slate-500">Câu hỏi AI</div>
@@ -3461,6 +3462,7 @@ Mức độ: VD</div>
       }
       if (tab === 'stats') {
         if (typeof loadStudentMasteryUI === 'function') loadStudentMasteryUI();
+        if (typeof refreshStudentStatsFromCloud === 'function') refreshStudentStatsFromCloud();
       }
       if (tab === 'assessment') {
         const isLoggedIn = Boolean(getAuthToken());
@@ -5557,8 +5559,47 @@ Mức độ: VD</div>
       }, 60);
     }
 
+    // Tải lại số liệu mới nhất mỗi lần mở trang Thống kê (bổ sung 13/12/2026)
+    let statsRefreshing = false;
+    async function refreshStudentStatsFromCloud() {
+      if (statsRefreshing || isGuestTrialMode || !getAuthToken()) { renderStudentStatsUI(lastCloudBundle); return; }
+      statsRefreshing = true;
+      try {
+        const res = await authFetch('/api/account/me');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.activity_log)) renderStudentStatsUI(data);
+          else renderStudentStatsUI(lastCloudBundle);
+        } else {
+          renderStudentStatsUI(lastCloudBundle);
+        }
+      } catch {
+        renderStudentStatsUI(lastCloudBundle);
+      } finally {
+        statsRefreshing = false;
+      }
+    }
+
+    function updateStatsNotice(profile) {
+      const box = document.getElementById('stats-notice');
+      if (!box) return;
+      let html = '';
+      if (!profile) {
+        html = isGuestTrialMode
+          ? '<span>Em đang ở <b>chế độ dùng thử</b> nên kết quả không được lưu và không có thống kê. Em đăng nhập tài khoản học sinh để xem tiến độ của mình nhé.</span>'
+          : '<span>Em cần <b>đăng nhập</b> tài khoản học sinh để xem thống kê học tập của mình.</span>';
+        html += '<button type="button" onclick="openStudentRegisterModal()" class="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Đăng nhập</button>';
+      } else if (profile.role === 'admin') {
+        html = '<span>Thầy/Cô đang dùng tài khoản giáo viên. Thống kê của <b>từng học sinh và cả lớp</b> nằm trong trang Quản trị hệ thống.</span>'
+          + '<button type="button" onclick="switchMainTab(\'admin\')" class="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Mở thống kê lớp</button>';
+      }
+      box.innerHTML = html;
+      box.classList.toggle('hidden', !html);
+    }
+
     function renderStudentStatsUI(cloudBundle = null) {
       if (typeof renderStudentGameHub === 'function') setTimeout(renderStudentGameHub, 0);
+      try { updateStatsNotice(getAuthProfile()); } catch {}
       const profile = getAuthProfile();
       const headerLabel = document.getElementById('student-header-label');
       const headerAvatar = document.getElementById('student-header-avatar');
@@ -5597,7 +5638,7 @@ Mức độ: VD</div>
         const rateText = sumTotal > 0 ? `${Math.round((sumScore / sumTotal) * 100)}%` : '—';
         document.getElementById('my-stat-questions').textContent = qCount;
         document.getElementById('my-stat-images').textContent = imgCount;
-        document.getElementById('my-stat-quizzes').textContent = qzCount;
+        document.getElementById('my-stat-quizzes').textContent = Math.max(qzCount, sumTotal);
         const rateEl = document.getElementById('my-stat-correct');
         if (rateEl) rateEl.textContent = rateText;
         if (logBox) {
