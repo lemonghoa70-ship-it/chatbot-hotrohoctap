@@ -572,7 +572,7 @@
           <svg aria-hidden="true" class="hidden sm:block absolute" style="right:210px;top:98px" width="30" height="30" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#FFC531" stroke="#E5A100" stroke-width="2"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="#8A5A00" stroke-width="1.6" fill="none"/></svg>
           <div class="hidden md:flex absolute flex-col items-center gap-1" style="right:40px;top:54px">
             <svg aria-hidden="true" width="72" height="80" viewBox="0 0 54 60"><path d="M12 6h30v14c0 10-7 18-15 18S12 30 12 20z" fill="#FFC531" stroke="#E5A100" stroke-width="2"/><path d="M12 10H4c0 10 5 14 10 14M42 10h8c0 10-5 14-10 14" stroke="#E5A100" stroke-width="3" fill="none"/><rect x="23" y="38" width="8" height="8" fill="#E5A100"/><rect x="15" y="46" width="24" height="8" rx="2" fill="#6B3E1F"/></svg>
-            <span id="hub-badge-count-wrap" class="px-2.5 py-0.5 rounded-lg text-white text-xs font-extrabold" style="background:#6B3E1F"><span id="hub-badges" data-no-i18n>0</span> <span>bài đã vững</span></span>
+            <button type="button" onclick="openBadgesModal()" id="hub-badge-count-wrap" class="px-2.5 py-0.5 rounded-lg text-white text-xs font-extrabold hover:brightness-110" style="background:#6B3E1F"><span id="hub-badges" data-no-i18n>0</span> <span>huy hiệu</span></button>
           </div>
 
           <div class="relative flex items-end gap-3 sm:gap-5 p-4 sm:p-6 pb-5">
@@ -611,6 +611,10 @@
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="#FF8A3D" stroke="#C2410C" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2c3 3 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .5 1.5 1.5 2 2 2 0-2-.5-4 1-7z"/></svg>
                   <span>Chuỗi</span> <span id="hub-streak" data-no-i18n>0</span> <span>ngày</span>
                 </span>
+                <button type="button" onclick="openBadgesModal()" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-105" style="background:#FFF7DF;color:#6B3E1F">
+                  <span aria-hidden="true">🏅</span><span id="hub-badges-chip" data-no-i18n>0</span> <span>huy hiệu</span>
+                </button>
+                <span class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold shadow-sm text-white" style="background:#6C4CE0" id="hub-level-title" data-no-i18n>Tập sự</span>
               </div>
               <div id="hub-xp-wrap" class="space-y-1 max-w-md">
                 <div class="flex justify-between text-[11px] font-extrabold" style="color:#0F3A17"><span>Kinh nghiệm lên cấp</span><span data-no-i18n><span id="hub-xp">0</span>/1000 XP</span></div>
@@ -709,13 +713,13 @@
           <div class="rounded-2xl p-4 space-y-2.5" style="background:#2A2470">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h2 class="text-[15px] font-extrabold text-white">Game học tập</h2>
-              <span class="text-[11px]" style="color:#D6D2FF">Sắp ra mắt · thắng để nhận điểm</span>
+              <span class="text-[11px]" style="color:#D6D2FF">Thắng để nhận điểm và huy hiệu</span>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
-              <button type="button" onclick="hubOpen('games')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px]" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">Đua xe căn thức</div><div class="text-[11px]" style="color:#D6D2FF">Rút gọn nhanh để về đích</div></button>
-              <button type="button" onclick="hubOpen('games')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px]" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">Ghép thuật ngữ Anh – Việt</div><div class="text-[11px]" style="color:#D6D2FF">square root, discriminant…</div></button>
-              <button type="button" onclick="hubOpen('games')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px]" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">Truy tìm bước sai</div><div class="text-[11px]" style="color:#D6D2FF">Tìm dòng sai trong bài giải</div></button>
-              <button type="button" onclick="hubOpen('games')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px]" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">Đấu trí cả lớp</div><div class="text-[11px]" style="color:#D6D2FF">Trắc nghiệm nhanh 10 câu</div></button>
+              <button type="button" onclick="openGameModal('race')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🏎️ Đua xe tính nhanh</div><div class="text-[11px]" style="color:#D6D2FF">10 câu, 20 giây mỗi câu</div></button>
+              <button type="button" onclick="openGameModal('match')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🔤 Ghép thuật ngữ Anh – Việt</div><div class="text-[11px]" style="color:#D6D2FF">Ghép đúng 6 cặp từ</div></button>
+              <button type="button" onclick="openGameModal('bug')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🔍 Truy tìm bước sai</div><div class="text-[11px]" style="color:#D6D2FF">Tìm dòng sai trong bài giải</div></button>
+              <button type="button" onclick="openGameModal('tf')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">⚖️ Đúng hay Sai?</div><div class="text-[11px]" style="color:#D6D2FF">12 đáp số, chọn thật nhanh</div></button>
             </div>
           </div>
 
@@ -1178,6 +1182,14 @@
             <button type="button" id="theory-present-btn" onclick="openPresentationMode()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">📽️ Trình chiếu (F5)</button>
             <button type="button" onclick="switchMainTab('chat')" data-i18n="backToChat" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition">← Quay lại hỏi đáp AI</button>
           </div>
+        </div>
+
+        <div id="stats-rewards-card" class="bg-white rounded-2xl border border-amber-100 p-5 shadow-xs space-y-3 scroll-mt-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">🏅 Phần thưởng & Huy hiệu</h3>
+            <p class="text-xs text-slate-500">Tích điểm khi học, lên cấp và mở khóa huy hiệu</p>
+          </div>
+          <div id="stats-rewards-body" class="space-y-3" data-no-i18n></div>
         </div>
 
         <div class="bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-4">
@@ -2494,7 +2506,19 @@ Mức độ: VD</div>
     </button>
   </nav>
   <div id="hub-bottom-nav-spacer" class="lg:hidden" style="height:68px" aria-hidden="true"></div>
-  <div id="toast-box" class="fixed bottom-4 right-4 z-50 hidden">
+  <!-- Game học tập (bổ sung 13/12/2026) -->
+  <div id="game-modal" class="hidden fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="game-modal-title" style="background:rgba(15,23,42,.6)">
+    <div class="w-full sm:max-w-xl max-h-[94vh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] bg-white shadow-2xl">
+      <div class="sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 text-white" style="background:#2A2470">
+        <button type="button" onclick="renderGamePicker()" class="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-white/10" aria-label="Danh sách game"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h2 id="game-modal-title" class="flex-1 min-w-0 truncate text-base font-extrabold" data-no-i18n>Game học tập</h2>
+        <button type="button" onclick="closeGameModal()" class="w-10 h-10 rounded-xl flex items-center justify-center hover:bg-white/10" aria-label="Đóng"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div id="game-body" class="p-4 sm:p-5" data-no-i18n></div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="fixed bottom-4 right-4 z-[70] hidden">
     <div class="bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 max-w-sm">
       <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
       <span id="toast-message">Thông báo</span>
@@ -3463,6 +3487,7 @@ Mức độ: VD</div>
       if (tab === 'stats') {
         if (typeof loadStudentMasteryUI === 'function') loadStudentMasteryUI();
         if (typeof refreshStudentStatsFromCloud === 'function') refreshStudentStatsFromCloud();
+        if (typeof loadStudentRewards === 'function') loadStudentRewards();
       }
       if (tab === 'assessment') {
         const isLoggedIn = Boolean(getAuthToken());
@@ -4923,6 +4948,7 @@ Mức độ: VD</div>
     syncAdminAuthFlag();
 
     function clearClientAuthState() {
+      try { cachedRewardCounters = null; } catch {}
       try {
         localStorage.removeItem(LOCAL_KEY_AUTH_TOKEN);
         localStorage.removeItem(LOCAL_KEY_AUTH_REFRESH_TOKEN);
@@ -5357,6 +5383,7 @@ Mức độ: VD</div>
         loadExamsList();
         if (typeof checkStudentAiReportNotifications === 'function') checkStudentAiReportNotifications();
         if (typeof loadStudentMasteryUI === 'function') loadStudentMasteryUI();
+        if (typeof loadStudentRewards === 'function') setTimeout(loadStudentRewards, 300);
       }
       renderStudentStatsUI(data);
       resetInactivityTimer();
@@ -5580,6 +5607,17 @@ Mức độ: VD</div>
       }
     }
 
+    // Ô số liệu dùng số đếm trên toàn bộ lịch sử (máy chủ) khi đã có
+    function applyRewardCountersToStats() {
+      if (!cachedRewardCounters || !rewardIsStudent()) return;
+      const c = cachedRewardCounters;
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      set('my-stat-questions', c.chatQuestions || 0);
+      set('my-stat-images', c.gradedImages || 0);
+      set('my-stat-quizzes', c.practiceQuestions || 0);
+      set('my-stat-correct', c.practiceQuestions > 0 ? `${Math.round(c.practiceCorrect / c.practiceQuestions * 100)}%` : '—');
+    }
+
     function updateStatsNotice(profile) {
       const box = document.getElementById('stats-notice');
       if (!box) return;
@@ -5600,6 +5638,7 @@ Mức độ: VD</div>
     function renderStudentStatsUI(cloudBundle = null) {
       if (typeof renderStudentGameHub === 'function') setTimeout(renderStudentGameHub, 0);
       try { updateStatsNotice(getAuthProfile()); } catch {}
+      if (typeof renderRewardsPanel === 'function') setTimeout(() => { renderRewardsPanel(); applyRewardCountersToStats(); }, 0);
       const profile = getAuthProfile();
       const headerLabel = document.getElementById('student-header-label');
       const headerAvatar = document.getElementById('student-header-avatar');
@@ -5634,7 +5673,7 @@ Mức độ: VD</div>
         const imgCount = acts.filter(a => a.event_type === 'grade_image').length;
         const qzCount = acts.filter(a => a.event_type === 'quiz_attempt').length;
         const sumScore = prs.reduce((acc, r) => acc + (Number(r.score) || 0), 0);
-        const sumTotal = prs.reduce((acc, r) => acc + (Number(r.total) || 0), 0);
+        const sumTotal = prs.reduce((acc, r) => acc + prTotal(r), 0);
         const rateText = sumTotal > 0 ? `${Math.round((sumScore / sumTotal) * 100)}%` : '—';
         document.getElementById('my-stat-questions').textContent = qCount;
         document.getElementById('my-stat-images').textContent = imgCount;
@@ -5685,7 +5724,7 @@ Mức độ: VD</div>
       const imgCount = acts.filter(a => a.event_type === 'grade_image').length;
       const qzCount = acts.filter(a => a.event_type === 'quiz_attempt').length;
       const sumScore = prs.reduce((acc, r) => acc + (Number(r.score) || 0), 0);
-      const sumTotal = prs.reduce((acc, r) => acc + (Number(r.total) || 0), 0);
+      const sumTotal = prs.reduce((acc, r) => acc + prTotal(r), 0);
       const ratePct = sumTotal > 0 ? Math.round((sumScore / sumTotal) * 100) : null;
       const totalActions = qCount + imgCount + qzCount;
 
@@ -11023,9 +11062,10 @@ Mức độ: VD</div>
           if (typeof handleHeaderAccountClick === 'function') setTimeout(handleHeaderAccountClick, 0);
           break;
         case 'games':
-          showToast(currentLang === 'en'
-            ? '🎮 Learning games are coming soon!'
-            : '🎮 Game học tập sắp ra mắt, em chờ nhé!');
+          openGameModal();
+          break;
+        case 'badges':
+          openBadgesModal();
           break;
         default:
           break;
@@ -11086,12 +11126,10 @@ Mức độ: VD</div>
       const bundle = (typeof lastCloudBundle !== 'undefined' && lastCloudBundle) ? lastCloudBundle : {};
       const acts = loggedIn && Array.isArray(bundle.activity_log) ? bundle.activity_log : [];
       const prs = loggedIn && Array.isArray(bundle.practice_results) ? bundle.practice_results : [];
-      const correct = prs.reduce((a, r) => a + (Number(r.score) || 0), 0);
-      const total = prs.reduce((a, r) => a + (Number(r.total) || 0), 0);
-      const chatQ = acts.filter(a => a.event_type === 'chat_question').length;
-      const imgs = acts.filter(a => a.event_type === 'grade_image').length;
-      const examsDone = loggedIn ? hubMyAttempts.length : 0;
-      const xpTotal = Math.round(correct * 10 + chatQ * 2 + imgs * 5 + examsDone * 30);
+      const rc = buildRewardCounters();
+      const correct = loggedIn ? rc.practiceCorrect : 0;
+      const total = loggedIn ? rc.practiceQuestions : 0;
+      const xpTotal = loggedIn ? rewardXp(rc) : 0;
       const level = Math.floor(xpTotal / 1000) + 1;
       const xpInLevel = xpTotal % 1000;
       hubSetText('hub-level', level);
@@ -11189,7 +11227,10 @@ Mức độ: VD</div>
         }
       }
 
-      hubSetText('hub-badges', loggedIn && Array.isArray(cachedStudentMastery?.lessons) ? cachedStudentMastery.lessons.filter(l => l.masteryLevel === 'vung').length : 0);
+      const badgeCount = loggedIn ? earnedBadges(rc).length : 0;
+      hubSetText('hub-badges', badgeCount);
+      hubSetText('hub-badges-chip', badgeCount);
+      hubSetText('hub-level-title', rewardLevelTitle(level));
 
       // Mức nắm vững theo bài (ưu tiên bài yếu nhất)
       const mEl = document.getElementById('hub-mastery');
@@ -11226,6 +11267,670 @@ Mức độ: VD</div>
     }
 
     // =========================================================================
+    // ===== 11B3. GAME HỌC TẬP, PHẦN THƯỞNG & HUY HIỆU (bổ sung 13/12/2026) =====
+    // ---------- Bộ sinh câu hỏi theo khối (đáp án tính bằng máy, không gõ tay) ----------
+    const GameMath = (() => {
+      const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      const nz = (a, b) => { let v = 0; while (v === 0) v = ri(a, b); return v; };
+      const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
+      const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const en = () => (typeof currentLang !== 'undefined' && currentLang === 'en');
+      const T = (vi, enTxt) => (en() ? enTxt : vi);
+      const num = (n) => (n < 0 ? `-${Math.abs(n)}` : `${n}`);
+      const paren = (n) => (n < 0 ? `(${n})` : `${n}`);
+      function frac(n, d) {
+        if (d === 0) return '\\text{?}';
+        if (d < 0) { n = -n; d = -d; }
+        const g = gcd(n, d); n /= g; d /= g;
+        if (d === 1) return num(n);
+        return n < 0 ? `-\\dfrac{${-n}}{${d}}` : `\\dfrac{${n}}{${d}}`;
+      }
+      // a·x + b dạng đẹp: 3x - 5, -x + 2, x
+      function lin(a, v, b) {
+        let s = a === 0 ? '' : (a === 1 ? v : (a === -1 ? `-${v}` : `${a}${v}`));
+        if (b !== 0) s += s ? (b > 0 ? ` + ${b}` : ` - ${-b}`) : num(b);
+        return s || '0';
+      }
+      // c2 x^2 + c1 x + c0
+      function quad(c2, c1, c0, v = 'x') {
+        const parts = [];
+        const term = (c, pow) => {
+          if (c === 0) return;
+          const vv = pow === 2 ? `${v}^2` : (pow === 1 ? v : '');
+          let coef = Math.abs(c);
+          let body = vv ? (coef === 1 ? vv : `${coef}${vv}`) : `${coef}`;
+          if (!parts.length) parts.push((c < 0 ? '-' : '') + body);
+          else parts.push((c < 0 ? ' - ' : ' + ') + body);
+        };
+        term(c2, 2); term(c1, 1); term(c0, 0);
+        return parts.join('') || '0';
+      }
+      // Ghép đáp án đúng + nhiễu khác nhau
+      function mc(prompt, answer, wrongs) {
+        const opts = [answer];
+        for (const w of wrongs) if (w !== undefined && w !== null && !opts.includes(String(w)) && opts.length < 4) opts.push(String(w));
+        const A = String(answer);
+        const mm = A.match(/^(.*?)(-?\d+)$/);
+        const extra = [];
+        if (A.startsWith('-')) extra.push(A.slice(1)); else if (!A.startsWith('x') && !A.startsWith('(')) extra.push('-' + A);
+        if (mm && !/[\\{}^]/.test(mm[1])) for (let d = 1; d < 9; d++) { extra.push(mm[1] + String(Number(mm[2]) + d)); extra.push(mm[1] + String(Number(mm[2]) - d)); }
+        for (const w of extra) if (opts.length < 4 && !opts.includes(w)) opts.push(w);
+        let k = 1;
+        while (opts.length < 4) { const cand = A + '+' + k; k++; if (!opts.includes(cand)) opts.push(cand); }
+        return { prompt, answer: String(answer), options: shuffle(opts) };
+      }
+      const numWrongs = (ans, extra) => {
+        const set = [];
+        extra.forEach(v => { if (Number.isFinite(v) && v !== ans && !set.includes(v)) set.push(v); });
+        let d = 1;
+        while (set.length < 3) { [ans + d, ans - d].forEach(v => { if (set.length < 3 && v !== ans && !set.includes(v)) set.push(v); }); d++; }
+        return set.slice(0, 3).map(num);
+      };
+
+      const G = {
+        6: [
+          () => { const a = nz(-25, 25), b = nz(-25, 25); const r = a + b;
+            return mc(T('Tính:', 'Compute:') + ` $${num(a)} + ${paren(b)}$`, num(r), numWrongs(r, [a - b, -(a + b), r + 10])); },
+          () => { const a = nz(-12, 12), b = nz(-12, 12); const r = a * b;
+            return mc(T('Tính:', 'Compute:') + ` $${num(a)} \\cdot ${paren(b)}$`, num(r), numWrongs(r, [-r, a + b, r + a])); },
+          () => { const g = ri(2, 12); let m = ri(2, 9), n = ri(2, 9); while (n === m || gcd(m, n) !== 1) { m = ri(2, 9); n = ri(2, 9); }
+            const a = g * m, b = g * n;
+            return mc(T('Tìm', 'Find') + ` $\\text{${T('ƯCLN', 'GCD')}}(${a},\\ ${b})$`, String(g), numWrongs(g, [g * m * n, 1, g * 2, Math.min(a, b)])); },
+          () => { const g = ri(2, 6); let m = ri(2, 7), n = ri(2, 7); while (n === m || gcd(m, n) !== 1) { m = ri(2, 7); n = ri(2, 7); }
+            const a = g * m, b = g * n, l = g * m * n;
+            return mc(T('Tìm', 'Find') + ` $\\text{${T('BCNN', 'LCM')}}(${a},\\ ${b})$`, String(l), numWrongs(l, [a * b, g, l * 2])); },
+          () => { const d = ri(4, 12); const a = ri(1, d - 1), b = ri(1, d - 1);
+            const ans = frac(a + b, d);
+            return mc(T('Tính:', 'Compute:') + ` $\\dfrac{${a}}{${d}} + \\dfrac{${b}}{${d}}$`, ans, [frac(a + b, 2 * d), frac(a * b, d), frac(a + b + 1, d), frac(a + b, d + 1)]); },
+          () => { const p = pick([10, 20, 25, 50, 75]); const n = ri(2, 20) * 20; const r = p * n / 100;
+            return mc(T('Tính', 'Compute') + ` $${p}\\%$ ` + T('của', 'of') + ` $${n}$`, String(r), numWrongs(r, [n * p / 10, r + n / 10, r * 2])); },
+        ],
+        7: [
+          () => { let a, b, c, d;
+            do { a = nz(-6, 6); b = ri(2, 7); c = nz(-6, 6); d = ri(2, 7); } while (gcd(a, b) !== 1 || gcd(c, d) !== 1 || Math.abs(a * c) === b * d);
+            const ans = frac(a * c, b * d);
+            return mc(T('Tính:', 'Compute:') + ` $${frac(a, b)} \\cdot ${a * c < 0 && c < 0 ? '\\left(' + frac(c, d) + '\\right)' : (c < 0 ? '\\left(' + frac(c, d) + '\\right)' : frac(c, d))}$`, ans,
+              [frac(-a * c, b * d), frac(a + c, b + d), frac(a * d, b * c), frac(a * c, b + d)]); },
+          () => { const m = ri(2, 9); let n = ri(2, 9); while (n === m || m * n === m + n + 1) n = ri(2, 9);
+            return mc(T('Viết gọn:', 'Simplify:') + ` $x^{${m}} \\cdot x^{${n}}$`, `x^{${m + n}}`, [`x^{${m * n}}`, `2x^{${m + n}}`, `x^{${Math.abs(m - n) || m + n + 1}}`, `x^{${m + n + 1}}`]); },
+          () => { const b = pick([2, 3, 5]); const k = b === 2 ? ri(3, 8) : (b === 3 ? ri(2, 5) : ri(2, 4)); const r = b ** k;
+            return mc(T('Tính:', 'Compute:') + ` $${b}^{${k}}$`, String(r), numWrongs(r, [b * k, b ** (k - 1), r + b])); },
+          () => { const n = ri(2, 20);
+            return mc(T('Tính:', 'Compute:') + ` $\\sqrt{${n * n}}$`, String(n), numWrongs(n, [-n, n * n, n * 2])); },
+          () => { const a = ri(2, 30), b = nz(-20, 20); const r = a + b;
+            return mc(T('Tính:', 'Compute:') + ` $|-${a}| + ${paren(b)}$`, num(r), numWrongs(r, [-a + b, a - b, -(a + b)])); },
+          () => { const x = nz(-9, 9), a = nz(-9, 9); const b = a * x;
+            return mc(T('Tìm $x$ biết', 'Find $x$ if') + ` $${lin(a, 'x', 0)} = ${num(b)}$`, `x = ${num(x)}`,
+              [`x = ${num(-x)}`, `x = ${num(b - a)}`, `x = ${num(x + 1)}`, `x = ${num(b * a)}`]); },
+        ],
+        8: [
+          () => { const a = nz(-9, 9);
+            return mc(T('Khai triển:', 'Expand:') + ` $(${lin(1, 'x', a)})^2$`, quad(1, 2 * a, a * a),
+              [quad(1, 0, a * a), quad(1, a, a * a), quad(1, -2 * a, a * a), quad(1, 2 * a, -a * a)]); },
+          () => { const a = ri(1, 9);
+            return mc(T('Khai triển:', 'Expand:') + ` $(x - ${a})(x + ${a})$`, quad(1, 0, -a * a),
+              [quad(1, 0, a * a), quad(1, -2 * a, a * a), quad(-1, 0, a * a), quad(1, 0, -2 * a)]); },
+          () => { const m = ri(3, 9) * 10, d = ri(1, 9); const a = m + d, b = m - d; const r = a * a - b * b;
+            return mc(T('Tính nhanh:', 'Compute quickly:') + ` $${a}^2 - ${b}^2$`, String(r), numWrongs(r, [(a - b) ** 2, r / 2, r + 100])); },
+          () => { const x = nz(-9, 9), a = nz(-6, 6), b = nz(-15, 15); const c = a * x + b;
+            return mc(T('Giải phương trình:', 'Solve:') + ` $${lin(a, 'x', b)} = ${num(c)}$`, `x = ${num(x)}`,
+              [`x = ${num(-x)}`, `x = ${frac(c + b, a)}`, `x = ${num(x + 1)}`, `x = ${num(c - b)}`]); },
+          () => { const t = nz(-5, 5), p = nz(-6, 6), q = nz(-9, 9); const r = t * t + p * t + q;
+            return mc(T('Tính giá trị của', 'Evaluate') + ` $${quad(1, p, q)}$ ` + T('tại', 'at') + ` $x = ${num(t)}$`, num(r), numWrongs(r, [-t * t + p * t + q, 2 * t + p * t + q, r + p])); },
+          () => { const a = ri(1, 9);
+            return mc(T('Rút gọn:', 'Simplify:') + ` $\\dfrac{x^2 - ${a * a}}{x - ${a}}$` + T(' (với $x \\neq ' + a + '$)', ' (for $x \\neq ' + a + '$)'), `x + ${a}`,
+              [`x - ${a}`, `x^2 + ${a}`, `x + ${a * a}`, `${a}`]); },
+        ],
+        9: [
+          () => { const k = ri(2, 12); const ds = [2, 3, 5, 6, 7].filter(a => (k * k) % a === 0 && Math.sqrt(a) % 1 !== 0 && k * k / a !== a); 
+            if (!ds.length) return G[9][1]();
+            const a = pick(ds), b = k * k / a;
+            return mc(T('Tính:', 'Compute:') + ` $\\sqrt{${a}} \\cdot \\sqrt{${b}}$`, String(k), [`\\sqrt{${a + b}}`, String(k * k), String(2 * k), String(k + 1)]); },
+          () => { const n = pick([2, 3, 5, 6, 7, 10, 11]), m = ri(2, 9);
+            return mc(T('Đưa thừa số ra ngoài dấu căn:', 'Simplify:') + ` $\\sqrt{${m * m * n}}$`, `${m}\\sqrt{${n}}`,
+              [`${n}\\sqrt{${m}}`, `${m * m}\\sqrt{${n}}`, `${m + 1}\\sqrt{${n}}`, `${m}\\sqrt{${n + 1}}`]); },
+          () => { const x = nz(-6, 6); let y = nz(-6, 6); if (y === x) y = x + 1 === 0 ? x + 2 : x + 1; const s = x + y, d = x - y;
+            return mc(T('Nghiệm của hệ', 'Solution of') + ` $\\begin{cases} x + y = ${num(s)} \\\\ x - y = ${num(d)} \\end{cases}$`, `(${num(x)};\\ ${num(y)})`,
+              [`(${num(y)};\\ ${num(x)})`, `(${num(x)};\\ ${num(-y)})`, `(${num(-x)};\\ ${num(y)})`, `(${num(s)};\\ ${num(d)})`]); },
+          () => { let r1 = nz(-7, 7), r2 = nz(-7, 7); const s = r1 + r2, p = r1 * r2;
+            return mc(T('Tổng hai nghiệm của', 'Sum of the roots of') + ` $${quad(1, -s, p)} = 0$ ` + T('là', 'is'), num(s), numWrongs(s, [-s, p, -p])); },
+          () => { const a = nz(-4, 4), b = nz(-9, 9), c = nz(-9, 9); const D = b * b - 4 * a * c;
+            return mc(T('Tính $\\Delta$ của', 'Compute $\\Delta$ of') + ` $${quad(a, b, c)} = 0$`, num(D), numWrongs(D, [b * b + 4 * a * c, b * b - 2 * a * c, -D])); },
+          () => { const k = ri(2, 15);
+            return mc(T('Tìm $x$ biết', 'Find $x$ if') + ` $\\sqrt{x} = ${k}$`, `x = ${k * k}`, [`x = ${2 * k}`, `x = ${-k * k}`, `x = ${k}`, `x = ${k * k + 1}`]); },
+        ],
+      };
+
+      function question(grade) {
+        const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+        return pick(G[g])();
+      }
+
+      // ---------- Truy tìm bước sai ----------
+      function bugRound(grade) {
+        const g = Number(grade) || 9;
+        const types = ['linear'];
+        if (g >= 7) types.push('distribute');
+        if (g >= 9) types.push('system');
+        const type = pick(types);
+        if (type === 'linear') {
+          const a = ri(2, 9), x = nz(-9, 9), b = nz(-20, 20); const c = a * x + b;
+          const errAt = pick([1, 2, 3]);
+          let rhsExpr = `${num(c)} - ${paren(b)}`, V = c - b;
+          if (errAt === 1) { rhsExpr = `${num(c)} + ${paren(b)}`; V = c + b; }
+          let V2 = V; if (errAt === 2) V2 = V + pick([-2, -1, 1, 2]);
+          const last = errAt === 3 ? `x = ${num(V2 * a)}` : `x = ${frac(V2, a)}`;
+          const steps = [`${lin(a, 'x', b)} = ${num(c)}`, `${a}x = ${rhsExpr}`, `${a}x = ${num(V2)}`, errAt === 3 ? `x = ${num(V2)} \\cdot ${a}` : `x = ${num(V2)} : ${a}`, last];
+          return { title: T('Giải phương trình', 'Solve the equation'), steps, wrong: errAt + (errAt === 3 ? 0 : 0) };
+        }
+        if (type === 'distribute') {
+          const k = ri(2, 6), a = nz(-8, 8), x = nz(-6, 6); const c = k * (x + a);
+          const errAt = pick([1, 2]);
+          const ka = errAt === 1 ? a : k * a;
+          const rhs = c - ka;
+          const steps = [`${k}(${lin(1, 'x', a)}) = ${num(c)}`, `${lin(k, 'x', ka)} = ${num(c)}`, `${k}x = ${errAt === 2 ? num(c + ka) : num(rhs)}`, `x = ${frac(errAt === 2 ? c + ka : rhs, k)}`];
+          return { title: T('Giải phương trình', 'Solve the equation'), steps, wrong: errAt };
+        }
+        const x = nz(-6, 6); let y = nz(-6, 6); while (y === x) y = nz(-6, 6); const s = x + y, d = x - y;
+        const errAt = pick([1, 2, 3]);
+        let twoX = errAt === 1 ? s - d : s + d;
+        let X = twoX / 2; let xTex = frac(twoX, 2);
+        let Y = s - X; let yTex = frac(2 * s - twoX, 2);
+        const lines = [`\\begin{cases} x + y = ${num(s)} \\\\ x - y = ${num(d)} \\end{cases}`, `2x = ${num(twoX)}`, `x = ${xTex}`];
+        if (errAt === 2) { xTex = num(X + pick([-1, 1, 2])); lines[2] = `x = ${xTex}`; yTex = num(s - Number(xTex)); }
+        if (errAt === 3) yTex = num(Number.isInteger(X) ? X - s : s + X);
+        lines.push(`y = ${num(s)} - ${errAt === 2 ? paren(Number(xTex)) : (Number.isInteger(X) ? paren(X) : '\\left(' + xTex + '\\right)')} = ${yTex}`);
+        return { title: T('Giải hệ phương trình (cộng đại số)', 'Solve the system (elimination)'), steps: lines, wrong: errAt };
+      }
+
+      // ---------- Thuật ngữ Anh – Việt dự phòng (khi kho thuật ngữ của khối còn trống) ----------
+      const TERMS = {
+        6: [['natural number', 'số tự nhiên'], ['integer', 'số nguyên'], ['fraction', 'phân số'], ['numerator', 'tử số'], ['denominator', 'mẫu số'], ['prime number', 'số nguyên tố'], ['composite number', 'hợp số'], ['divisor', 'ước'], ['multiple', 'bội'], ['greatest common divisor', 'ước chung lớn nhất'], ['least common multiple', 'bội chung nhỏ nhất'], ['decimal', 'số thập phân'], ['triangle', 'tam giác'], ['rectangle', 'hình chữ nhật'], ['perimeter', 'chu vi'], ['area', 'diện tích'], ['line segment', 'đoạn thẳng'], ['midpoint', 'trung điểm']],
+        7: [['rational number', 'số hữu tỉ'], ['irrational number', 'số vô tỉ'], ['real number', 'số thực'], ['square root', 'căn bậc hai'], ['absolute value', 'giá trị tuyệt đối'], ['exponent', 'số mũ'], ['power', 'lũy thừa'], ['proportion', 'tỉ lệ thức'], ['polynomial', 'đa thức'], ['isosceles triangle', 'tam giác cân'], ['equilateral triangle', 'tam giác đều'], ['parallel lines', 'hai đường thẳng song song'], ['perpendicular bisector', 'đường trung trực'], ['angle bisector', 'tia phân giác'], ['probability', 'xác suất'], ['vertical angles', 'hai góc đối đỉnh']],
+        8: [['monomial', 'đơn thức'], ['polynomial', 'đa thức'], ['identity', 'hằng đẳng thức'], ['factorization', 'phân tích thành nhân tử'], ['rational expression', 'phân thức đại số'], ['linear equation in one variable', 'phương trình bậc nhất một ẩn'], ['linear function', 'hàm số bậc nhất'], ['slope', 'hệ số góc'], ['quadrilateral', 'tứ giác'], ['parallelogram', 'hình bình hành'], ['rhombus', 'hình thoi'], ['square', 'hình vuông'], ['trapezoid', 'hình thang'], ['similar triangles', 'hai tam giác đồng dạng'], ['pyramid', 'hình chóp']],
+        9: [['system of equations', 'hệ phương trình'], ['quadratic equation', 'phương trình bậc hai'], ['discriminant', 'biệt thức'], ['cube root', 'căn bậc ba'], ['inequality', 'bất đẳng thức'], ['circle', 'đường tròn'], ['radius', 'bán kính'], ['diameter', 'đường kính'], ['chord', 'dây'], ['inscribed angle', 'góc nội tiếp'], ['tangent line', 'tiếp tuyến'], ['cylinder', 'hình trụ'], ['cone', 'hình nón'], ['sphere', 'hình cầu'], ['frequency', 'tần số']],
+      };
+
+      return { question, bugRound, TERMS, shuffle, pick, ri };
+    })();
+
+    // ---------- Phần thưởng & huy hiệu ----------
+    var cachedRewardCounters = null;
+    function gT(vi, enTxt) { return currentLang === 'en' ? enTxt : vi; }
+    function prTotal(r) { const t = Number(r?.total ?? r?.details?.total); return Number.isFinite(t) && t > 0 ? t : 0; }
+
+    const LEVEL_TITLES = [[1, 'Tập sự', 'Rookie'], [2, 'Học trò chăm', 'Keen learner'], [4, 'Chiến binh Toán', 'Math warrior'], [6, 'Cao thủ Toán', 'Math ace'], [9, 'Bậc thầy Toán', 'Math master'], [13, 'Huyền thoại Toán', 'Math legend']];
+    function rewardLevelTitle(lv) { let t = LEVEL_TITLES[0]; for (const x of LEVEL_TITLES) if (lv >= x[0]) t = x; return gT(t[1], t[2]); }
+
+    const REWARD_BADGES = [
+      { id: 'start', icon: '🚀', vi: 'Khởi động', en: 'First step', dVi: 'Có hoạt động học tập đầu tiên', dEn: 'Your first learning activity', val: c => c.chatQuestions + c.practiceQuestions + c.gradedImages + c.gamesPlayed + c.examsSubmitted, goal: 1 },
+      { id: 'ask20', icon: '💬', vi: 'Ham hỏi', en: 'Curious mind', dVi: 'Hỏi Thầy/Cô AI 20 câu', dEn: 'Ask the AI teacher 20 questions', val: c => c.chatQuestions, goal: 20 },
+      { id: 'img5', icon: '📸', vi: 'Chụp bài chăm chỉ', en: 'Photo grader', dVi: 'Gửi 5 bài viết tay để chấm', dEn: 'Send 5 handwritten solutions', val: c => c.gradedImages, goal: 5 },
+      { id: 'prac50', icon: '✏️', vi: 'Luyện tập 50', en: 'Practice 50', dVi: 'Làm 50 câu ôn tập', dEn: 'Answer 50 practice questions', val: c => c.practiceQuestions, goal: 50 },
+      { id: 'prac200', icon: '🏋️', vi: 'Luyện tập 200', en: 'Practice 200', dVi: 'Làm 200 câu ôn tập', dEn: 'Answer 200 practice questions', val: c => c.practiceQuestions, goal: 200 },
+      { id: 'acc80', icon: '🎯', vi: 'Xạ thủ', en: 'Sharpshooter', dVi: 'Làm đúng từ 80% (ít nhất 30 câu)', dEn: '80% correct (at least 30 questions)', val: c => (c.practiceQuestions >= 30 ? Math.round(c.practiceCorrect / c.practiceQuestions * 100) : 0), goal: 80, unit: '%' },
+      { id: 'streak3', icon: '🔥', vi: 'Chuỗi 3 ngày', en: '3-day streak', dVi: 'Học 3 ngày liên tiếp', dEn: 'Study 3 days in a row', val: c => c.longestStreak, goal: 3 },
+      { id: 'streak7', icon: '🌟', vi: 'Chuỗi 7 ngày', en: '7-day streak', dVi: 'Học 7 ngày liên tiếp', dEn: 'Study 7 days in a row', val: c => c.longestStreak, goal: 7 },
+      { id: 'exam3', icon: '📝', vi: 'Chiến binh kiểm tra', en: 'Test taker', dVi: 'Nộp 3 bài kiểm tra', dEn: 'Submit 3 tests', val: c => c.examsSubmitted, goal: 3 },
+      { id: 'exam9', icon: '🏆', vi: 'Điểm 9+', en: 'Score 9+', dVi: 'Đạt từ 9 điểm trong một bài kiểm tra', dEn: 'Score 9 or more on a test', val: c => Number(c.bestExam10) || 0, goal: 9 },
+      { id: 'mastery3', icon: '📘', vi: 'Vững 3 bài', en: '3 lessons mastered', dVi: '3 bài đạt mức Vững', dEn: '3 lessons at Mastered level', val: c => c.masteredLessons, goal: 3 },
+      { id: 'game10', icon: '🎮', vi: 'Game thủ', en: 'Gamer', dVi: 'Chơi 10 lượt game học tập', dEn: 'Play 10 learning games', val: c => c.gamesPlayed, goal: 10 },
+      { id: 'star3', icon: '⭐', vi: 'Ba sao', en: 'Three stars', dVi: 'Đạt 3 sao trong một game', dEn: 'Get 3 stars in a game', val: c => c.gamesThreeStars, goal: 1 },
+    ];
+
+    function rewardIsStudent() {
+      const p = getAuthProfile();
+      return Boolean(p && p.role === 'student' && getAuthToken() && !isGuestTrialMode);
+    }
+
+    function buildRewardCounters() {
+      const empty = { chatQuestions: 0, gradedImages: 0, practiceQuestions: 0, practiceCorrect: 0, gamesPlayed: 0, gamesThreeStars: 0, gameStarsCounted: 0, longestStreak: 0, examsSubmitted: 0, bestExam10: null, masteredLessons: 0 };
+      if (!rewardIsStudent()) return empty;
+      let c;
+      if (cachedRewardCounters) {
+        c = { ...empty, ...cachedRewardCounters };
+      } else {
+        // Tạm tính từ dữ liệu đã tải (khi chưa nhận được số liệu đầy đủ từ máy chủ)
+        const b = lastCloudBundle || {};
+        const acts = Array.isArray(b.activity_log) ? b.activity_log : [];
+        const prs = Array.isArray(b.practice_results) ? b.practice_results : [];
+        c = { ...empty };
+        c.chatQuestions = acts.filter(a => a.event_type === 'chat_question').length;
+        c.gradedImages = acts.filter(a => a.event_type === 'grade_image').length;
+        prs.forEach(r => { const t = prTotal(r); if (t) { c.practiceQuestions += t; c.practiceCorrect += Math.max(0, Math.min(Number(r.score) || 0, t)); } });
+        const games = acts.filter(a => a.event_type === 'game_play');
+        c.gamesPlayed = games.length;
+        games.forEach(a => { const m = String(a.summary || '').match(/sao:\s*([0-3])/); const s = m ? Number(m[1]) : 0; c.gameStarsCounted += s; if (s === 3) c.gamesThreeStars += 1; });
+        const atts = Array.isArray(hubMyAttempts) ? hubMyAttempts : [];
+        c.examsSubmitted = atts.length;
+        const sc = atts.map(a => Number(a.score10)).filter(Number.isFinite);
+        c.bestExam10 = sc.length ? Math.max(...sc) : null;
+      }
+      const lessons = Array.isArray(cachedStudentMastery?.lessons) ? cachedStudentMastery.lessons : [];
+      c.masteredLessons = lessons.filter(l => l.masteryLevel === 'vung').length;
+      c.longestStreak = Math.max(Number(c.longestStreak) || 0, Number(cachedStudentMastery?.streak?.streakDays) || 0);
+      return c;
+    }
+
+    function rewardXp(c) {
+      return Math.round((c.practiceCorrect || 0) * 10 + (c.chatQuestions || 0) * 2 + (c.gradedImages || 0) * 5 + (c.examsSubmitted || 0) * 30 + (c.gameStarsCounted || 0) * 10);
+    }
+    function earnedBadges(c) { return REWARD_BADGES.filter(b => b.val(c) >= b.goal); }
+
+    let rewardsLoading = false;
+    async function loadStudentRewards() {
+      if (!rewardIsStudent()) { cachedRewardCounters = null; renderRewardsPanel(); return; }
+      if (rewardsLoading) return;
+      rewardsLoading = true;
+      try {
+        const res = await authFetch('/api/student/rewards');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && data.counters) cachedRewardCounters = data.counters;
+        }
+      } catch {} finally { rewardsLoading = false; }
+      announceNewBadges();
+      renderRewardsPanel();
+      if (typeof renderStudentGameHub === 'function') setTimeout(renderStudentGameHub, 0);
+    }
+
+    function announceNewBadges() {
+      const p = getAuthProfile();
+      if (!p || !cachedRewardCounters) return;
+      const key = 'trogiang_badges_seen_v1_' + (p.id || p.full_name || 'me');
+      const ids = earnedBadges(buildRewardCounters()).map(b => b.id);
+      let prev = null;
+      try { prev = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+      try { localStorage.setItem(key, JSON.stringify(ids)); } catch {}
+      if (!Array.isArray(prev)) return; // lần đầu: ghi nhận, không chúc mừng dồn
+      const fresh = REWARD_BADGES.filter(b => ids.includes(b.id) && !prev.includes(b.id));
+      if (fresh.length) {
+        showToast(gT('🎉 Em vừa nhận huy hiệu: ', '🎉 New badge: ') + fresh.map(b => `${b.icon} ${gT(b.vi, b.en)}`).join(', '));
+        if (typeof launchConfetti === 'function') launchConfetti(true);
+        if (window.MathSounds) window.MathSounds.playCorrect();
+      }
+    }
+
+    function badgeCardHtml(b, c, big = false) {
+      const v = b.val(c);
+      const got = v >= b.goal;
+      const pct = Math.max(0, Math.min(100, Math.round(v / b.goal * 100)));
+      const prog = b.id === 'exam9' ? (c.bestExam10 === null || c.bestExam10 === undefined ? gT('chưa có', 'none yet') : `${String(v).replace('.', ',')}/10`) : `${Math.min(v, b.goal)}${b.unit || ''}/${b.goal}${b.unit || ''}`;
+      return `<div class="rounded-2xl p-3 border ${got ? 'border-amber-300' : 'border-slate-200'} flex flex-col items-center text-center gap-1" style="background:${got ? '#FFF7DF' : '#F7F9FC'}">
+        <div class="${big ? 'text-3xl' : 'text-2xl'}" style="${got ? '' : 'filter:grayscale(1);opacity:.45'}" aria-hidden="true">${b.icon}</div>
+        <div class="text-xs font-extrabold ${got ? 'text-amber-900' : 'text-slate-600'} leading-tight">${escapeHtml(gT(b.vi, b.en))}</div>
+        <div class="text-[11px] ${got ? 'text-amber-800' : 'text-slate-500'} leading-snug">${escapeHtml(gT(b.dVi, b.dEn))}</div>
+        ${got ? `<div class="text-[11px] font-bold text-emerald-700">✓ ${gT('Đã đạt', 'Earned')}</div>`
+          : `<div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="h-full rounded-full" style="width:${pct}%;background:#F59E0B"></div></div><div class="text-[10px] text-slate-500">${escapeHtml(prog)}</div>`}
+      </div>`;
+    }
+
+    function renderRewardsPanel() {
+      const box = document.getElementById('stats-rewards-body');
+      if (!box) return;
+      if (!rewardIsStudent()) {
+        box.innerHTML = `<p class="text-xs text-slate-500">${gT('Đăng nhập tài khoản học sinh để tích điểm, lên cấp và nhận huy hiệu.', 'Log in with a student account to earn points, level up and collect badges.')}</p>`;
+        return;
+      }
+      const c = buildRewardCounters();
+      const xp = rewardXp(c);
+      const lv = Math.floor(xp / 1000) + 1;
+      const inLv = xp % 1000;
+      const got = earnedBadges(c).length;
+      const rows = [
+        [gT('Câu ôn tập làm đúng', 'Correct practice answers'), c.practiceCorrect, 10],
+        [gT('Câu hỏi Thầy/Cô AI', 'Questions to AI teacher'), c.chatQuestions, 2],
+        [gT('Bài viết tay đã chấm', 'Handwritten solutions graded'), c.gradedImages, 5],
+        [gT('Bài kiểm tra đã nộp', 'Tests submitted'), c.examsSubmitted, 30],
+        [gT('Sao từ game (5 lượt tốt nhất/ngày)', 'Game stars (best 5 plays/day)'), c.gameStarsCounted, 10],
+      ];
+      box.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="rounded-2xl p-4 text-white space-y-2" style="background:linear-gradient(135deg,#1E5FD8,#6C4CE0)">
+            <div class="text-xs font-bold opacity-90">${gT('Cấp độ', 'Level')}</div>
+            <div class="text-3xl font-extrabold">Lv ${lv}</div>
+            <div class="text-sm font-bold">${escapeHtml(rewardLevelTitle(lv))}</div>
+            <div class="h-2.5 rounded-full bg-white/25 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="${inLv}"><div class="h-full rounded-full" style="width:${inLv / 10}%;background:#FFC531"></div></div>
+            <div class="text-[11px] opacity-90">${inLv}/1000 XP · ${gT('Tổng', 'Total')} ${xp.toLocaleString('vi-VN')} ${gT('điểm', 'points')}</div>
+          </div>
+          <div class="md:col-span-2 rounded-2xl border border-slate-200 p-3">
+            <div class="text-xs font-bold text-slate-700 mb-1.5">${gT('Điểm được cộng từ đâu?', 'Where do points come from?')}</div>
+            <table class="w-full text-xs"><tbody>
+              ${rows.map(r => `<tr class="border-t border-slate-100"><td class="py-1.5 text-slate-700">${escapeHtml(r[0])}</td><td class="py-1.5 text-right text-slate-500">${r[1]} × ${r[2]}</td><td class="py-1.5 text-right font-extrabold text-slate-900 w-16">${(r[1] * r[2]).toLocaleString('vi-VN')}</td></tr>`).join('')}
+            </tbody></table>
+          </div>
+        </div>
+        <div class="flex items-baseline justify-between gap-2 pt-1">
+          <div class="text-sm font-extrabold text-slate-900">${gT('Huy hiệu', 'Badges')}: ${got}/${REWARD_BADGES.length}</div>
+          <button type="button" onclick="openGameModal()" class="px-3 py-1.5 rounded-xl text-white text-xs font-bold" style="background:#6C4CE0">🎮 ${gT('Chơi game nhận điểm', 'Play games for points')}</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">${REWARD_BADGES.map(b => badgeCardHtml(b, c)).join('')}</div>`;
+    }
+
+    function openBadgesModal() {
+      switchMainTab('stats');
+      setTimeout(() => document.getElementById('stats-rewards-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    }
+
+    // ---------- Game học tập ----------
+    const GAME_INFO = {
+      race: { icon: '🏎️', vi: 'Đua xe tính nhanh', en: 'Speed math race', sVi: '10 câu trắc nghiệm, 20 giây mỗi câu', sEn: '10 questions, 20 seconds each', color: '#2F6FEA' },
+      tf: { icon: '⚖️', vi: 'Đúng hay Sai?', en: 'True or False?', sVi: '12 đáp số, chọn Đúng hoặc Sai trong 10 giây', sEn: '12 answers, decide in 10 seconds', color: '#22A55B' },
+      bug: { icon: '🔍', vi: 'Truy tìm bước sai', en: 'Find the wrong step', sVi: '5 bài giải, mỗi bài có đúng 1 dòng sai', sEn: '5 solutions, each with exactly one wrong line', color: '#EF4B3A' },
+      match: { icon: '🔤', vi: 'Ghép thuật ngữ Anh – Việt', en: 'Match the terms', sVi: 'Ghép đúng 6 cặp từ Anh – Việt', sEn: 'Match 6 English – Vietnamese pairs', color: '#F59E0B' },
+    };
+    let gameState = null;
+    let gameTimer = null;
+    function gameGrade() { return [6, 7, 8, 9].includes(Number(selectedGrade)) ? Number(selectedGrade) : 9; }
+    function gameBody() { return document.getElementById('game-body'); }
+    function stopGameTimer() { if (gameTimer) { clearInterval(gameTimer); gameTimer = null; } }
+    function setGameTitle(t) { const el = document.getElementById('game-modal-title'); if (el) el.textContent = t; }
+
+    function openGameModal(kind) {
+      const m = document.getElementById('game-modal');
+      if (!m) return;
+      m.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      if (kind && GAME_INFO[kind]) startGame(kind); else renderGamePicker();
+    }
+    function closeGameModal() {
+      stopGameTimer();
+      gameState = null;
+      document.getElementById('game-modal')?.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function renderGamePicker() {
+      stopGameTimer();
+      gameState = null;
+      setGameTitle(gT('Game học tập', 'Learning games') + ` · ${gT('Toán', 'Math')} ${gameGrade()}`);
+      const note = rewardIsStudent()
+        ? gT('Mỗi sao = 10 điểm. Mỗi ngày tính 5 lượt chơi tốt nhất.', 'Each star = 10 points. Your best 5 plays each day count.')
+        : gT('Em đang chơi thử: điểm và huy hiệu chỉ được lưu khi đăng nhập tài khoản học sinh.', 'Trial play: points and badges are saved only when you log in as a student.');
+      gameBody().innerHTML = `
+        <p class="text-xs text-slate-600 mb-3">${escapeHtml(note)}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${Object.entries(GAME_INFO).map(([k, g]) => `
+            <button type="button" onclick="startGame('${k}')" class="hub-tile text-left rounded-2xl bg-white p-4 flex items-start gap-3 min-h-[88px]" style="--edge:${g.color}33">
+              <span class="w-12 h-12 shrink-0 rounded-xl flex items-center justify-center text-2xl" style="background:${g.color}1A" aria-hidden="true">${g.icon}</span>
+              <span class="min-w-0"><span class="block text-sm font-extrabold text-slate-900">${escapeHtml(gT(g.vi, g.en))}</span><span class="block text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(gT(g.sVi, g.sEn))}</span></span>
+            </button>`).join('')}
+        </div>`;
+    }
+
+    function gameHud(extra = '') {
+      const s = gameState;
+      return `<div class="flex items-center justify-between gap-2 text-xs font-bold text-slate-600 mb-2">
+        <span>${gT('Câu', 'Item')} ${Math.min(s.i + 1, s.total)}/${s.total}</span>
+        <span>✅ ${s.correct}${s.streak >= 2 ? ` · 🔥 x${s.streak}` : ''}</span>
+        ${extra}
+      </div>`;
+    }
+    function timerBarHtml() {
+      return `<div class="h-2 rounded-full bg-slate-200 overflow-hidden mb-3" aria-hidden="true"><div id="game-timer-bar" class="h-full rounded-full" style="width:100%;background:#22A55B;transition:width .1s linear"></div></div>`;
+    }
+    function startQuestionTimer(seconds, onTimeout) {
+      stopGameTimer();
+      const t0 = Date.now();
+      gameTimer = setInterval(() => {
+        const left = Math.max(0, seconds - (Date.now() - t0) / 1000);
+        const bar = document.getElementById('game-timer-bar');
+        if (bar) {
+          bar.style.width = `${(left / seconds) * 100}%`;
+          bar.style.background = left / seconds > 0.5 ? '#22A55B' : (left / seconds > 0.25 ? '#F59E0B' : '#EF4B3A');
+        }
+        if (left <= 0) { stopGameTimer(); onTimeout(); }
+      }, 100);
+    }
+
+    function startGame(kind) {
+      stopGameTimer();
+      const g = gameGrade();
+      const info = GAME_INFO[kind];
+      setGameTitle(`${info.icon} ${gT(info.vi, info.en)} · ${gT('Toán', 'Math')} ${g}`);
+      if (kind === 'race') {
+        const qs = []; const seen = new Set();
+        let guard = 0;
+        while (qs.length < 10 && guard++ < 200) { const q = GameMath.question(g); if (!seen.has(q.prompt)) { seen.add(q.prompt); qs.push(q); } }
+        gameState = { kind, grade: g, qs, i: 0, total: qs.length, correct: 0, streak: 0, best: 0, locked: false };
+        renderRaceQuestion();
+      } else if (kind === 'tf') {
+        const qs = []; const seen = new Set(); let guard = 0;
+        while (qs.length < 12 && guard++ < 200) {
+          const q = GameMath.question(g); if (seen.has(q.prompt)) continue; seen.add(q.prompt);
+          const truth = Math.random() < 0.5;
+          const shown = truth ? q.answer : GameMath.pick(q.options.filter(o => o !== q.answer && !/\+\d+$/.test(o)));
+          if (!shown) continue;
+          qs.push({ prompt: q.prompt, shown, answer: q.answer, truth });
+        }
+        gameState = { kind, grade: g, qs, i: 0, total: qs.length, correct: 0, streak: 0, best: 0, locked: false };
+        renderTfQuestion();
+      } else if (kind === 'bug') {
+        const rounds = []; const seen = new Set(); let guard = 0;
+        while (rounds.length < 5 && guard++ < 100) { const r = GameMath.bugRound(g); const k = r.steps.join('|'); if (!seen.has(k)) { seen.add(k); rounds.push(r); } }
+        gameState = { kind, grade: g, rounds, i: 0, total: rounds.length, correct: 0, streak: 0, best: 0, locked: false };
+        renderBugRound();
+      } else if (kind === 'match') {
+        let pool = [];
+        if (Array.isArray(glossaryTerms) && glossaryTerms.length) {
+          pool = glossaryTerms.filter(t => t && t.term_en && t.term_vi && (!t.grade || Number(t.grade) === g)).map(t => [String(t.term_en), String(t.term_vi)]);
+        }
+        if (pool.length < 6) pool = (GameMath.TERMS[g] || GameMath.TERMS[9]).slice();
+        const usedEn = new Set(), usedVi = new Set();
+        const pairs = [];
+        for (const p of GameMath.shuffle(pool)) {
+          if (pairs.length >= 6) break;
+          const enKey = p[0].toLowerCase(), viKey = p[1].toLowerCase();
+          if (usedEn.has(enKey) || usedVi.has(viKey)) continue;
+          usedEn.add(enKey); usedVi.add(viKey); pairs.push(p);
+        }
+        gameState = { kind, grade: g, pairs, left: GameMath.shuffle(pairs.map((p, i) => i)), right: GameMath.shuffle(pairs.map((p, i) => i)), matched: new Set(), sel: null, mistakes: 0, total: pairs.length, correct: 0, i: 0, streak: 0, start: Date.now() };
+        renderMatch();
+      }
+    }
+
+    function optionBtnClass(state) {
+      if (state === 'right') return 'border-emerald-500 bg-emerald-50 text-emerald-900';
+      if (state === 'wrong') return 'border-red-400 bg-red-50 text-red-900';
+      return 'border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50 text-slate-900';
+    }
+
+    function renderRaceQuestion() {
+      const s = gameState; const q = s.qs[s.i];
+      const pos = Math.round((s.correct / s.total) * 86);
+      gameBody().innerHTML = `
+        <div class="relative h-14 rounded-2xl mb-3 overflow-hidden" style="background:#3B4253" aria-hidden="true">
+          <div class="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-white/50"></div>
+          <div class="absolute right-2 top-1 bottom-1 w-3" style="background:repeating-linear-gradient(0deg,#fff 0 6px,#111 6px 12px)"></div>
+          <div class="absolute top-1/2 -translate-y-1/2 text-3xl transition-all duration-500" style="left:${pos}%"><span style="display:inline-block;transform:scaleX(-1)">🏎️</span></div>
+        </div>
+        ${gameHud()}
+        ${timerBarHtml()}
+        <div class="text-base font-bold text-slate-900 mb-3 leading-relaxed" data-no-i18n>${q.prompt}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${q.options.map((o, k) => `<button type="button" id="game-opt-${k}" onclick="answerRace(${k})" class="min-h-[52px] px-3 py-2 rounded-xl border-2 text-base font-semibold transition ${optionBtnClass()}" data-no-i18n>$${o}$</button>`).join('')}
+        </div>
+        <div id="game-feedback" class="min-h-[24px] mt-3 text-sm font-bold"></div>`;
+      renderMathInContainer(gameBody());
+      s.locked = false;
+      startQuestionTimer(20, () => answerRace(-1));
+    }
+    function answerRace(k) {
+      const s = gameState; if (!s || s.kind !== 'race' || s.locked) return;
+      s.locked = true; stopGameTimer();
+      const q = s.qs[s.i];
+      const right = q.options.indexOf(q.answer);
+      const ok = k === right;
+      q.options.forEach((o, j) => {
+        const b = document.getElementById(`game-opt-${j}`); if (!b) return;
+        b.disabled = true;
+        b.className = `min-h-[52px] px-3 py-2 rounded-xl border-2 text-base font-semibold transition ${optionBtnClass(j === right ? 'right' : (j === k ? 'wrong' : ''))}`;
+      });
+      gameScore(ok);
+      const fb = document.getElementById('game-feedback');
+      if (fb) { fb.textContent = ok ? gT('Chính xác! Xe tăng tốc 🚀', 'Correct! Speed up 🚀') : (k === -1 ? gT('Hết giờ!', 'Time is up!') : gT('Chưa đúng, xem đáp án màu xanh nhé.', 'Not quite, see the green answer.')); fb.style.color = ok ? '#1E7A43' : '#A3261A'; }
+      setTimeout(() => { if (gameState !== s) return; s.i += 1; if (s.i >= s.total) finishGame(); else renderRaceQuestion(); }, ok ? 800 : 1600);
+    }
+
+    function gameScore(ok) {
+      const s = gameState;
+      if (ok) { s.correct += 1; s.streak += 1; s.best = Math.max(s.best, s.streak); if (window.MathSounds) window.MathSounds.playCorrect(); }
+      else { s.streak = 0; if (window.MathSounds) window.MathSounds.playWrong(); }
+    }
+
+    function renderTfQuestion() {
+      const s = gameState; const q = s.qs[s.i];
+      gameBody().innerHTML = `
+        ${gameHud()}
+        ${timerBarHtml()}
+        <div class="rounded-2xl p-4 mb-3" style="background:#F3F7FF">
+          <div class="text-base font-bold text-slate-900 leading-relaxed" data-no-i18n>${q.prompt}</div>
+          <div class="mt-2 text-sm text-slate-600">${gT('Bạn trong lớp trả lời:', 'A classmate answered:')} <span class="text-base font-extrabold text-slate-900" data-no-i18n>$${q.shown}$</span></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" id="game-tf-1" onclick="answerTf(true)" class="min-h-[56px] rounded-2xl text-white text-base font-extrabold" style="background:#22A55B;box-shadow:0 4px 0 #157A40">✓ ${gT('Đúng', 'True')}</button>
+          <button type="button" id="game-tf-0" onclick="answerTf(false)" class="min-h-[56px] rounded-2xl text-white text-base font-extrabold" style="background:#EF4B3A;box-shadow:0 4px 0 #B32F21">✗ ${gT('Sai', 'False')}</button>
+        </div>
+        <div id="game-feedback" class="min-h-[24px] mt-3 text-sm font-bold" data-no-i18n></div>`;
+      renderMathInContainer(gameBody());
+      s.locked = false;
+      startQuestionTimer(10, () => answerTf(null));
+    }
+    function answerTf(choice) {
+      const s = gameState; if (!s || s.kind !== 'tf' || s.locked) return;
+      s.locked = true; stopGameTimer();
+      const q = s.qs[s.i];
+      const ok = choice === q.truth;
+      ['game-tf-1', 'game-tf-0'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
+      gameScore(ok);
+      const fb = document.getElementById('game-feedback');
+      if (fb) {
+        const head = ok ? gT('Chính xác!', 'Correct!') : (choice === null ? gT('Hết giờ!', 'Time is up!') : gT('Chưa đúng.', 'Not quite.'));
+        fb.innerHTML = `${escapeHtml(head)} ${q.truth ? gT('Đáp số đó đúng.', 'That answer is right.') : `${gT('Đáp số đúng là', 'The right answer is')} $${q.answer}$.`}`;
+        fb.style.color = ok ? '#1E7A43' : '#A3261A';
+        renderMathInContainer(fb);
+      }
+      setTimeout(() => { if (gameState !== s) return; s.i += 1; if (s.i >= s.total) finishGame(); else renderTfQuestion(); }, ok ? 900 : 1900);
+    }
+
+    function renderBugRound() {
+      const s = gameState; const r = s.rounds[s.i];
+      gameBody().innerHTML = `
+        ${gameHud()}
+        <div class="text-sm font-bold text-slate-700 mb-1">${escapeHtml(r.title)}. ${gT('Một bạn giải như sau, em hãy bấm vào <b>dòng sai đầu tiên</b>:', 'A classmate solved it like this. Tap the <b>first wrong line</b>:')}</div>
+        <div class="space-y-2 mt-2">
+          <div class="px-3 py-2.5 rounded-xl bg-slate-100 text-base" data-no-i18n>$${r.steps[0]}$</div>
+          ${r.steps.slice(1).map((st, j) => `<button type="button" id="game-step-${j + 1}" onclick="answerBug(${j + 1})" class="w-full text-left px-3 py-2.5 rounded-xl border-2 text-base transition ${optionBtnClass()}" data-no-i18n><span class="text-xs font-bold text-slate-400 mr-2">(${j + 1})</span>$${st}$</button>`).join('')}
+        </div>
+        <div id="game-feedback" class="min-h-[24px] mt-3 text-sm font-bold"></div>
+        <div id="game-next-wrap" class="hidden mt-2 text-right"><button type="button" onclick="nextBugRound()" class="px-4 py-2 rounded-xl text-white text-sm font-bold min-h-[44px]" style="background:#1E5FD8">${gT('Bài tiếp →', 'Next →')}</button></div>`;
+      renderMathInContainer(gameBody());
+      s.locked = false;
+    }
+    function answerBug(k) {
+      const s = gameState; if (!s || s.kind !== 'bug' || s.locked) return;
+      s.locked = true;
+      const r = s.rounds[s.i];
+      const ok = k === r.wrong;
+      for (let j = 1; j < r.steps.length; j++) {
+        const b = document.getElementById(`game-step-${j}`); if (!b) continue;
+        b.disabled = true;
+        b.className = `w-full text-left px-3 py-2.5 rounded-xl border-2 text-base transition ${optionBtnClass(j === r.wrong ? 'wrong' : (j === k ? 'right' : ''))}`;
+        if (j === k && !ok) b.className = `w-full text-left px-3 py-2.5 rounded-xl border-2 text-base transition border-slate-400 bg-slate-100 text-slate-700`;
+      }
+      gameScore(ok);
+      const fb = document.getElementById('game-feedback');
+      if (fb) {
+        fb.textContent = ok ? gT(`Giỏi lắm! Dòng (${r.wrong}) là dòng sai.`, `Great! Line (${r.wrong}) is wrong.`) : gT(`Chưa đúng. Dòng sai đầu tiên là dòng (${r.wrong}), tô màu đỏ.`, `Not quite. The first wrong line is (${r.wrong}), shown in red.`);
+        fb.style.color = ok ? '#1E7A43' : '#A3261A';
+      }
+      document.getElementById('game-next-wrap')?.classList.remove('hidden');
+    }
+    function nextBugRound() {
+      const s = gameState; if (!s || s.kind !== 'bug') return;
+      s.i += 1; if (s.i >= s.total) finishGame(); else renderBugRound();
+    }
+
+    function renderMatch() {
+      const s = gameState;
+      const cell = (side, idx) => {
+        const p = s.pairs[idx];
+        const done = s.matched.has(idx);
+        const sel = s.sel && s.sel.side === side && s.sel.idx === idx;
+        const cls = done ? 'border-emerald-400 bg-emerald-50 text-emerald-800 opacity-70' : (sel ? 'border-blue-500 bg-blue-50 text-blue-900' : 'border-slate-200 bg-white hover:border-blue-300 text-slate-900');
+        return `<button type="button" id="game-m-${side}-${idx}" ${done ? 'disabled' : ''} onclick="answerMatch('${side}', ${idx})" class="w-full min-h-[48px] px-3 py-2 rounded-xl border-2 text-sm font-semibold text-left transition ${cls}" data-no-i18n>${escapeHtml(side === 'en' ? p[0] : p[1])}</button>`;
+      };
+      gameBody().innerHTML = `
+        <div class="flex items-center justify-between text-xs font-bold text-slate-600 mb-3"><span>${gT('Đã ghép', 'Matched')} ${s.matched.size}/${s.total}</span><span>${gT('Lần nhầm', 'Mistakes')}: ${s.mistakes}</span></div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="space-y-2"><div class="text-[11px] font-extrabold text-slate-500">ENGLISH</div>${s.left.map(i => cell('en', i)).join('')}</div>
+          <div class="space-y-2"><div class="text-[11px] font-extrabold text-slate-500">TIẾNG VIỆT</div>${s.right.map(i => cell('vi', i)).join('')}</div>
+        </div>
+        <div id="game-feedback" class="min-h-[24px] mt-3 text-sm font-bold"></div>`;
+    }
+    function answerMatch(side, idx) {
+      const s = gameState; if (!s || s.kind !== 'match' || s.matched.has(idx)) return;
+      if (!s.sel || s.sel.side === side) { s.sel = { side, idx }; renderMatch(); return; }
+      const ok = s.sel.idx === idx;
+      if (ok) { s.matched.add(idx); s.correct += 1; if (window.MathSounds) window.MathSounds.playCorrect(); }
+      else { s.mistakes += 1; if (window.MathSounds) window.MathSounds.playWrong(); }
+      const prev = s.sel; s.sel = null;
+      renderMatch();
+      if (!ok) {
+        [`game-m-${prev.side}-${prev.idx}`, `game-m-${side}-${idx}`].forEach(id => { const b = document.getElementById(id); if (b) b.className = b.className.replace('border-slate-200 bg-white', 'border-red-400 bg-red-50'); });
+        const fb = document.getElementById('game-feedback'); if (fb) { fb.textContent = gT('Chưa khớp, thử lại nhé!', 'Not a match, try again!'); fb.style.color = '#A3261A'; }
+        setTimeout(() => { if (gameState === s) renderMatch(); }, 700);
+      }
+      if (s.matched.size >= s.total) setTimeout(() => { if (gameState === s) finishGame(); }, 500);
+    }
+
+    function gameStars(s) {
+      if (s.kind === 'match') return s.mistakes === 0 ? 3 : (s.mistakes <= 2 ? 2 : (s.mistakes <= 5 ? 1 : 0));
+      const r = s.total ? s.correct / s.total : 0;
+      return r >= 0.9 ? 3 : (r >= 0.7 ? 2 : (r >= 0.5 ? 1 : 0));
+    }
+
+    async function finishGame() {
+      const s = gameState; if (!s) return;
+      stopGameTimer();
+      s.finished = true;
+      const stars = gameStars(s);
+      const info = GAME_INFO[s.kind];
+      const starSvg = (on) => `<svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="${on ? '#FFC531' : '#E3E8F0'}" stroke="${on ? '#E5A100' : '#C9D2DF'}" stroke-width="1"/></svg>`;
+      const scoreText = s.kind === 'match'
+        ? gT(`Ghép đúng ${s.total} cặp, nhầm ${s.mistakes} lần`, `${s.total} pairs matched, ${s.mistakes} mistakes`)
+        : gT(`Đúng ${s.correct}/${s.total} câu`, `${s.correct}/${s.total} correct`) + (s.best >= 3 ? gT(` · chuỗi đúng dài nhất ${s.best}`, ` · best streak ${s.best}`) : '');
+      const student = rewardIsStudent();
+      gameBody().innerHTML = `
+        <div class="text-center space-y-3 py-2">
+          <div class="flex justify-center gap-1" role="img" aria-label="${stars} ${gT('sao', 'stars')}">${[1, 2, 3].map(k => starSvg(k <= stars)).join('')}</div>
+          <div class="text-xl font-extrabold text-slate-900">${stars === 3 ? gT('Xuất sắc!', 'Excellent!') : (stars === 2 ? gT('Rất tốt!', 'Very good!') : (stars === 1 ? gT('Khá lắm!', 'Good job!') : gT('Cố gắng lần sau nhé!', 'Keep trying!')))}</div>
+          <div class="text-sm text-slate-700">${escapeHtml(scoreText)}</div>
+          <div id="game-reward-line" class="text-sm font-bold" style="color:#8A4B00">${student
+            ? (stars ? gT(`+${stars * 10} điểm đang được lưu…`, `+${stars * 10} points being saved…`) : gT('Đạt ít nhất 1 sao để được cộng điểm.', 'Get at least 1 star to earn points.'))
+            : gT('Đăng nhập tài khoản học sinh để lưu điểm và nhận huy hiệu.', 'Log in as a student to save points and earn badges.')}</div>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <button type="button" onclick="startGame('${s.kind}')" class="px-4 py-2.5 rounded-xl text-white text-sm font-bold min-h-[44px]" style="background:#1E5FD8">${gT('Chơi lại', 'Play again')}</button>
+            <button type="button" onclick="renderGamePicker()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-sm font-bold min-h-[44px]">${gT('Chọn game khác', 'Other games')}</button>
+            ${student ? `<button type="button" onclick="closeGameModal(); openBadgesModal();" class="px-4 py-2.5 rounded-xl text-sm font-bold min-h-[44px]" style="background:#FFF1D6;color:#8A4B00">🏅 ${gT('Xem huy hiệu', 'My badges')}</button>` : ''}
+          </div>
+        </div>`;
+      if (stars === 3 && typeof launchConfetti === 'function') launchConfetti(false);
+      if (student) {
+        try {
+          await recordStudentActivity('game_play', `Game ${info.vi} – Toán ${s.grade}: ${s.kind === 'match' ? `${s.total} cặp, nhầm ${s.mistakes}` : `${s.correct}/${s.total} câu`} | sao:${stars}`);
+          const line = document.getElementById('game-reward-line');
+          if (line && stars) line.textContent = gT(`+${stars * 10} điểm đã được lưu (mỗi ngày tính 5 lượt tốt nhất).`, `+${stars * 10} points saved (best 5 plays per day count).`);
+        } catch {}
+        loadStudentRewards();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.getElementById('game-modal')?.classList.contains('hidden')) closeGameModal();
+    });
+
     // 11C. CÁ NHÂN HÓA ÔN TẬP, CHUỖI NGÀY HỌC (UTC+7) & MA TRẬN NẮM VỮNG LỚP
     // =========================================================================
     const LOCAL_KEY_WEEKLY_GOAL = 'trogiang_weekly_study_goal_v1';
@@ -11659,7 +12364,7 @@ Mức độ: VD</div>
 (function () {
   'use strict';
   var D = {"🔄 Ứng dụng vừa được cập nhật, bấm để tải lại (đáp án đã xác nhận vẫn được giữ trên máy chủ).": "🔄 The app has been updated. Click to reload (confirmed answers are kept on the server).", "Tải lại": "Reload", "Bật/tắt âm thanh (rê chuột để chỉnh âm lượng)": "Sound on/off (hover to adjust volume)", "Âm lượng": "Volume", "Tài khoản": "Account", "Đổi mật khẩu": "Change password", "Kết quả học tập của em": "My progress", "Quản trị hệ thống": "System admin", "Đăng xuất": "Log out", "Đăng nhập Quản trị viên (Giáo viên)": "Admin login (Teacher)", "Quản trị viên": "Administrator", "Thông tin & An toàn hệ thống": "System info & Safety", "Chọn lớp": "Choose grade", "Phần 1 · Bài giảng": "Part 1 · Lessons", "Phần 2 · Bài ôn tập": "Part 2 · Review", "Hệ thống": "System", "Bài 1: Căn thức & Hằng đẳng thức": "Ex 1: Radicals & Identities", "Bài 2: Quên ĐKXĐ phân thức": "Ex 2: Missing domain condition", "Bài 3: Giải hệ PT (Đạt 10đ)": "Ex 3: Solving a system (10/10)", "⚠️ Tài khoản của em chưa đúng định dạng lớp. Em hãy chọn lại lớp để xem bài giảng và đề ôn tập của khối mình nhé!": "⚠️ Your account's class is not in the right format. Please choose your class again to see the lessons and reviews for your grade.", "Xác nhận lớp": "Confirm class", "Ba phần học tập chính": "Three main learning parts", "PHẦN 1: BÀI GIẢNG": "PART 1: LESSONS", "Thầy/Cô AI giảng bài, lý thuyết SGK & từ điển thuật ngữ": "AI teacher lessons, textbook theory & glossary", "Học bài": "Learn", "PHẦN 2: ÔN TẬP VÀ LUYỆN ĐỀ": "PART 2: PRACTICE", "Đề tự luyện Công văn 7991, làm bài & theo dõi tiến độ": "Practice tests (Official Letter 7991) & progress tracking", "Ôn tập": "Practice", "PHẦN 3: KIỂM TRA ĐÁNH GIÁ": "PART 3: ASSESSMENT", "Làm bài kiểm tra được giao cho lớp, xem điểm và nhận xét": "Take tests assigned to your class, see scores and feedback", "Kiểm tra": "Test", "Chọn hình ảnh Giáo viên AI": "Choose the AI teacher", "🔒 Em đang làm bài kiểm tra. Thầy/Cô AI, Gia sư 3 mức và Chấm nhanh tạm khóa đến khi em nộp bài!": "🔒 You are taking a test. The AI teacher, 3-level tutor and Quick Check are locked until you submit!", "Quay lại bài thi": "Back to the test", "Học sinh:": "Student:", "Cô AI đang suy nghĩ…": "Cô AI is thinking…", "Thầy AI đang suy nghĩ…": "Thầy AI is thinking…", "Ảnh bài tập": "Exercise photo", "Ảnh bài tập đã chọn": "Selected exercise photo", "↺ Xoay trái": "↺ Rotate left", "↻ Xoay phải": "↻ Rotate right", "✕ Xóa": "✕ Remove", "Nhập câu hỏi Toán THCS (hoặc dán ảnh bằng Ctrl+V)...": "Type a math question (or paste a photo with Ctrl+V)...", "Tổng hợp trọng tâm theo bộ sách": "Key points summarised from the textbook series", "Kết nối tri thức với cuộc sống": "Connecting Knowledge with Life", "📽️ Trình chiếu (F5)": "📽️ Present (F5)", "📚 Quản trị viên · Đăng nội dung Bài giảng (Phần 1)": "📚 Admin · Post lessons (Part 1)", "Nhập trực tiếp bài giảng (hỗ trợ công thức $...$, Markdown) hoặc tải file `.html` / `.txt` / `.md`.": "Type a lesson directly (formulas $...$ and Markdown supported) or upload a `.html` / `.txt` / `.md` file.", "📄 Tải file bài giảng (.html/.txt/.md)": "📄 Upload lesson file (.html/.txt/.md)", "Tiêu đề bài giảng (vd: Bài 1: Căn bậc hai)": "Lesson title (e.g. Lesson 1: Square roots)", "Tất cả lớp (6–9)": "All grades (6–9)", "Nhập nội dung bài giảng, định nghĩa, công thức trọng tâm ($...$) hoặc ví dụ minh họa...": "Enter lesson content, definitions, key formulas ($...$) or examples...", "✓ Đăng bài giảng lên Phần 1": "✓ Post lesson to Part 1", "📚 Bài giảng do Giáo viên đăng tải": "📚 Lessons posted by teachers", "Tài liệu & bài giảng chi tiết cho học sinh ôn tập": "Detailed materials and lessons for revision", "Đang tải nội dung ôn tập...": "Loading review content...", "Gồm 3 dạng chuẩn: Trắc nghiệm nhiều lựa chọn · Đúng/Sai · Tự luận trả lời ngắn": "3 standard formats: Multiple choice · True/False · Short answer", "📝 Quản trị viên · Đăng tài liệu & đề ôn tập (Phần 2)": "📝 Admin · Post review materials & tests (Part 2)", "Tải file đề `.html` hoặc nhập nhanh đề/tài liệu ôn tập (hỗ trợ công thức $...$, Markdown).": "Upload a `.html` test file or quickly type a test/review material (formulas $...$ and Markdown supported).", "📄 Tải file đề (.html)": "📄 Upload test file (.html)", "Tên tài liệu / đề ôn tập (vd: Đề ôn giữa kỳ 1 Toán 9)": "Material / test title (e.g. Grade 9 mid-term review)", "Nhập nội dung câu hỏi / tài liệu ôn tập (nếu không tải file .html)...": "Enter questions / review content (if not uploading a .html file)...", "✓ Đăng tài liệu ôn tập lên Phần 2": "✓ Post review material to Part 2", "Đề tự luyện – Trường THCS Hiệp Phước": "Practice tests – Hiep Phuoc Secondary School", "Chọn bài bên dưới để làm bài trực tiếp": "Choose a test below to do it online", "Mục 3 · Tự luyện": "Section 3 · Self-practice", "Phần Tự luận · Nộp bài viết tay": "Written part · Submit handwritten work", "Chụp hình bài làm tự luận gửi Giáo viên AI chấm": "Photograph your written work for the AI teacher to mark", "Chụp ảnh vở hoặc chọn ảnh bài tự luận để Giáo viên AI soi lỗi từng bước & chấm điểm.": "Take or choose a photo of your written work; the AI teacher checks each step and marks it.", "📷 Chụp ảnh bài tự luận": "📷 Take a photo of your work", "🖼️ Chọn ảnh từ thiết bị": "🖼️ Choose a photo from device", "Bài tự luận": "Written work", "✕ Xóa ảnh": "✕ Remove photo", "Ghi chú thêm (ví dụ: Câu 3 tự luận đề 1...)": "Extra note (e.g. Test 1, written question 3...)", "✓ Gửi Cô AI chấm bài tự luận": "✓ Send to Cô AI for marking", "✓ Gửi Thầy AI chấm bài tự luận": "✓ Send to Thầy AI for marking", "Cô AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em...": "Cô AI is reading your handwriting and marking each step...", "Đang làm bài": "In progress", "Bài làm được ghi nhận vào hồ sơ học tập của em": "Your work is saved to your learning record", "📸 Nộp ảnh tự luận": "📸 Submit written work photo", "✓ Hoàn thành bài": "✓ Finish", "← Danh sách đề": "← Test list", "Thống kê học tập Toán THCS — THCS Hiệp Phước": "Math learning statistics — Hiep Phuoc Secondary", "Theo dõi tiến độ luyện tập và các chuyên đề cần cải thiện": "Track practice progress and topics to improve", "Hồ sơ & Nhật ký học tập cá nhân": "My profile & learning log", "Chưa đăng ký thông tin học sinh": "No student profile yet", "🖨️ In phiếu nhận xét": "🖨️ Print report", "Đổi / Cập nhật học sinh": "Change / update student", "Câu hỏi AI": "AI questions", "Chấm bài ảnh": "Photo marking", "Câu tự luyện": "Practice questions", "Làm đúng": "Correct", "Lịch sử tương tác & làm bài gần đây": "Recent activity", "Chưa có hoạt động nào được ghi nhận.": "No activity recorded yet.", "Mức độ nắm vững kiến thức theo chuyên đề": "Mastery by topic", "Phương trình & Hệ phương trình": "Equations & Systems of equations", "Căn bậc hai & Biểu thức chứa căn": "Square roots & Radical expressions", "Hình học Đường tròn & Tứ giác nội tiếp": "Circles & Cyclic quadrilaterals", "Em cần đăng nhập để làm bài kiểm tra": "Please log in to take tests", "Hãy đăng nhập tài khoản học sinh để xem các đề kiểm tra được giao cho lớp của em, xem điểm và nhận xét của giáo viên.": "Log in with your student account to see tests assigned to your class, your scores and teacher feedback.", "Đăng nhập": "Log in", "✅ Bài kiểm tra đang mở": "✅ Open tests", "Đề kiểm tra giao cho lớp của em, đảo câu hỏi & phương án, tính giờ máy chủ": "Tests for your class; questions and options shuffled; server-timed", "↻ Làm mới": "↻ Refresh", "Hiện chưa có bài kiểm tra nào đang mở cho lớp của em.": "There are no open tests for your class right now.", "⏰ Sắp mở": "⏰ Opening soon", "Không có bài kiểm tra sắp mở.": "No upcoming tests.", "Đang làm bài kiểm tra": "Taking a test", "← Câu trước": "← Previous", "Câu tiếp theo →": "Next question →", "Nộp bài & Chấm điểm": "Submit & Mark", "📊 Đã làm (Điểm & Nhận xét)": "📊 Completed (Scores & Feedback)", "Em chưa nộp bài kiểm tra nào.": "You have not submitted any tests yet.", "Từ điển thuật ngữ / Math Glossary": "Math Glossary / Từ điển thuật ngữ", "Tra cứu thuật ngữ Toán THCS Anh–Việt kèm phiên âm, phát âm 🔊 và thẻ lật Flashcard": "English–Vietnamese math terms with pronunciation 🔊 and flashcards", "🃏 Luyện tập (Flashcard)": "🃏 Practise (Flashcards)", "📖 Danh sách thuật ngữ": "📖 Term list", "Tất cả các chương": "All chapters", "Tìm thuật ngữ tiếng Anh hoặc tiếng Việt (vd: square root, biệt thức)...": "Search English or Vietnamese terms (e.g. square root, biệt thức)...", "Nhấn vào thẻ để lật mặt Anh ↔ Việt": "Tap the card to flip English ↔ Vietnamese", "← Trước": "← Previous", "🔊 Phát âm": "🔊 Pronounce", "Tiếp →": "Next →", "Thông tin & Bảo mật Hệ thống": "System Info & Security", "Giáo viên AI Toán THCS · Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary · Hiep Phuoc Secondary School", "Trạng thái bảo mật & Vận hành": "Security & Operations status", "Cấu hình kỹ thuật và khóa API được bảo vệ an toàn trên máy chủ": "Technical settings and API keys are kept safely on the server", "Hệ thống trí tuệ nhân tạo": "AI system", "Đang hoạt động ổn định": "Running normally", "Mô hình AI & API Keys": "AI models & API keys", "Đang kiểm tra...": "Checking...", "Chương trình giảng dạy": "Curriculum", "Toán THCS (Lớp 6–9) – Kết nối tri thức": "Lower Secondary Math (Grades 6–9) – Connecting Knowledge", "Đơn vị quản lý": "Managed by", "Trường THCS Hiệp Phước": "Hiep Phuoc Secondary School", "Tắt âm thanh toàn bộ": "Mute all sounds", "Dùng trong lớp học hoặc giờ kiểm tra": "For use in class or during tests", "Trạng thái Key × Mô hình & Lỗi Gemini API": "Key × Model status & Gemini API errors", "🔌 Kiểm tra kết nối": "🔌 Test connection", "Bấm \"🔌 Kiểm tra kết nối\" (nhập ADMIN_PASSWORD) để xem bảng trạng thái từng key × mô hình và gọi thử \"1+1 bằng mấy\".": "Click \"🔌 Test connection\" (enter ADMIN_PASSWORD) to see each key × model status and run a test call \"1+1 = ?\".", "Chưa ghi nhận lỗi nào.": "No errors recorded.", "Tùy chọn chế độ học tập": "Learning mode options", "Chọn cách Cô AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Cô AI responds when you send work or ask a question:", "Chọn cách Thầy AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:": "Choose how Thầy AI responds when you send work or ask a question:", "Chế độ Gia sư (Khuyên dùng)": "Tutor Mode (Recommended)", "Chỉ ra vị trí sai đầu tiên và đặt câu hỏi gợi mở để em tự tư duy sửa bài.": "Points out the first mistake and asks guiding questions so you can fix it yourself.", "Chế độ Chấm nhanh": "Quick Check Mode", "Hiển thị ngay lỗi sai và lời giải chi tiết từng bước để đối chiếu nhanh.": "Shows the mistakes and a full step-by-step solution straight away.", "Đăng nhập Quản trị viên": "Admin login", "Khu vực dành riêng cho giáo viên quản lý hệ thống.": "For teachers who manage the system.", "Email giáo viên (hoặc admin khi chạy cục bộ)": "Teacher email (or admin when running locally)", "Mật khẩu": "Password", "Hiện / Ẩn mật khẩu": "Show / hide password", "✓ Đã xác thực quyền Quản trị viên (Trường THCS Hiệp Phước)": "✓ Admin access verified (Hiep Phuoc Secondary School)", "Đang kiểm tra lưu trữ...": "Checking storage...", "Quản lý danh sách học sinh, theo dõi quá trình học tập và cấu hình AI.": "Manage students, track learning and configure the AI.", "Cho phép học sinh tự đăng ký": "Allow student self-registration", "📥 Xuất dữ liệu (CSV)": "📥 Export data (CSV)", "📚 Vào Phần 1 · Đăng Bài giảng": "📚 Go to Part 1 · Post lessons", "📝 Vào Phần 2 · Đăng Tài liệu ôn tập": "📝 Go to Part 2 · Post review materials", "Cấu hình Tri thức & API Key": "Knowledge & API key settings", "🚪 Đăng xuất": "🚪 Log out", "➕ Cấp tài khoản học sinh (hoặc nhập hàng loạt CSV)": "➕ Create student accounts (or bulk import CSV)", "Họ và tên (vd: Lê Dương Trường Hải)": "Full name (e.g. Lê Dương Trường Hải)", "Mật khẩu (123456)": "Password (123456)", "Tạo tài khoản": "Create account", "📄 Nhập từ file CSV": "📄 Import from CSV", "Cột CSV:": "CSV columns:", "🛡️ Quản lý Đề kiểm tra chống gian lận & Giám sát bài làm": "🛡️ Anti-cheating test management & monitoring", "Hướng dẫn & Tải mẫu đề": "Guide & test templates", "↻ Cập nhật": "↻ Update", "📋 Sao chép SQL": "📋 Copy SQL", "Khôi phục": "Restore", "Bỏ nháp": "Discard draft", "Làm thử / Luyện tập": "Practice / Trial", "Không cần đặt giờ · Mở ngay khi lưu · Làm nhiều lần · Xem đáp án ngay": "No schedule · Opens on save · Unlimited attempts · Answers shown immediately", "Kiểm tra chính thức": "Official test", "Tính vào phiếu điểm chính thức · Tùy chọn giờ mở / đóng / mở đáp án": "Counts towards the official score sheet · Optional open / close / answer times", "💡 Chế độ": "💡 Mode", "Làm thử": "Practice", ": Đề mở ngay khi lưu cho tới khi thầy/cô bấm \"Đóng đề ngay\". Học sinh được làm nhiều lần, nộp xong thấy ngay điểm + đáp án + \"Vì sao sai\" (điểm ghi nhận là Làm thử, không tính vào phiếu điểm chính thức).": ": the test opens on save until the teacher clicks \"Close now\". Students can retry and see their score, answers and \"Why wrong\" right after submitting (practice scores do not count towards the official score sheet).", "Tên đề kiểm tra": "Test title", "Tên đề (vd: Kiểm tra 15p Chương I)": "Test title (e.g. 15-minute test, Chapter I)", "Khối lớp": "Grade", "Thời gian làm bài (phút)": "Time allowed (minutes)", "📄 Tải đề từ file Word (.docx)": "📄 Upload test from Word (.docx)", "📋 Dán đề dạng văn bản": "📋 Paste test as text", "📊 Tải đề từ Excel (.xlsx)": "📊 Upload test from Excel (.xlsx)", "📥 Tải file Excel mẫu": "📥 Download Excel template", "? Hướng dẫn & Mẫu đề": "? Guide & templates", "Dán nội dung đề kiểm tra (hỗ trợ Trắc nghiệm *, Đúng/Sai, Trả lời ngắn, Tham số):": "Paste the test (supports Multiple choice *, True/False, Short answer, Parameterised):", "Chèn mẫu 4 dạng câu": "Insert 4-type sample", "Đóng": "Close", "Phân tích & Xem trước": "Parse & Preview", "📐 Cấu trúc chấm điểm:": "📐 Scoring structure:", "Mặc định (1 điểm/câu — đề cũ)": "Default (1 point/question — old tests)", "Kiểm tra định kì 90 phút (12 TN, 2 Đ/S, 4 TLN, 3 TL)": "90-minute periodic test (12 MC, 2 T/F, 4 SA, 3 WR)", "Kiểm tra thường xuyên 10–20 phút (6 TN, 2 Đ/S, 2 TLN)": "10–20-minute regular test (6 MC, 2 T/F, 2 SA)", "Tùy chỉnh điểm từng loại câu": "Custom points per question type", "Điểm mỗi câu TN": "Points per MC question", "Điểm mỗi câu TL ngắn": "Points per short answer", "Điểm mặc định Tự luận": "Default points per written question", "Đ/S 1 ý": "T/F 1 item", "Đ/S 2 ý": "T/F 2 items", "Đ/S 3 ý": "T/F 3 items", "Đ/S 4 ý": "T/F 4 items", "👁️ Xem trước đề (như học sinh sẽ thấy) —": "👁️ Test preview (as students see it) —", "câu": "questions", "+ Thêm câu": "+ Add question", "⚙️ Nâng cao (JSON câu hỏi)": "⚙️ Advanced (question JSON)", "Chỉ làm 1 lần": "One attempt only", "Hiện từng câu": "One question at a time", "Không quay lại câu trước": "No going back", "Giây tối đa mỗi câu (0 = không giới hạn)": "Max seconds per question (0 = no limit)", "Số lần rời trang tối đa (0 = không giới hạn)": "Max page leaves (0 = no limit)", "🏫 Giao cho lớp (chọn ít nhất 1 lớp):": "🏫 Assign to classes (choose at least 1):", "Chọn tất cả": "Select all", "⏰ Lịch cho Kiểm tra chính thức (không tích = mở ngay / đến khi bấm Đóng đề / đáp án mở khi đóng):": "⏰ Official test schedule (unticked = opens now / until \"Close\" / answers when closed):", "Đặt giờ riêng cho từng lớp": "Set times per class", "Đặt giờ mở đề": "Set opening time", "Mở ngay khi lưu": "Opens on save", "Đặt giờ đóng đề": "Set closing time", "Mở đến khi bấm \"Đóng đề ngay\"": "Open until \"Close now\" is clicked", "Đặt giờ mở đáp án": "Set answer release time", "Đáp án mở khi đề đóng": "Answers released when the test closes", "⏰ Lịch mở / đóng đề riêng từng lớp:": "⏰ Open / close times per class:", "Áp dụng cùng giờ cho tất cả lớp": "Apply the same times to all classes", "Lớp": "Class", "Giờ mở đề": "Opens at", "Giờ đóng đề": "Closes at", "Giờ mở đáp án": "Answers at", "Hủy sửa": "Cancel edit", "💾 Lưu đề": "💾 Save test", "📖 Hướng dẫn nhập đề kiểm tra nhanh": "📖 Quick guide to entering tests", "Giáo viên có thể": "Teachers can", "tải file Word (.docx)": "upload a Word file (.docx)", "dán văn bản": "paste text", "hoặc": "or", "tải file Excel (.xlsx)": "upload an Excel file (.xlsx)", ". Công thức toán viết trong dấu": ". Write formulas inside", "(ví dụ:": "(e.g.", "File Excel gồm 8 cột:": "The Excel file has 8 columns:", "📥 Tải mẫu Word (.docx)": "📥 Download Word template (.docx)", "📥 Tải mẫu Excel (.xlsx)": "📥 Download Excel template (.xlsx)", "📋 Dùng thử mẫu 4 câu": "📋 Try the 4-question sample", "📊 Phiếu điểm bài kiểm tra theo lớp": "📊 Class score sheet", "✕ Đóng": "✕ Close", "👁️ Xem trước": "👁️ Preview", "📄 Tải PDF": "📄 Download PDF", "📝 Tải Word": "📝 Download Word", "📊 Tải Excel tổng hợp": "📊 Download Excel summary", "Làm tròn 1 chữ số thập phân": "Round to 1 decimal place", "✨ AI soạn nhận xét cả lớp": "✨ AI comments for the whole class", "Đang soạn nhận xét AI...": "Writing AI comments...", "✍️ Chấm bài Tự luận": "✍️ Mark written answers", "🔍 Giám sát làm bài:": "🔍 Test monitoring:", "Tất cả đề kiểm tra": "All tests", "Tất cả lớp": "All classes", "Tất cả khối": "All grades", "Học sinh": "Student", "Đề kiểm tra": "Test", "Điểm": "Score", "Thời gian làm": "Time taken", "Số lần rời trang": "Page leaves", "Giám sát": "Monitoring", "Chưa có bài nộp nào.": "No submissions yet.", "📋 Nhật ký lỗi & độ trễ API làm bài (>3s hoặc lỗi)": "📋 Test API error & latency log (>3s or error)", "↻ Tải nhật ký": "↻ Load log", "Chưa có lỗi API nào được ghi nhận.": "No API errors recorded.", "Mục 3 · Tải lên file HTML bài tập cho học sinh": "Section 3 · Upload HTML exercises for students", "Hệ thống tự động nhận diện tên bài và nội dung từ file `.html` để hiển thị ở mục 3.": "The system reads the title and content of the `.html` file and shows it in section 3.", "+ Tải file đề (.html)": "+ Upload test file (.html)", "Chưa có file đề HTML nào được tải lên.": "No HTML tests uploaded yet.", "📊 Thống kê đăng nhập hỏi đáp AI & Lượt học theo lớp": "📊 AI logins & learning activity by class", "Tổng lượt đăng nhập AI": "Total AI logins", "Tổng lượt học (Hỏi + Ảnh + Ôn)": "Total activity (Ask + Photo + Practice)", "Số lớp có tài khoản": "Classes with accounts", "Số HS": "Students", "Lượt đăng nhập": "Logins", "Hỏi đáp AI": "AI Q&A", "Chấm ảnh": "Photo marking", "Tự luyện": "Practice", "Tổng lượt học": "Total activity", "Đang tải thống kê theo lớp...": "Loading class statistics...", "👥 Tài khoản nghi trùng (cùng lớp)": "👥 Possible duplicate accounts (same class)", "Nhóm các tài khoản có tên giống nhau hoặc chỉ khác hậu tố (A, B, 2, chữ lặp). Không tự động xóa; giáo viên chọn gộp bài làm hoặc ẩn khỏi sĩ số.": "Groups accounts with the same name or a different suffix (A, B, 2, repeated letters). Nothing is deleted automatically; the teacher chooses to merge work or hide from the roster.", "↻ Quét trùng": "↻ Scan duplicates", "Đang kiểm tra tài khoản nghi trùng...": "Checking for duplicate accounts...", "Theo dõi tài khoản & Quá trình học tập của học sinh": "Student accounts & learning progress", "Xuất phiếu (theo bộ lọc lớp / cả khối):": "Export reports (by class filter / whole grade):", "📄 Tải file PDF": "📄 Download PDF", "📝 Tải file Word": "📝 Download Word", "📊 Tải bảng tổng hợp Excel": "📊 Download Excel summary", "Họ và tên": "Full name", "Hỏi AI": "Ask AI", "Tương tác gần nhất": "Last activity", "Đang tải dữ liệu học sinh...": "Loading student data...", "Xem trước phiếu kết quả": "Report preview", "Giảm cỡ chữ": "Smaller text", "Tăng cỡ chữ": "Larger text", "Esc · Thoát": "Esc · Exit", "Phím ← / →, Space hoặc bấm chuột để chuyển slide": "Use ← / →, Space or click to change slides", "Giáo viên AI Toán THCS": "AI Math Teacher – Lower Secondary", "Đăng ký mới": "Register", "Ví dụ: Lê Dương Trường Hải": "e.g. Lê Dương Trường Hải", "Tài khoản cũ có tên lớp khác?": "Old account with a different class name?", "Nhập tên lớp cũ (vd: 9A)": "Enter the old class name (e.g. 9A)", "Nhập mật khẩu": "Enter password", "Nhập lại mật khẩu": "Re-enter password", "Nhập lại mật khẩu (tối thiểu 6 ký tự)": "Re-enter password (at least 6 characters)", "Chưa có tài khoản? Đăng ký mới": "No account? Register", "Đã có tài khoản? Quay lại Đăng nhập": "Have an account? Back to log in", "Dùng thử không cần tài khoản": "Try without an account", "🖨️ Phiếu nhận xét quá trình học tập & làm bài": "🖨️ Learning progress report", "🖨️ In / Lưu PDF": "🖨️ Print / Save PDF", "Trường THCS Hiệp Phước · Hệ thống Trợ giảng AI Toán THCS": "Hiep Phuoc Secondary School · AI Math Teaching Assistant", "Phiếu nhận xét quá trình học tập & làm bài": "Learning Progress Report", "Họ và tên:": "Full name:", "Lớp:": "Class:", "Trạng thái:": "Status:", "Hoạt động gần nhất:": "Last activity:", "Em hãy cập nhật lại lớp trong hồ sơ": "Please update your class in your profile", "Cập nhật lớp": "Update class", "Lượt tự luyện": "Practice attempts", "Tỉ lệ đúng": "Accuracy", "Nhận xét tổng hợp từ hệ thống:": "System summary comment:", "Nhận xét thêm của Giáo viên:": "Teacher's comment:", "Nhập lời nhận xét, dặn dò của giáo viên trước khi in...": "Enter the teacher's comments before printing...", "Nhật ký học tập & làm bài gần đây:": "Recent learning log:", "Thời gian": "Time", "Hoạt động": "Activity", "Nội dung": "Details", "Phụ huynh / Học sinh": "Parent / Student", "(Ký và ghi rõ họ tên)": "(Signature and full name)", "Giáo viên bộ môn": "Subject teacher", "🖥️ Toàn màn hình": "🖥️ Fullscreen", "✓ Nộp bài / Hoàn thành": "✓ Submit / Finish", "✕ Thoát": "✕ Exit", "Em bắt buộc phải giữ chế độ toàn màn hình khi làm bài. Nếu thoát toàn màn hình đủ": "You must stay in fullscreen while doing the test. If you leave fullscreen", "3 lần": "3 times", ", bài làm sẽ bị dừng ngay lập tức và ghi nhận vi phạm quy chế.": ", the test stops immediately and a rule violation is recorded.", "🖥️ Quay lại toàn màn hình để làm tiếp": "🖥️ Return to fullscreen to continue", "Em đã vi phạm quy chế": "Rule violation", "Em đã thoát chế độ toàn màn hình": "You left fullscreen", ". Hệ thống đã dừng bài làm tại thời điểm này và em không thể làm tiếp.": ". The test has been stopped and you cannot continue.", "Đóng & Quay lại": "Close & go back", "Em có chắc muốn đăng xuất không?": "Are you sure you want to log out?", "Ở lại": "Stay", "Thử lại": "Try again", "Vẫn đăng xuất": "Log out anyway", "🔑 Đổi mật khẩu": "🔑 Change password", "Mật khẩu hiện tại": "Current password", "Mật khẩu mới (tối thiểu 6 ký tự)": "New password (at least 6 characters)", "Nhập lại mật khẩu mới": "Re-enter new password", "Hủy": "Cancel", "Lưu mật khẩu": "Save password", "⏳ Phiên làm việc sắp hết hạn": "⏳ Your session is about to expire", "Em không thao tác gần 30 phút. Hệ thống sẽ tự động lưu bài và đăng xuất sau 1 phút nữa.": "You have been inactive for almost 30 minutes. Your work will be saved and you will be logged out in 1 minute.", "Tiếp tục học": "Keep learning", "🔊 Phát âm (en-US)": "🔊 Pronounce (en-US)", "Thông báo": "Notice", "Quản Trị Hệ Thống & Tri Thức AI": "System & AI Knowledge Admin", "Tinh chỉnh 4 tệp kỹ năng sư phạm & cấu hình Gemini API Key": "Edit the 4 teaching-skill files & Gemini API key", "Kỹ năng 1: OCR & Toán LaTeX": "Skill 1: OCR & LaTeX math", "Kỹ năng 2: Chấm GDPT 2018": "Skill 2: Marking (2018 curriculum)", "Tính cách Cô AI": "Cô AI personality", "Cấu hình Agent": "Agent settings", "Tên tệp": "File name", "Mô tả": "Description", "Cấu hình Gemini API Key": "Gemini API key settings", "Hệ thống trên Server / Vercel đã được cấu hình sẵn 5 API Keys xoay vòng tự động. Bạn chỉ cần nhập thêm tại đây nếu muốn dùng khóa cá nhân riêng.": "The server (Vercel) already rotates its API keys automatically. Only enter a key here if you want to use your own.", "Google Gemini API Key (tùy chọn):": "Google Gemini API key (optional):", "AIzaSy... hoặc AQ...": "AIzaSy... or AQ...", "Khôi phục gốc": "Restore defaults", "Sao chép": "Copy", "Đã chép!": "Copied!", "● Có thay đổi chưa lưu": "● Unsaved changes", "Lưu thay đổi": "Save changes", "Tắt (GV)": "Off (teacher)", "Trường THCS Hiệp Phước · Lớp 6–9 (Kết nối tri thức)": "Hiep Phuoc Secondary School · Grades 6–9 (Connecting Knowledge)", "Ngôn ngữ:": "Language:", "Chọn lớp:": "Grade:", "Menu học tập": "Learning menu", "1. Bài giảng & Hỏi đáp AI": "1. AI Lessons & Q&A", "2. Lý thuyết bài giảng": "2. Lesson Theory", "3. Từ điển thuật ngữ": "3. Math Glossary", "1. Bài ôn & Tự luyện (7991)": "1. Review & Practice (7991)", "2. Thống kê & In phiếu": "2. Progress & Print Report", "THỬ NHANH BÀI LÀM MẪU": "TRY A SAMPLE", "SGK Kết nối tri thức (Lớp 6–9)": "Connecting Knowledge textbooks (Grades 6–9)", "Hỗ trợ chấm ảnh & giải từng bước": "Photo marking & step-by-step solutions", "Tài khoản học sinh": "Student accounts", "Số lượt tự luyện": "Practice attempts", "Số câu đã hỏi AI": "AI questions asked", "Thống kê học tập": "Learning statistics", "Tuần này": "This week", "Số liệu thực tế từ hệ thống": "Live system statistics", "Chào mừng em đến với lớp học AI!": "Welcome to the AI Math Classroom!", "Gia sư": "Tutor Mode", "Chấm nhanh": "Quick Check", "Làm mới": "Clear", "Tải ảnh bài tập": "Upload a photo", "Hỏi đáp cùng giáo viên AI": "Ask the AI teacher", "Hướng dẫn giải toán từng bước": "Step-by-step math help", "Ôn tập Toán THCS": "Lower Secondary Math Review", "Theo bộ sách Kết nối tri thức với cuộc sống": "Based on the Connecting Knowledge textbooks", "Tự luyện Toán THCS": "Lower Secondary Math Practice", "Luyện đề theo cấu trúc Công văn 7991": "Practice tests in the Official Letter 7991 format", "← Quay lại hỏi đáp AI": "← Back to AI Chat", "Song ngữ": "Bilingual", "Cô AI": "Ms. AI", "Thầy AI": "Mr. AI", "Cô AI:": "Ms. AI:", "Thầy AI:": "Mr. AI:", "Bận": "Busy", "✓ Chưa ghi nhận lỗi Gemini API nào.": "✓ No Gemini API errors recorded.", "Xem tiếng Việt": "Show Vietnamese", "Ẩn tiếng Việt": "Hide Vietnamese", "Nội dung đang được thầy cô biên soạn, em quay lại sau nhé!": "Teachers are still preparing this content. Please check back later!", "Không thể kết nối Thầy/Cô AI. Em thử lại nhé!": "Cannot reach the AI teacher. Please try again!", "Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!": "The AI teacher is busy, please try again in a few minutes!", "✓ Đã học xong": "✓ Completed", "Chưa học": "Not started", "📖 Mở bài giảng tương tác": "📖 Open interactive lesson", "1. Kiến thức trọng tâm SGK": "1. Key textbook knowledge", "Gửi câu hỏi": "Send question", "✓ Đánh dấu đã học xong bài này": "✓ Mark this lesson as completed", "✓ Đã học xong bài này (Bấm để bỏ đánh dấu)": "✓ Lesson completed (click to undo)", "📝 Sang Phần 2 · Làm bài ôn tập →": "📝 Go to Part 2 · Practice →", "3. Em chưa hiểu bước nào? Gõ câu hỏi để tương tác thêm với Thầy/Cô...": "3. Which step is unclear? Type a question for the AI teacher...", "Tuyệt vời!": "Excellent!", "Chính xác!": "Correct!", "Em giỏi quá!": "Well done!", "Gần đúng rồi, thử lại nhé!": "Almost there, try again!", "Xem Gợi ý 1 nhé!": "Look at Hint 1!", "Đã dán ảnh bài làm từ Clipboard!": "Photo pasted from the clipboard!", "Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP).": "Please choose an image file (PNG, JPG, WebP).", "Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP).": "Please choose an image file (JPG, PNG, WebP).", "Em đang làm bài kiểm tra, Thầy/Cô AI, Gia sư & Chấm nhanh tạm khóa đến khi nộp bài!": "You are taking a test. The AI teacher, Tutor and Quick Check are locked until you submit!", "Kết nối tạm thời bị gián đoạn, em hãy thử lại nhé!": "The connection was interrupted, please try again!", "🔊 Nghe từ mới:": "🔊 New words:", "Gợi ý tiếng Việt 🇻🇳": "Vietnamese hint 🇻🇳", "🔍 Bộ kiểm tra từng dòng (math.js)": "🔍 Line-by-line checker (math.js)", "Dòng": "Line", "Biểu thức": "Expression", "Giá trị số": "Value", "Kết quả": "Result", "Bài làm đã đọc (OCR)": "Work read from the photo (OCR)", "✓ Điểm em làm tốt": "✓ What you did well", "⚠ Bước cần xem lại:": "⚠ Step to review:", "💡 Gợi ý cho em:": "💡 Hint:", "💡 Hướng dẫn chi tiết hơn": "💡 More detailed guidance", "📖 Lời giải chuẩn mực GDPT 2018": "📖 Model solution (2018 curriculum)", "📝 Bài tập tương tự luyện thêm": "📝 Similar exercise for practice", "Em chưa trình bày bước giải nào": "You have not written any steps yet", "★ Nhận xét tổng quát": "★ Overall comment", "Nội dung tự luận đã đọc (OCR)": "Written answer read from the photo (OCR)", "Đã làm mới khung hỏi đáp.": "The chat has been cleared.", "Đăng nhập Quản trị viên thành công!": "Admin login successful!", "Email hoặc mật khẩu giáo viên không đúng.": "Incorrect teacher email or password.", "Không thể kết nối máy chủ xác thực.": "Cannot reach the login server.", "Đã đăng xuất quyền Quản trị viên.": "Logged out of admin.", "Vui lòng đăng nhập Quản trị viên trước.": "Please log in as admin first.", "Đã lưu cấu hình thành công!": "Settings saved!", "Đã khôi phục mặc định.": "Defaults restored.", "Chế độ dùng thử": "Guest mode", "Chế độ dùng thử (không lưu dữ liệu)": "Guest mode (data not saved)", "Không lưu dữ liệu lên đám mây": "Data is not saved to the cloud", "Chưa đăng nhập": "Not logged in", "Đăng nhập tài khoản": "Log in", "Đăng ký": "Register", "Em hãy đăng nhập hoặc chọn Dùng thử trước nhé!": "Please log in or choose Try first!", "Em hãy nhập đầy đủ Họ tên, Lớp và Mật khẩu nhé!": "Please enter your full name, class and password!", "Mật khẩu tối thiểu 6 ký tự!": "Password must be at least 6 characters!", "Mật khẩu nhập lại chưa khớp!": "Passwords do not match!", "Không đăng ký được.": "Registration failed.", "Gợi ý nhanh:": "Suggestions:", "Đăng ký thành công! Em có thể đăng nhập ngay.": "Registered! You can log in now.", "Không thể kết nối máy chủ.": "Cannot reach the server.", "Sai họ tên, lớp hoặc mật khẩu": "Wrong name, class or password", "Vui lòng nhập mật khẩu hiện tại!": "Please enter your current password!", "Không đổi được mật khẩu.": "Could not change the password.", "Đổi mật khẩu thành công!": "Password changed!", "Em chưa thực hiện câu hỏi hay bài tập nào.": "You have not asked questions or done exercises yet.", "Em hãy đăng nhập để xem và in phiếu nhận xét học tập nhé!": "Please log in to view and print your progress report!", "Không tải được dữ liệu học tập của học sinh.": "Could not load learning data.", "Không thể kết nối máy chủ để tải phiếu nhận xét.": "Cannot reach the server to load the report.", "Đã khóa": "Locked", "Đang hoạt động": "Active", "Hỏi Thầy/Cô AI": "Asked the AI teacher", "Chưa ghi nhận hoạt động học tập nào.": "No learning activity recorded yet.", "Chờ duyệt": "Pending", "Vui lòng chọn lớp hợp lệ.": "Please choose a valid class.", "Không cập nhật được lớp.": "Could not update the class.", "Lớp 6–9": "Grades 6–9", "Dùng chung": "Shared", "🖥️ Bài giảng &amp; bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "🖥️ Bài giảng & bài tập tương tác (mở chế độ toàn màn hình để học rõ nét)": "🖥️ Interactive lesson & exercises (open fullscreen for best view)", "Đề HTML": "HTML test", "Thoát toàn màn hình: 0/3": "Fullscreen exits: 0/3", "Trạng thái: Đã dừng bài làm do vi phạm quy chế (thoát toàn màn hình 3 lần).": "Status: stopped for a rule violation (left fullscreen 3 times).", "Em muốn thoát khỏi chế độ làm bài toàn màn hình?": "Leave fullscreen test mode?", "Em hãy chụp hoặc chọn ảnh bài tự luận trước nhé!": "Please take or choose a photo of your work first!", "Có lỗi kết nối khi chấm bài, em thử lại nhé!": "Connection error while marking, please try again!", "Trình duyệt không hỗ trợ phát âm Web Speech API.": "This browser does not support speech (Web Speech API).", "Không có thuật ngữ để luyện tập.": "No terms to practise.", "English · Nhấn để lật": "English · Tap to flip", "🔒 Đang làm bài kiểm tra — AI tạm khóa đến khi nộp bài...": "🔒 Test in progress — AI is locked until you submit...", "Làm nhiều lần · Xem đáp án ngay": "Unlimited attempts · Answers shown at once", "Không giới hạn rời trang": "No page-leave limit", "Đã mở đáp án": "Answers released", "Đã đóng": "Closed", "Đang mở": "Open", "Ẩn đáp án & lời giải": "Hide answers & solutions", "Không thể bắt đầu bài kiểm tra.": "Could not start the test.", "Đã vào chế độ làm bài kiểm tra. Chúc em làm bài tốt!": "Test mode started. Good luck!", "Hoàn thành & Nộp bài": "Finish & Submit", "Câu hỏi:": "Questions:", "Đúng": "Correct", "Sai": "Wrong", "Chưa có ảnh": "No photo yet", "🔒 Đã xác nhận & khóa đáp án": "🔒 Answer confirmed & locked", "🔒 Đã xác nhận &amp; khóa đáp án": "🔒 Answer confirmed & locked", "✓ Xác nhận": "✓ Confirm", "Mất kết nối mạng (Wi-Fi/4G). Đáp án đã được giữ lại trên máy.": "Network lost (Wi-Fi/4G). Your answer is kept on this device.", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại (bài làm vẫn được giữ nguyên).": "Your session has expired. Please log in again (your work is kept).", "Máy chủ đang quá tải hoặc đang cập nhật, vui lòng chờ giây lát.": "The server is busy or updating, please wait a moment.", "Máy chủ tạm thời gặp sự cố, đang giữ lại đáp án để gửi lại.": "Temporary server problem; your answer is kept and will be resent.", "Mất kết nối mạng hoặc máy chủ đang khởi động lại. Đáp án đã được giữ lại trên máy.": "Network lost or the server is restarting. Your answer is kept on this device.", "Không thể gửi đáp án lúc này.": "Cannot send the answer right now.", "Em hãy chọn một đáp án trước khi xác nhận.": "Choose an answer before confirming.", "Đang lưu...": "Saving...", "Không lưu được đáp án.": "Could not save the answer.", "Đăng nhập lại": "Log in again", "Đang chờ mạng – đáp án đã được giữ lại": "Waiting for network – your answer is kept", "Đã xác nhận & khóa câu trả lời!": "Answer confirmed & locked!", "Không chuyển câu được.": "Could not change question.", "Không thể chuyển câu.": "Could not change question.", "Thu bài do rời trang quá số lần cho phép.": "Test collected: too many page leaves.", "⏳ Tự luận đang chờ giáo viên chấm &amp; xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "⏳ Tự luận đang chờ giáo viên chấm & xác nhận.": "⏳ Written answers are waiting for the teacher to mark.", "Chưa trả lời": "Not answered", "Lời giải giáo viên:": "Teacher's solution:", "💡 Vì sao sai:": "💡 Why it is wrong:", "Nhận xét của giáo viên:": "Teacher's comment:", "Chưa đến giờ mở đáp án.": "Answers are not released yet.", "Hết giờ! Hệ thống đã tự động nộp bài.": "Time is up! Your test was submitted automatically.", "Lỗi khi nộp bài, em thử bấm Nộp bài lại nhé.": "Error while submitting, please click Submit again.", "Chưa đặt": "Not set", "Chưa chọn": "Not chosen", "Mở ngay": "Opens now", "Mở đến khi đóng": "Open until closed", "Khi đóng đề": "When the test closes", "Chưa có đề kiểm tra nào.": "No tests yet.", "Nhận biết": "Recognition", "Thông hiểu": "Understanding", "Vận dụng": "Application", "Xóa": "Delete", "Đang chấm": "Marking", "Chưa làm bài": "Not attempted", "Câu": "Question", "Điểm đạt": "Points earned", "Đ/S": "T/F", "TL ngắn": "Short answer", "Tự luận": "Written", "Theo mức độ": "By level", "Theo loại câu": "By question type", "Em chọn": "Chosen", "Đáp án đúng": "Correct answer", "Điểm / KQ": "Points / Result", "Nội dung tóm tắt": "Summary", "Lưu ý": "Note", "Kiến thức trọng tâm": "Key knowledge", "Lỗi thường gặp": "Common mistake", "Mẹo ghi nhớ": "Memory tip", "📋 Chép vào vở": "📋 Copy", "✍️ Viết tiếp": "✍️ Continue", "🔄 Thử lại": "🔄 Retry", "Lưu ý: Thầy/Cô AI có thể tính nhầm ở bước phức tạp — em nhớ kiểm tra lại phép tính nhé!": "Note: the AI teacher may occasionally miscalculate complex steps — always double-check!", "⭐ Hoàn thành bài luyện tập": "⭐ Finish practice test", "Tất cả lớp được giao": "All assigned classes", "Đang tải bài tự luận...": "Loading written answers...", "Đề này không có câu tự luận.": "This test has no written questions.", "Chưa có học sinh nào nộp bài.": "No students have submitted yet.", "Học sinh chưa tải ảnh bài làm.": "The student has not uploaded a photo.", "Đang tải dữ liệu phiếu điểm...": "Loading score sheet...", "Lỗi kết nối máy chủ.": "Server connection error.", "Đã cập nhật trạng thái đề!": "Test status updated!", "Không thực hiện được thao tác.": "Action failed.", "Đã lưu đề kiểm tra mới!": "New test saved!", "Đã cập nhật đề kiểm tra!": "Test updated!", "💾 Lưu cập nhật đề": "💾 Save test changes", "← Quay lại đặt giờ chung 1 dòng": "← Back to one shared schedule", "Phải chọn ít nhất 1 lớp được giao đề.": "Choose at least 1 class.", "Vui lòng nhập tên đề kiểm tra.": "Please enter the test title.", "Vui lòng tải hoặc dán câu hỏi trước khi lưu đề.": "Please upload or paste questions before saving.", "Vui lòng dán nội dung đề trước.": "Please paste the test content first.", "Câu hỏi mới": "New question", "Thiếu Đ/S": "Missing T/F", "Đã khôi phục bản nháp đề kiểm tra!": "Draft test restored!", "✅ Hiện chưa phát hiện tài khoản nghi trùng nào.": "✅ No possible duplicate accounts found.", "Không tải được danh sách tài khoản nghi trùng.": "Could not load possible duplicates.", "Lỗi kết nối khi quét tài khoản nghi trùng.": "Connection error while scanning duplicates.", "Chưa có dữ liệu lớp học nào.": "No class data yet.", "Không có học sinh nào phù hợp.": "No matching students.", "☁️ Đám mây Supabase": "☁️ Supabase cloud", "⚠️ Tạm thời – sẽ mất": "⚠️ Temporary – will be lost", "Đã tắt âm thanh toàn bộ hệ thống.": "All system sounds muted.", "Đã bật lại âm thanh hệ thống.": "System sounds turned back on.", "Đã ẩn khỏi sĩ số": "Hidden from roster", "Đã chép kiến thức vào bộ nhớ tạm để dán vào vở!": "Copied key knowledge!", "Đã ghi nhận hoàn thành bài!": "Completion recorded!", "Học sinh mới đăng ký tài khoản, chưa có hoạt động hỏi đáp hoặc làm bài tập trên hệ thống. Khuyến khích em đăng nhập thường xuyên để luyện tập.": "New account with no questions or exercises yet. Log in regularly to practise.", "Chỉ giáo viên (Quản trị viên) mới có quyền truy cập trang Quản trị!": "Admin access only!", "Đang ở Chế độ dùng thử (không lưu dữ liệu).": "Guest trial mode active (not saved).", "Chưa lưu được dữ liệu, kiểm tra kết nối mạng.": "Could not save data, please check your connection.", "Đã đăng xuất. Hẹn gặp lại em!": "Logged out. See you again!", "📽️ Trình chiếu": "📽️ Present", "🖥️ Vào học / Làm bài toàn màn hình": "🖥️ Open / Do it in fullscreen", "Bình thường": "Normal", "Bấm nút": "Click", "Bắt đầu": "Start", "Cho làm tiếp": "Allow to continue", "Chưa có điểm bài kiểm tra/luyện tập nào.": "No test or practice scores yet.", "Chưa mở": "Not open yet", "Câu sau →": "Next →", "Duyệt": "Approve", "Em hãy chọn một đáp án": "Please choose an answer", "Ghi chú": "Note", "Gộp vào tài khoản chính": "Merge into main account", "Hướng dẫn chấm (chỉ GV thấy):": "Marking guide (teacher only):", "Hướng dẫn chấm:": "Marking guide:", "Khóa": "Lock", "Kiểm tra mở đáp án": "Check whether answers are open", "Kết quả chi tiết": "Detailed result", "Làm bài ngay →": "Start now →", "Làm thử (không tính phiếu điểm chính thức)": "Practice (not counted in the official score sheet)", "Lưu": "Save", "Mô hình": "Model", "Mở khóa": "Unlock", "Nhân bản": "Duplicate", "Nhận xét tự luận:": "Written answer comment:", "Nhận xét:": "Comment:", "Nội dung bài giảng đang được cập nhật.": "Lesson content is being updated.", "Sửa": "Edit", "Trạng thái": "Status", "Tạm thời – sẽ mất": "Temporary – will be lost", "Đám mây Supabase": "Supabase cloud", "Tự luận đang chấm": "Written part being marked", "(Tự luận đang chấm)": "(Written part being marked)", "Xem đáp án & lời giải": "View answers & solutions", "Xóa ảnh": "Remove photo", "bên trên để nghe giảng từng bước theo SGK Kết nối tri thức.": "above to hear a step-by-step explanation following the textbook.", "Điểm TB": "Average", "Đáp án chuẩn:": "Correct answer:", "Đã làm": "Done", "Đặt lại MK": "Reset password", "Đủ 100%": "100% complete", "⏹ Đóng đề ngay": "⏹ Close now", "▶ Mở đề ngay": "▶ Open now", "⚠️ Cần xem lại": "⚠️ Needs review", "✅ Chưa có lỗi hoặc API chậm nào được ghi nhận.": "✅ No errors or slow API calls recorded.", "✍️ Chấm tự luận": "✍️ Mark written answers", "✨ AI soạn": "✨ AI draft", "👁 Mở đáp án ngay": "👁 Release answers now", "💡 Gợi ý thêm": "💡 More hints", "📊 Phiếu điểm": "📊 Score sheet", "📖 Xem lời giải chuẩn": "📖 View model solution", "📷 Chụp / Tải ảnh bài làm (chọn nhiều ảnh)": "📷 Take / upload photos of your work (several allowed)", "🔄 Chấm lại": "🔄 Re-mark", "🔒 Đáp án và nhận xét chi tiết sẽ mở lúc": "🔒 Answers and detailed feedback open at", "🖨️ In / Tải PDF": "🖨️ Print / PDF", "🖨️ In phiếu": "🖨️ Print report", "🗑️ Xóa hình": "🗑️ Remove image", "🤖 AI gợi ý chấm": "🤖 AI marking suggestion", "Điểm từng đề kiểm tra / tự luyện:": "Score for each test / practice:", "Loại câu | Nội dung | A | B | C | D | Đáp án | Lời giải": "Question type | Content | A | B | C | D | Answer | Solution", "label>Đúng": "True", "label>Sai": "False", "Giáo viên AI Toán THCS | Trường THCS Hiệp Phước": "AI Math Teacher – Lower Secondary | Hiep Phuoc Secondary School", "Bài 1 (Toán 6): Lũy thừa & Thứ tự tính": "Ex 1 (Grade 6): Exponents & Order of Ops", "Bài 2 (Toán 6): Cộng, trừ số nguyên âm": "Ex 2 (Grade 6): Negative Integer Operations", "Bài 3 (Toán 6): Tìm ƯCLN(24, 36) (Đạt 10đ)": "Ex 3 (Grade 6): Finding GCD(24, 36) (10/10)", "Bài 1 (Toán 7): Dãy tỉ số bằng nhau": "Ex 1 (Grade 7): Equal Ratios Property", "Bài 2 (Toán 7): Giá trị tuyệt đối số thực": "Ex 2 (Grade 7): Absolute Value Equations", "Bài 3 (Toán 7): Hai tam giác bằng nhau (10đ)": "Ex 3 (Grade 7): Congruent Triangles (10/10)", "Bài 1 (Toán 8): Hằng đẳng thức đáng nhớ": "Ex 1 (Grade 8): Algebraic Identities", "Bài 2 (Toán 8): Quên ĐKXĐ phân thức": "Ex 2 (Grade 8): Rational Expression Domain", "Bài 3 (Toán 8): Phương trình bậc nhất (10đ)": "Ex 3 (Grade 8): Linear Equation (10/10)", "Bài 1 (Toán 9): Nhầm dấu căn thức √A²": "Ex 1 (Grade 9): Square Root Sign Error", "Bài 2 (Toán 9): Quên ĐKXĐ PT chứa ẩn ở mẫu": "Ex 2 (Grade 9): Extraneous Root in Equation", "Bài 3 (Toán 9): Giải hệ PT (Đạt 10đ)": "Ex 3 (Grade 9): System of Equations (10/10)", "🛡️ Giáo viên / Quản trị viên? Đăng nhập tại đây": "🛡️ Teacher / Admin? Log in here", "Vui lòng đăng nhập để tiếp tục.": "Please log in to continue.", "Chỉ Quản trị viên (giáo viên) mới có quyền truy cập.": "Administrator (teacher) access only.", "Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại.": "Admin session expired. Please log in again.", "Không tải được danh sách học sinh. Vui lòng đăng nhập lại quyền Quản trị.": "Could not load student list. Please log in as Admin again.", "Nhập đủ tiêu đề và nội dung bài giảng nhé!": "Please enter both the lesson title and content!", "Đã đăng bài giảng lên Phần 1!": "Lesson posted to Part 1!", "Không đăng được bài giảng.": "Could not post the lesson.", "Không tải lên được file bài giảng.": "Could not upload the lesson file.", "Xóa bài giảng này?": "Delete this lesson?", "Đã xóa bài giảng.": "Lesson deleted.", "Nhập đủ tên tài liệu và nội dung ôn tập nhé!": "Please enter both the material title and review content!", "Đã đăng tài liệu ôn tập lên Phần 2!": "Review material posted to Part 2!", "Không đăng được tài liệu.": "Could not post the material.", "Sai email hoặc mật khẩu giáo viên": "Incorrect teacher email or password", "⚠️ Báo AI sai": "⚠️ Report a wrong answer", "✓ Đã báo thầy cô kiểm tra": "✓ Reported for teacher review", "⚠️ Báo Thầy/Cô AI trả lời sai": "⚠️ Report a wrong AI answer", "Chọn lý do để thầy cô kiểm tra lại câu trả lời này (không gửi ảnh gốc):": "Choose a reason so your teacher can review this answer (original photo is not sent):", "Giải sai / đáp số sai": "Wrong solution / wrong answer", "Dùng kiến thức chưa học": "Uses untaught knowledge", "Đọc sai ảnh bài làm": "Misread handwritten work photo", "Khó hiểu": "Hard to understand", "Khác": "Other", "Ghi chú thêm (không bắt buộc, tối đa 300 ký tự)": "Optional note (up to 300 characters)", "Mô tả ngắn chỗ em thấy sai hoặc chưa rõ...": "Briefly describe what looks wrong or unclear...", "Gửi báo cáo": "Submit report", "Đang gửi...": "Sending...", "Vui lòng chọn 1 lý do trước khi gửi.": "Please select a reason before submitting.", "Vui lòng chọn lý do báo AI sai.": "Please select a reason for the report.", "Thiếu nội dung câu trả lời của AI cần báo cáo.": "Missing AI answer content to report.", "Ghi chú tối đa 300 ký tự.": "Note must be at most 300 characters.", "Cảm ơn em! Thầy cô sẽ kiểm tra lại câu trả lời này.": "Thank you! Your teacher will review this answer.", "Câu trả lời này đã được báo trên thiết bị của em rồi.": "This answer has already been reported on this device.", "Em chỉ được gửi tối đa 10 báo cáo mỗi giờ. Vui lòng thử lại sau nhé!": "You can send at most 10 reports per hour. Please try again later!", "🛟 Kiểm duyệt AI": "🛟 AI Review", "🛟 Hàng chờ kiểm duyệt câu trả lời AI": "🛟 AI Answer Review Queue", "Học sinh báo các câu trả lời nghi sai để giáo viên kiểm chứng, phản hồi và thống kê nghiên cứu.": "Student-reported AI answers for teacher verification, feedback, and research tracking.", "📥 Xuất CSV": "📥 Export CSV", "Mới": "New", "Đã xử lý": "Resolved", "Tất cả": "All", "Tất cả lý do": "All reasons", "Khách (chưa đăng nhập)": "Guest (not logged in)", "Đang tải danh sách báo cáo...": "Loading reports...", "Chưa có báo cáo nào phù hợp bộ lọc.": "No reports match the current filter.", "Câu hỏi của học sinh:": "Student's question:", "Câu trả lời của AI:": "AI's answer:", "Ghi chú của học sinh:": "Student's note:", "Kết luận của giáo viên:": "Teacher's conclusion:", "AI sai – đã giải thích lại cho học sinh": "AI wrong – re-explained to student", "AI đúng – học sinh hiểu nhầm": "AI right – student misunderstood", "Đã sửa quy tắc cho AI": "Updated AI rules", "Chưa xử lý (Mới)": "Pending (New)", "Nhận xét / giải thích ngắn gửi học sinh...": "Short feedback / explanation for the student...", "💾 Lưu kết luận": "💾 Save conclusion", "Đã lưu kết luận kiểm duyệt!": "Review conclusion saved!", "Không cập nhật được trạng thái báo cáo.": "Could not update report status.", "Không có dữ liệu báo cáo để xuất CSV.": "No report data to export to CSV.", "🔔 Phản hồi từ Thầy/Cô về câu trả lời AI em đã báo": "🔔 Teacher feedback on the AI answer you reported", "Đã hiểu": "Got it", "Bài giảng": "Lesson", "Thầy cô đã ghi nhận báo cáo của em.": "Your teacher has noted your report.", "🔥 Nhịp độ học tập & Mục tiêu tuần của em": "🔥 My Study Streak & Weekly Goal", "Tính theo giờ Việt Nam (UTC+7) dựa trên những ngày em có hỏi AI, làm bài ôn hoặc bài kiểm tra": "Counted in Vietnam time (UTC+7) on days you ask the AI, practise, or take a test", "Mục tiêu tuần:": "Weekly goal:", "2 buổi": "2 days", "3 buổi": "3 days", "5 buổi": "5 days", "Chuỗi ngày học liên tiếp": "Current study streak", "Hôm nay chưa học": "Not studied today yet", "✓ Đã học hôm nay": "✓ Studied today", "Số ngày học trong tuần này": "Study days this week", "🎯 Gợi ý cho em hôm nay": "🎯 Today's suggestions for you", "Chọn tối đa 3 việc phù hợp nhất từ bài giảng, đề ôn và đề Làm thử do thầy cô đã đăng": "Up to 3 tailored tasks chosen from lessons, reviews, and Practice tests posted by your teachers", "Hãy đăng nhập tài khoản học sinh để nhận gợi ý ôn tập theo dữ liệu làm bài thật của em.": "Log in with your student account to get personalised review suggestions from your real work.", "Tổng hợp tự động từ bài kiểm tra, đề Làm thử và bài tự luyện trong 30 ngày gần nhất": "Calculated automatically from your tests, Practice tests, and exercises over the last 30 days", "Cần củng cố (<50%)": "Needs reinforcement (<50%)", "Đang tiến bộ (50–79%)": "Improving (50–79%)", "Vững (≥80%, ≥5 câu)": "Mastered (≥80%, ≥5 questions)", "Chưa đủ dữ liệu (<5 câu)": "Not enough data (<5 questions)", "Cần củng cố": "Needs reinforcement", "Đang tiến bộ": "Improving", "Vững": "Mastered", "Chưa đủ dữ liệu": "Not enough data", "Ôn giãn cách (>7 ngày)": "Spaced review (>7 days)", "Thử thách Vận dụng": "Application challenge", "Bài tiếp theo": "Next lesson", "Làm thêm để đánh giá": "Answer more to rate", "Bắt đầu ôn tập": "Start practising", "Hãy đăng nhập và làm ít nhất 1 đề ôn hoặc đề kiểm tra để xem mức độ nắm vững từng bài.": "Log in and complete at least 1 practice set or test to see your mastery by lesson.", "Chưa có gợi ý ôn tập mới.": "No new review suggestions.", "Chưa có câu trả lời nào được ghi nhận trong 30 ngày gần nhất.": "No answered questions recorded in the last 30 days.", "📚 Mở Bài giảng Phần 1": "📚 Open Part 1 Lessons", "📝 Mở Đề ôn / Làm thử": "📝 Open Practice / Trial Tests", "📝 Mở Đề ôn / Làm thử của thầy cô": "📝 Open teacher's Practice / Trial Tests", "💡 Dùng Chế độ Gia sư 3 mức": "💡 Use 3-level Tutor Mode", "Đã bật Chế độ Gia sư 3 mức!": "3-level Tutor Mode enabled!", "Lần gần nhất:": "Last practised:", "🎯 Mức độ nắm vững kiến thức theo lớp (Học sinh × Bài học — 30 ngày)": "🎯 Class Mastery Matrix (Student × Lesson — 30 days)", "Theo dõi mức nắm vững từng bài của cả lớp và lọc nhanh những học sinh cần hỗ trợ.": "Track class-wide mastery per lesson and quickly filter students who need extra support.", "⚠️ Chỉ hiện những em cần hỗ trợ": "⚠️ Only show students needing support", "📊 Xuất Excel": "📊 Export Excel", "Chọn lớp để tải bảng mức độ nắm vững học sinh × bài học.": "Select a class to load the Student × Lesson mastery table.", "Đang tải bảng mức độ nắm vững...": "Loading mastery matrix...", "Không tải được dữ liệu nắm vững của lớp.": "Could not load class mastery data.", "Không có học sinh nào phù hợp bộ lọc hiện tại.": "No students match the current filter.", "Sĩ số:": "Roster:", "Cần hỗ trợ:": "Need support:", "Cần hỗ trợ": "Needs support", "Tổng 30 ngày": "30-day total", "Chưa có dữ liệu bảng nắm vững để xuất Excel.": "No mastery table data to export to Excel.", "Đang khởi tạo bộ xuất Excel, vui lòng thử lại sau giây lát.": "Excel exporter is initialising, please try again in a moment."};
-  Object.assign(D, {"Trang chủ học tập": "Learning home", "GIÁO VIÊN AI TOÁN THCS": "AI MATH TEACHER", "Xin chào": "Hello", "Hôm nay học gì nào?": "What shall we learn today?", "điểm": "points", "Chuỗi": "Streak", "ngày": "days", "Kinh nghiệm lên cấp": "XP to next level", "bài đã vững": "lessons mastered", "Đăng nhập để lưu điểm và tiến độ": "Log in to save your points and progress", "Học cùng Thầy/Cô AI": "Learn with the AI teacher", "Chức năng chính": "Main features", "Hỏi Thầy/Cô AI": "Ask the AI teacher", "Gợi ý 3 mức": "3-level hints", "Chấm bài viết tay": "Check handwritten work", "Chụp ảnh bài làm": "Snap a photo of your work", "Bài giảng": "Lessons", "Phần 1": "Part 1", "Theo Công văn 7991": "Official Letter 7991", "Đề của thầy cô": "From your teacher", "Game học tập": "Learning games", "Nhận điểm": "Earn points", "Học kì I": "Term 1", "Lớp 6–9": "Grades 6–9", "Dùng chung": "Shared", "Hồ sơ": "Profile", "Nhân vật học sinh": "Student character", "Thầy/Cô AI đồng hành": "Your AI teacher", "Sắp ra mắt": "Coming soon", "Gợi ý ôn tập hôm nay": "Today's practice suggestions", "Dành riêng cho em": "Just for you", "Đăng nhập để nhận gợi ý ôn tập dành riêng cho em.": "Log in to get practice suggestions made for you.", "Chưa có gợi ý mới. Em làm thêm bài ôn tập để hệ thống hiểu em hơn nhé!": "No new suggestions yet. Do some more practice so the app can get to know you!", "Tỉ lệ làm đúng": "Accuracy", "câu đã luyện": "questions practised", "Điểm kiểm tra": "Test score", "Chưa có bài kiểm tra": "No tests yet", "Mục tiêu tuần": "Weekly goal", "buổi học": "study days", "Em tự đặt · không xếp hạng công khai": "Set by you · no public ranking", "Đặt mục tiêu": "Set goal", "Mức nắm vững theo bài": "Mastery by lesson", "Xem tất cả →": "See all →", "Làm bài ôn tập để xem mức nắm vững từng bài.": "Do some practice to see your mastery of each lesson.", "Sắp ra mắt · thắng để nhận điểm": "Coming soon · win to earn points", "Đua xe căn thức": "Radical Race", "Rút gọn nhanh để về đích": "Simplify fast to reach the finish", "Ghép thuật ngữ Anh – Việt": "English–Vietnamese Term Match", "Truy tìm bước sai": "Find the Wrong Step", "Tìm dòng sai trong bài giải": "Spot the wrong line in a solution", "Đấu trí cả lớp": "Class Quiz Battle", "Trắc nghiệm nhanh 10 câu": "Quick 10-question quiz", "Công cụ khác": "More tools", "Từ điển thuật ngữ": "Math glossary", "Nghĩa Anh – Việt, nghe phát âm": "English–Vietnamese meanings, with pronunciation", "Phiếu nhận xét học tập": "Learning progress report", "Câu đã hỏi, bài đã chấm, tỉ lệ đúng": "Questions asked, work checked, accuracy", "Báo AI sai": "Report a wrong AI answer", "Bấm nút dưới mỗi câu trả lời để thầy cô kiểm tra": "Tap the button under any answer so your teacher can check it", "Chế độ trình chiếu": "Presentation mode", "Mở bài giảng trên ti vi lớp học": "Show lessons on the classroom TV", "Điều hướng nhanh": "Quick navigation", "Trang chủ": "Home", "Học tập": "Learn", "Thành tích": "Progress", "Cần củng cố": "Needs work", "Đang tiến bộ": "Improving", "Ôn lại": "Review again", "Thử thách": "Challenge", "Bài tiếp theo": "Next lesson", "Làm thêm": "Do more", "Bắt đầu": "Start", "Vững": "Mastered", "Chưa đủ dữ liệu": "Not enough data"});
+  Object.assign(D, {"Trang chủ học tập": "Learning home", "GIÁO VIÊN AI TOÁN THCS": "AI MATH TEACHER", "Xin chào": "Hello", "Hôm nay học gì nào?": "What shall we learn today?", "điểm": "points", "Chuỗi": "Streak", "ngày": "days", "Kinh nghiệm lên cấp": "XP to next level", "bài đã vững": "lessons mastered", "Đăng nhập để lưu điểm và tiến độ": "Log in to save your points and progress", "Học cùng Thầy/Cô AI": "Learn with the AI teacher", "Chức năng chính": "Main features", "Hỏi Thầy/Cô AI": "Ask the AI teacher", "Gợi ý 3 mức": "3-level hints", "Chấm bài viết tay": "Check handwritten work", "Chụp ảnh bài làm": "Snap a photo of your work", "Bài giảng": "Lessons", "Phần 1": "Part 1", "Theo Công văn 7991": "Official Letter 7991", "Đề của thầy cô": "From your teacher", "Game học tập": "Learning games", "Nhận điểm": "Earn points", "Học kì I": "Term 1", "huy hiệu": "badges", "🏅 Phần thưởng & Huy hiệu": "🏅 Rewards & Badges", "Tích điểm khi học, lên cấp và mở khóa huy hiệu": "Earn points as you learn, level up and unlock badges", "Thắng để nhận điểm và huy hiệu": "Win to earn points and badges", "🏎️ Đua xe tính nhanh": "🏎️ Speed math race", "10 câu, 20 giây mỗi câu": "10 questions, 20 s each", "🔤 Ghép thuật ngữ Anh – Việt": "🔤 Match the terms", "Ghép đúng 6 cặp từ": "Match 6 word pairs", "🔍 Truy tìm bước sai": "🔍 Find the wrong step", "⚖️ Đúng hay Sai?": "⚖️ True or False?", "12 đáp số, chọn thật nhanh": "12 answers, decide fast", "Lớp 6–9": "Grades 6–9", "Dùng chung": "Shared", "Hồ sơ": "Profile", "Nhân vật học sinh": "Student character", "Thầy/Cô AI đồng hành": "Your AI teacher", "Sắp ra mắt": "Coming soon", "Gợi ý ôn tập hôm nay": "Today's practice suggestions", "Dành riêng cho em": "Just for you", "Đăng nhập để nhận gợi ý ôn tập dành riêng cho em.": "Log in to get practice suggestions made for you.", "Chưa có gợi ý mới. Em làm thêm bài ôn tập để hệ thống hiểu em hơn nhé!": "No new suggestions yet. Do some more practice so the app can get to know you!", "Tỉ lệ làm đúng": "Accuracy", "câu đã luyện": "questions practised", "Điểm kiểm tra": "Test score", "Chưa có bài kiểm tra": "No tests yet", "Mục tiêu tuần": "Weekly goal", "buổi học": "study days", "Em tự đặt · không xếp hạng công khai": "Set by you · no public ranking", "Đặt mục tiêu": "Set goal", "Mức nắm vững theo bài": "Mastery by lesson", "Xem tất cả →": "See all →", "Làm bài ôn tập để xem mức nắm vững từng bài.": "Do some practice to see your mastery of each lesson.", "Sắp ra mắt · thắng để nhận điểm": "Coming soon · win to earn points", "Đua xe căn thức": "Radical Race", "Rút gọn nhanh để về đích": "Simplify fast to reach the finish", "Ghép thuật ngữ Anh – Việt": "English–Vietnamese Term Match", "Truy tìm bước sai": "Find the Wrong Step", "Tìm dòng sai trong bài giải": "Spot the wrong line in a solution", "Đấu trí cả lớp": "Class Quiz Battle", "Trắc nghiệm nhanh 10 câu": "Quick 10-question quiz", "Công cụ khác": "More tools", "Từ điển thuật ngữ": "Math glossary", "Nghĩa Anh – Việt, nghe phát âm": "English–Vietnamese meanings, with pronunciation", "Phiếu nhận xét học tập": "Learning progress report", "Câu đã hỏi, bài đã chấm, tỉ lệ đúng": "Questions asked, work checked, accuracy", "Báo AI sai": "Report a wrong AI answer", "Bấm nút dưới mỗi câu trả lời để thầy cô kiểm tra": "Tap the button under any answer so your teacher can check it", "Chế độ trình chiếu": "Presentation mode", "Mở bài giảng trên ti vi lớp học": "Show lessons on the classroom TV", "Điều hướng nhanh": "Quick navigation", "Trang chủ": "Home", "Học tập": "Learn", "Thành tích": "Progress", "Cần củng cố": "Needs work", "Đang tiến bộ": "Improving", "Ôn lại": "Review again", "Thử thách": "Challenge", "Bài tiếp theo": "Next lesson", "Làm thêm": "Do more", "Bắt đầu": "Start", "Vững": "Mastered", "Chưa đủ dữ liệu": "Not enough data"});
   var P = [["^Toán (\\d)$", "Math $1"], ["^Khối (\\d)$", "Grade $1"], ["^Lớp (\\d+/\\d+)$", "Class $1"], ["^Lớp (\\d)$", "Grade $1"], ["^(\\d+) câu$", "$1 questions"], ["^(\\d+) phút$", "$1 min"], ["^(\\d+) lần$", "$1 times"], ["^(\\d+) ký tự$", "$1 characters"], ["^(\\d+) bài đang mở$", "$1 open"], ["^(\\d+) bài đã làm$", "$1 attempts"], ["^Rời trang: (\\d+) lần$", "Page leaves: $1"], ["^Rời trang: (\\d+)/(\\d+) lần$", "Page leaves: $1/$2"], ["^Rời trang tối đa (\\d+) lần$", "Max $1 page leaves"], ["^Câu: (\\d\\d:\\d\\d)$", "Question: $1"], ["^Câu (\\d+)$", "Question $1"], ["^Câu (\\d+)/(\\d+)$", "Question $1/$2"], ["^Thoát toàn màn hình: (\\d+)/3$", "Fullscreen exits: $1/3"], ["^Cảnh báo thoát toàn màn hình \\((\\d)/3\\)$", "Fullscreen warning ($1/3)"], ["^Thẻ (\\d+) / (\\d+)$", "Card $1 / $2"], ["^Ôn tập lý thuyết Toán (\\d)$", "Grade $1 Math Theory Review"], ["^Tự luyện Toán (\\d) theo cấu trúc Công văn 7991$", "Grade $1 Math Practice Tests (Official Letter 7991)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^(Cô|Thầy) AI sẵn sàng giải đáp Toán (?:Lớp )?(\\d) & chấm từng bước bài làm viết tay qua ảnh\\.$", "$1 AI is ready to answer Grade $2 math questions and check handwritten work step by step."], ["^(Cô|Thầy) AI đang suy nghĩ(…|\\.\\.\\.)?$", "$1 AI is thinking$2"], ["^(Cô|Thầy) AI đang suy nghĩ câu trả lời\\.\\.\\.$", "$1 AI is thinking..."], ["^(Cô|Thầy) AI đang đọc ảnh bài làm & chuẩn hóa LaTeX\\.\\.\\.$", "$1 AI is reading your photo..."], ["^(Cô|Thầy) AI đang soạn bài giảng tương tác\\.\\.\\.$", "$1 AI is preparing the interactive lesson..."], ["^(Cô|Thầy) AI đang chuẩn bị gợi ý tiếng Việt\\.\\.\\.$", "$1 AI is preparing a Vietnamese hint..."], ["^(Cô|Thầy) AI đang đọc chữ viết tay & chấm từng bước bài tự luận của em\\.\\.\\.$", "$1 AI is reading your handwriting and marking each step..."], ["^(Cô|Thầy) AI đã chấm xong bài tự luận của em!$", "$1 AI has finished marking your written work!"], ["^✓ Gửi (Cô|Thầy) AI chấm bài tự luận$", "✓ Send to $1 AI for marking"], ["^Chọn cách (Cô|Thầy) AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:$", "Choose how $1 AI responds when you send work or ask a question:"], ["^Tính cách (Cô|Thầy) AI$", "$1 AI personality"], ["^🎓 Nghe (Cô|Thầy) AI giảng chi tiết & ví dụ$", "🎓 Listen to $1 AI explain with examples"], ["^2\\. Bài giảng tương tác & Ví dụ cùng (Cô|Thầy) AI$", "2. Interactive lesson & examples with $1 AI"], ["^📈 Tiến trình học theo SGK Kết nối tri thức \\(Toán (\\d)\\)$", "📈 Progress through the textbook (Grade $1 Math)"], ["^(\\d+)/(\\d+) bài \\((\\d+)%\\)$", "$1/$2 lessons ($3%)"], ["^Toán (\\d) – Lớp (.+)$", "Grade $1 Math – Class $2"], ["^Lớp (.+) \\(cần cập nhật\\)$", "Class $1 (needs update)"], ["^Học sinh: (.+) — Lớp (.+)$", "Student: $1 — Class $2"], ["^Giáo viên: (.+)$", "Teacher: $1"], ["^Chào mừng (.+) \\((.+)\\)!$", "Welcome $1 ($2)!"], ["^Đăng ký thành công! Chào mừng (.+) \\((.+)\\)!$", "Registered! Welcome $1 ($2)!"], ["^Đã chuyển sang Lớp (\\d)!?$", "Switched to Grade $1!"], ["^✓ Đã chuyển sang Lớp (\\d)$", "✓ Switched to Grade $1"], ["^🔄 Chuyển sang Lớp (\\d)$", "🔄 Switch to Grade $1"], ["^Đã hoàn thành bài \"(.+)\"!$", "Completed \"$1\"!"], ["^Đã đăng file bài giảng \"(.+)\"!$", "Uploaded lesson file \"$1\"!"], ["^Đã nhận diện & tải lên bài: \"(.+)\"$", "Uploaded test file: \"$1\""], ["^Đã ghi nhận hoàn thành bài \"(.+)\"!$", "Completion of \"$1\" recorded!"], ["^Sắp mở lúc (.+)$", "Opens at $1"], ["^Đã tải (\\d+) ảnh$", "$1 photo(s) uploaded"], ["^Bài làm tự luận (\\d+)$", "Written work $1"], ["^Ngày xuất phiếu: (.+)$", "Report date: $1"], ["^Đã tự động gửi (\\d+) đáp án đang chờ mạng lên máy chủ!$", "$1 pending answers were sent to the server!"], ["^Đã nộp bài: (\\S+)/(\\S+) điểm!$", "Submitted: $1/$2 points!"], ["^Không lưu được đáp án \\(mã lỗi (\\d+)\\)\\.$", "Could not save the answer (error $1)."], ["^Em còn (\\d+) câu chưa làm: câu (.+)\\. Vẫn nộp bài\\?$", "You still have $1 unanswered: question(s) $2. Submit anyway?"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Rời trang thêm 1 lần nữa bài sẽ bị thu tự động\\.$", "⚠️ You have left the page $1 times. One more time and your test will be collected automatically."], ["^⚠️ Em đã rời trang (\\d+) lần \\(tối đa (\\d+) lần\\)\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times (max $2). Please stay focused!"], ["^⚠️ Em đã rời trang (\\d+) lần\\. Hãy tập trung làm bài nhé!$", "⚠️ You have left the page $1 times. Please stay focused!"], ["^Điểm ghi nhận tại thời điểm dừng: (.+)$", "Score recorded when stopped: $1"], ["^(.+) \\(Toán (\\d) - Kết nối tri thức\\)$", "$1 (Grade $2 Math)"], ["^Từ điển thuật ngữ Lớp (\\d)$", "Grade $1 glossary"], ["^💬 Hỏi (Cô|Thầy) AI$", "💬 Ask $1 AI"], ["^Nhờ (Cô|Thầy) AI tạo thêm đề Công văn 7991 →$", "Ask $1 AI for another practice test →"], ["^(\\d+) ảnh$", "$1 photos"], ["^Tất cả các chương \\((\\d+)\\)$", "All chapters ($1)"], ["^Không tìm thấy thuật ngữ phù hợp với \"(.*)\"\\.$", "No terms match \"$1\"."], ["^\\((\\d+)/(\\d+) câu\\)$", "($1/$2 questions)"], ["^(\\d+)/(\\d+) bài đã nộp$", "$1/$2 submitted"], ["^Thầy cô đã xem câu em báo: (.+)$", "Your teacher reviewed your reported answer: $1"], ["^🔥 (\\d+) ngày$", "🔥 $1 day(s)"], ["^(\\d+)/(\\d+) buổi$", "$1/$2 days"], ["^🎉 (\\d+)/(\\d+) buổi \\(Đạt mục tiêu!\\)$", "🎉 $1/$2 days (Goal reached!)"], ["^Đã đặt mục tiêu (\\d+) buổi học mỗi tuần!$", "Weekly goal set to $1 study days!"], ["^Mức: (.+)$", "Level: $1"], ["^Đã xuất file (.+)$", "Exported $1"]].map(function (p) { return [new RegExp(p[0]), p[1]]; });
   var R = {};
   Object.keys(D).forEach(function (k) { if (k.indexOf('>') < 0 || /^[a-z]+>/.test(k) === false) { var e = D[k]; if (!(e in R)) R[e] = k.replace(/^[a-z]+>/, ''); } });
