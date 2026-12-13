@@ -2615,10 +2615,10 @@ export async function handleRequest(req, res) {
       const m2 = head.match(/(?:Toán|Toan|Lớp|Lop|Khối|Khoi)[\s_\-]*([6-9])(?![0-9\/])/i);
       return m2 ? Number(m2[1]) : null;
     }
-    // Học sinh khối G được xem nội dung khối 6..G (ôn lại lớp dưới), không xem nội dung lớp trên.
+    // Học sinh khối G chỉ xem nội dung đúng khối G (cập nhật 13/12/2026 theo yêu cầu GV).
     function isContentVisibleForGrade(item, grade) {
       const cg = inferContentGrade(item);
-      return !cg || cg <= Number(grade);
+      return !cg || cg === Number(grade);
     }
 
     function resolveStudentGradeScope(auth) {
@@ -2643,7 +2643,7 @@ export async function handleRequest(req, res) {
           if (scope.invalidClass) {
             return sendJson(res, 200, { ok: true, lectures: [], require_class_update: true, storage: getContentStorageMode() });
           }
-          if (reqGrade && reqGrade > scope.grade) {
+          if (reqGrade && reqGrade !== scope.grade) {
             return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
           }
         }
@@ -2720,7 +2720,7 @@ export async function handleRequest(req, res) {
           if (scope.invalidClass) {
             return sendJson(res, 200, { ok: true, practices: [], require_class_update: true, storage: getContentStorageMode() });
           }
-          if (reqGrade && reqGrade > scope.grade) {
+          if (reqGrade && reqGrade !== scope.grade) {
             return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
           }
         }
