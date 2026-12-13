@@ -922,6 +922,100 @@ export async function syncUserCloudData(userId, payload = {}) {
   return { ok: true };
 }
 
+// ==========================================
+// PHẦN THƯỞNG & HUY HIỆU (bổ sung 13/12/2026)
+// Đếm trên TOÀN BỘ lịch sử của học sinh (không bị giới hạn 50 dòng như loadUserCloudData).
+// ==========================================
+function vnDayKey(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return null;
+  return new Date(t + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export async function loadStudentRewardCounters(userId) {
+  let acts = [];
+  let prs = [];
+  if (isSupabaseConfigured()) {
+    if (userId === 'admin_root') return null;
+    const [aRes, pRes] = await Promise.all([
+      supaFetch(`/rest/v1/activity_log?user_id=eq.${userId}&select=event_type,summary,created_at&order=created_at.desc&limit=5000`),
+      supaFetch(`/rest/v1/practice_results?user_id=eq.${userId}&select=score,details,created_at&order=created_at.desc&limit=5000`),
+    ]);
+    acts = Array.isArray(aRes.data) ? aRes.data : [];
+    prs = Array.isArray(pRes.data) ? pRes.data : [];
+  } else {
+    const store = readLocalCloud();
+    acts = store.activity_log?.[userId] || [];
+    prs = store.practice_results?.[userId] || [];
+  }
+
+  let chatQuestions = 0;
+  let gradedImages = 0;
+  let gamesPlayed = 0;
+  let gamesThreeStars = 0;
+  const gameStarsByDay = new Map();
+  const activeDays = new Set();
+  for (const a of acts) {
+    const type = String(a?.event_type || '');
+    const day = vnDayKey(a?.created_at);
+    if (type === 'chat_question') chatQuestions += 1;
+    else if (type === 'grade_image') gradedImages += 1;
+    else if (type === 'game_play') {
+      gamesPlayed += 1;
+      const m = String(a?.summary || '').match(/sao:\s*([0-3])/);
+      const stars = m ? Number(m[1]) : 0;
+      if (stars === 3) gamesThreeStars += 1;
+      if (day) {
+        if (!gameStarsByDay.has(day)) gameStarsByDay.set(day, []);
+        gameStarsByDay.get(day).push(stars);
+      }
+    }
+    if (day && !['login', 'logout'].includes(type)) activeDays.add(day);
+  }
+  // Điểm game: mỗi ngày chỉ tính 5 lượt cao nhất (tránh chơi lặp để "cày" điểm)
+  let gameStarsCounted = 0;
+  for (const arr of gameStarsByDay.values()) {
+    gameStarsCounted += arr.sort((x, y) => y - x).slice(0, 5).reduce((s, v) => s + v, 0);
+  }
+
+  let practiceQuestions = 0;
+  let practiceCorrect = 0;
+  for (const r of prs) {
+    const total = Number(r?.total ?? r?.details?.total);
+    const score = Number(r?.score);
+    if (Number.isFinite(total) && total > 0) {
+      practiceQuestions += total;
+      practiceCorrect += Number.isFinite(score) ? Math.max(0, Math.min(score, total)) : 0;
+    }
+    const day = vnDayKey(r?.created_at);
+    if (day) activeDays.add(day);
+  }
+
+  // Chuỗi ngày học dài nhất từ trước đến nay
+  const days = [...activeDays].sort();
+  let longestStreak = 0;
+  let run = 0;
+  let prev = null;
+  for (const d of days) {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    run = prev !== null && t - prev === 86400000 ? run + 1 : 1;
+    if (run > longestStreak) longestStreak = run;
+    prev = t;
+  }
+
+  return {
+    chatQuestions,
+    gradedImages,
+    practiceQuestions,
+    practiceCorrect,
+    gamesPlayed,
+    gamesThreeStars,
+    gameStarsCounted,
+    activeDays: activeDays.size,
+    longestStreak,
+  };
+}
+
 export async function getStudentWeeklyGoal(userId) {
   const cleanId = String(userId || '').trim();
   if (!cleanId) return 3;
