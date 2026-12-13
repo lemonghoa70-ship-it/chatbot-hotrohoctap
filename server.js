@@ -2602,6 +2602,25 @@ export async function handleRequest(req, res) {
     }
 
     // Helper: xác định phạm vi khối lớp cho học sinh đã đăng nhập (không áp dụng cho khách & admin)
+    // Khối lớp của một bài giảng / đề ôn: lấy từ trường grade; nếu trống thì đọc từ tên bài
+    // ("Toán 9", "Lớp 8", "Khối 7"...). Không xác định được thì trả null (xem như dùng chung).
+    function inferContentGrade(item) {
+      const g = Number(item?.grade);
+      if ([6, 7, 8, 9].includes(g)) return g;
+      const txt = [item?.title, item?.summary, item?.description, item?.fileName].filter(Boolean).join(' ');
+      const m = txt.match(/(?:Toán|Toan|Lớp|Lop|Khối|Khoi)[\s_\-]*([6-9])(?![0-9\/])/i);
+      if (m) return Number(m[1]);
+      // Thử đọc trong phần đầu nội dung HTML (tiêu đề trang, dòng giới thiệu)
+      const head = String(item?.htmlContent || item?.content || '').slice(0, 4000).replace(/<[^>]+>/g, ' ');
+      const m2 = head.match(/(?:Toán|Toan|Lớp|Lop|Khối|Khoi)[\s_\-]*([6-9])(?![0-9\/])/i);
+      return m2 ? Number(m2[1]) : null;
+    }
+    // Học sinh khối G được xem nội dung khối 6..G (ôn lại lớp dưới), không xem nội dung lớp trên.
+    function isContentVisibleForGrade(item, grade) {
+      const cg = inferContentGrade(item);
+      return !cg || cg <= Number(grade);
+    }
+
     function resolveStudentGradeScope(auth) {
       if (!auth || auth.profile?.role !== 'student') {
         return { restricted: false, grade: null, invalidClass: false };
@@ -2624,14 +2643,14 @@ export async function handleRequest(req, res) {
           if (scope.invalidClass) {
             return sendJson(res, 200, { ok: true, lectures: [], require_class_update: true, storage: getContentStorageMode() });
           }
-          if (reqGrade && reqGrade !== scope.grade) {
+          if (reqGrade && reqGrade > scope.grade) {
             return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
           }
         }
         let lectures = await listLectures();
         const targetGrade = scope.restricted ? scope.grade : reqGrade;
         if (targetGrade) {
-          lectures = lectures.filter((l) => !l.grade || l.grade === 'all' || Number(l.grade) === targetGrade);
+          lectures = lectures.filter((l) => isContentVisibleForGrade(l, targetGrade));
         }
         return sendJson(res, 200, { ok: true, lectures, storage: getContentStorageMode() });
       } catch (err) {
@@ -2701,14 +2720,14 @@ export async function handleRequest(req, res) {
           if (scope.invalidClass) {
             return sendJson(res, 200, { ok: true, practices: [], require_class_update: true, storage: getContentStorageMode() });
           }
-          if (reqGrade && reqGrade !== scope.grade) {
+          if (reqGrade && reqGrade > scope.grade) {
             return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
           }
         }
         let practices = await listPractices();
         const targetGrade = scope.restricted ? scope.grade : reqGrade;
         if (targetGrade) {
-          practices = practices.filter((p) => !p.grade || p.grade === 'all' || Number(p.grade) === targetGrade);
+          practices = practices.filter((p) => isContentVisibleForGrade(p, targetGrade));
         }
         return sendJson(res, 200, { ok: true, practices, storage: getContentStorageMode() });
       } catch (err) {
