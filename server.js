@@ -38,6 +38,7 @@ import {
   checkAndIncrementRateLimit,
   getStudentWeeklyGoal,
   setStudentWeeklyGoal,
+  loadStudentRewardCounters,
 } from './authStore.js';
 import { applyLineVerificationToGrading } from './lineVerifier.js';
 import {
@@ -2258,6 +2259,33 @@ export async function handleRequest(req, res) {
     }
 
     // API CÁ NHÂN HÓA ÔN TẬP: GET /api/student/mastery, POST /api/student/weekly-goal, GET /api/admin/mastery
+    // Phần thưởng & huy hiệu: đếm trên toàn bộ lịch sử học tập của chính học sinh (bổ sung 13/12/2026)
+    if (req.method === 'GET' && pathname === '/api/student/rewards') {
+      const auth = await authenticateRequest(req);
+      if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
+      if (auth.profile?.role !== 'student') return sendJson(res, 200, { ok: true, counters: null });
+      try {
+        const [counters, attempts] = await Promise.all([
+          loadStudentRewardCounters(auth.userId),
+          getStudentSubmittedExamsSummary(auth.userId).catch(() => []),
+        ]);
+        const scores = (Array.isArray(attempts) ? attempts : [])
+          .map((a) => Number(a?.score10))
+          .filter((v) => Number.isFinite(v));
+        return sendJson(res, 200, {
+          ok: true,
+          counters: {
+            ...(counters || {}),
+            examsSubmitted: Array.isArray(attempts) ? attempts.length : 0,
+            bestExam10: scores.length ? Math.max(...scores) : null,
+          },
+        });
+      } catch (err) {
+        console.warn('[rewards]', err?.message || err);
+        return sendJson(res, 200, { ok: false, counters: null });
+      }
+    }
+
     if (req.method === 'GET' && pathname === '/api/student/mastery') {
       const auth = await authenticateRequest(req);
       if (!auth) return sendJson(res, 401, { ok: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
