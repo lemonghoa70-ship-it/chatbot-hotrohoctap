@@ -11632,13 +11632,55 @@ Mức độ: VD</div>
       if (!m) return;
       m.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
-      if (kind && GAME_INFO[kind]) startGame(kind); else renderGamePicker();
+      if (kind && GAME_INFO[kind]) renderGameIntro(kind); else renderGamePicker();
     }
     function closeGameModal() {
       stopGameTimer();
       gameState = null;
       document.getElementById('game-modal')?.classList.add('hidden');
       document.body.style.overflow = '';
+    }
+
+    function gameRulesHtml() {
+      const ptRows = [
+        [gT('Mỗi câu ôn tập làm đúng', 'Each correct practice answer'), 10],
+        [gT('Mỗi câu hỏi Thầy/Cô AI', 'Each question to the AI teacher'), 2],
+        [gT('Mỗi bài viết tay được chấm', 'Each handwritten solution graded'), 5],
+        [gT('Mỗi bài kiểm tra đã nộp', 'Each test submitted'), 30],
+        [gT('Mỗi sao trong game', 'Each game star'), 10],
+      ];
+      return `
+        <div class="rounded-2xl border border-amber-200 p-4 mb-4" style="background:#FFFBEF">
+          <h3 class="text-sm font-extrabold text-slate-900 mb-2">📜 ${gT('Luật chơi: Điểm và cấp độ', 'Rules: points and levels')}</h3>
+          <table class="w-full text-sm mb-3">
+            <thead><tr class="text-left"><th class="py-1.5 font-extrabold text-slate-900">${gT('Hoạt động', 'Activity')}</th><th class="py-1.5 font-extrabold text-slate-900 text-right w-16">${gT('Điểm', 'Points')}</th></tr></thead>
+            <tbody>${ptRows.map(r => `<tr class="border-t border-amber-100"><td class="py-1.5 text-slate-800">${escapeHtml(r[0])}</td><td class="py-1.5 text-right font-extrabold" style="color:#8A4B00">${r[1]}</td></tr>`).join('')}</tbody>
+          </table>
+          <ul class="list-disc pl-5 space-y-1.5 text-[13px] text-slate-800 leading-snug">
+            <li>${gT('Game có từ 0 đến 3 sao, nhưng <b>mỗi ngày chỉ tính 5 lượt chơi tốt nhất</b> để không ai chơi lặp lại để “cày” điểm.', 'Each game gives 0 to 3 stars, but <b>only your best 5 plays each day count</b>, so replaying just to farm points does not help.')}</li>
+            <li>${gT('Cách tính sao: đúng từ 90% được 3 sao, từ 70% được 2 sao, từ 50% được 1 sao. Game ghép thuật ngữ: không nhầm lần nào được 3 sao, nhầm tối đa 2 lần được 2 sao, tối đa 5 lần được 1 sao.', 'Stars: 90% correct = 3 stars, 70% = 2 stars, 50% = 1 star. Term matching: no mistakes = 3 stars, up to 2 mistakes = 2 stars, up to 5 = 1 star.')}</li>
+            <li>${gT('Cứ 1000 điểm lên 1 cấp, mỗi mức có danh hiệu: Tập sự, Học trò chăm, Chiến binh Toán, Cao thủ Toán, Bậc thầy Toán, Huyền thoại Toán.', 'Every 1000 points = 1 level, with titles: Rookie, Keen learner, Math warrior, Math ace, Math master, Math legend.')}</li>
+            <li>${gT('Hoàn thành thử thách để mở khóa 13 huy hiệu, xem ở trang Thống kê.', 'Complete challenges to unlock 13 badges, shown on the Statistics page.')}</li>
+          </ul>
+        </div>`;
+    }
+
+    function renderGameIntro(kind) {
+      stopGameTimer();
+      gameState = null;
+      const g = GAME_INFO[kind];
+      setGameTitle(`${g.icon} ${gT(g.vi, g.en)} · ${gT('Toán', 'Math')} ${gameGrade()}`);
+      const note = rewardIsStudent()
+        ? ''
+        : `<p class="text-xs text-slate-600 mb-3">${escapeHtml(gT('Em đang chơi thử: điểm và huy hiệu chỉ được lưu khi đăng nhập tài khoản học sinh.', 'Trial play: points and badges are saved only when you log in as a student.'))}</p>`;
+      gameBody().innerHTML = `
+        <div class="flex items-center gap-3 mb-4">
+          <span class="w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-3xl" style="background:${g.color}1A" aria-hidden="true">${g.icon}</span>
+          <div class="min-w-0"><div class="text-base font-extrabold text-slate-900">${escapeHtml(gT(g.vi, g.en))}</div><div class="text-[13px] text-slate-600">${escapeHtml(gT(g.sVi, g.sEn))}</div></div>
+        </div>
+        ${gameRulesHtml()}
+        ${note}
+        <button type="button" onclick="startGame('${kind}')" class="w-full min-h-[52px] rounded-2xl text-white text-base font-extrabold" style="background:#FF8A1F;box-shadow:0 4px 0 #C75F00">▶ ${gT('Bắt đầu chơi', 'Start playing')}</button>`;
     }
 
     function renderGamePicker() {
@@ -11649,7 +11691,9 @@ Mức độ: VD</div>
         ? gT('Mỗi sao = 10 điểm. Mỗi ngày tính 5 lượt chơi tốt nhất.', 'Each star = 10 points. Your best 5 plays each day count.')
         : gT('Em đang chơi thử: điểm và huy hiệu chỉ được lưu khi đăng nhập tài khoản học sinh.', 'Trial play: points and badges are saved only when you log in as a student.');
       gameBody().innerHTML = `
-        <p class="text-xs text-slate-600 mb-3">${escapeHtml(note)}</p>
+        ${gameRulesHtml()}
+        ${rewardIsStudent() ? '' : `<p class="text-xs text-slate-600 mb-3">${escapeHtml(note)}</p>`}
+        <h3 class="text-sm font-extrabold text-slate-900 mb-2">🎮 ${gT('Chọn game', 'Choose a game')}</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           ${Object.entries(GAME_INFO).map(([k, g]) => `
             <button type="button" onclick="startGame('${k}')" class="hub-tile text-left rounded-2xl bg-white p-4 flex items-start gap-3 min-h-[88px]" style="--edge:${g.color}33">
