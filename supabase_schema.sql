@@ -325,3 +325,8 @@ grant select, insert, update, delete on public.community_messages to service_rol
 grant select, insert, update, delete on public.community_mutes to service_role;
 
 notify pgrst, 'reload schema';
+
+-- Bổ sung 14/12/2026: ảnh trong phòng hỏi đáp cộng đồng
+alter table public.community_messages add column if not exists image_data text not null default '';
+alter table public.community_messages add column if not exists has_image boolean not null default false;
+notify pgrst, 'reload schema';
