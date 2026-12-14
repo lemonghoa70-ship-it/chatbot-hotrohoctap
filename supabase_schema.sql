@@ -285,3 +285,43 @@ create policy "ai_reports_service_only" on public.ai_reports for all using (publ
 grant select, insert, update, delete on public.ai_reports to service_role;
 
 notify pgrst, 'reload schema';
+-- ==========================================
+-- 11. HỎI ĐÁP CỘNG ĐỒNG THEO KHỐI (bổ sung 14/12/2026)
+-- ==========================================
+create table if not exists public.community_messages (
+  id text primary key,
+  created_at timestamptz not null default now(),
+  grade int not null check (grade between 6 and 9),
+  parent_id text not null default '',
+  author_id text not null default '',
+  author_name text not null default '',
+  class_name text not null default '',
+  author_role text not null default 'student' check (author_role in ('student', 'admin')),
+  body text not null default '',
+  hidden boolean not null default false,
+  hidden_reason text not null default '',
+  hidden_by text not null default '',
+  verified boolean not null default false,
+  reporters jsonb not null default '[]'::jsonb
+);
+
+create index if not exists idx_community_grade_created on public.community_messages (grade, created_at desc);
+create index if not exists idx_community_parent on public.community_messages (parent_id);
+
+create table if not exists public.community_mutes (
+  user_id text primary key,
+  muted_until timestamptz not null,
+  reason text not null default '',
+  muted_by text not null default ''
+);
+
+alter table public.community_messages enable row level security;
+alter table public.community_mutes enable row level security;
+drop policy if exists "community_messages_service_only" on public.community_messages;
+create policy "community_messages_service_only" on public.community_messages for all using (public.is_admin());
+drop policy if exists "community_mutes_service_only" on public.community_mutes;
+create policy "community_mutes_service_only" on public.community_mutes for all using (public.is_admin());
+grant select, insert, update, delete on public.community_messages to service_role;
+grant select, insert, update, delete on public.community_mutes to service_role;
+
+notify pgrst, 'reload schema';
