@@ -964,6 +964,23 @@ export const GRADING_RESPONSE_SCHEMA = {
 };
 
 // Helper xây dựng chỉ dẫn sư phạm tiếng Anh A2-B1 và cơ chế chuyển gợi ý tiếng Việt
+// Chế độ SONG NGỮ (bổ sung 14/12/2026): mỗi ý viết tiếng Việt trước, tiếng Anh ngay dòng sau.
+function buildBilingualPedagogyRules({ grade = 'Toán 9', pronoun = 'Cô' } = {}) {
+  const isLowerGrade = /6|7/.test(String(grade));
+  return `
+CHẾ ĐỘ SONG NGỮ VIỆT – ANH / BILINGUAL MODE (BẮT BUỘC):
+- Mọi lời giải thích, gợi ý, nhận xét và đáp số đều phải có CẢ tiếng Việt và tiếng Anh.
+- Với mỗi bước hoặc mỗi ý: viết câu tiếng Việt trước (xưng "${pronoun}", gọi học sinh là "em"), rồi xuống dòng viết bản tiếng Anh tương ứng, mở đầu bằng "*EN:*".
+  Ví dụ:
+  Bước 1: Em tính biệt thức $\\Delta = b^2 - 4ac$.
+  *EN:* Step 1: Compute the discriminant $\\Delta = b^2 - 4ac$.
+- Tiếng Anh dùng câu ngắn, từ thông dụng, trình độ ${isLowerGrade ? 'A1–A2' : 'A2–B1'}; công thức viết bằng LaTeX ($...$), giữ nguyên giống bản tiếng Việt.
+- Thuật ngữ Toán lần đầu xuất hiện: in đậm kèm cả hai ngôn ngữ, ví dụ **biệt thức (discriminant)**.
+- Nếu có đáp số cuối cùng, ghi một dòng: **Đáp số / Answer:** ...
+- Giữ nguyên quy tắc gợi ý 3 mức của chế độ Gia sư: chưa đưa lời giải đầy đủ khi học sinh chưa yêu cầu.
+- Kết thúc bằng mục "Từ mới / New words:" gồm 2–4 thuật ngữ, mỗi dòng: "- **thuật ngữ tiếng Việt** — English term".`.trim();
+}
+
 function buildEnglishPedagogyRules({ grade = 'Toán 9', pronoun = 'Cô', wrongAttempts = 0, forceVietnameseHint = false, studentMessage = '' } = {}) {
   const isLowerGrade = /6|7/.test(String(grade));
   const msgLower = String(studentMessage || '').toLowerCase();
@@ -1012,7 +1029,8 @@ export async function callGeminiApi({ imageBase64, mimeType = 'image/png', stude
   const glossaryLine = buildOfficialGlossaryLine(grade, studentNote || '', lang);
   const sysInstruction = `${scopeHeader}\n\n${buildSystemInstruction()}${glossaryLine}`;
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
-  const useEnglish = lang === 'en' || lang === 'bilingual';
+  const isBilingual = lang === 'bilingual' || lang === 'bi';
+  const useEnglish = lang === 'en';
   const userPrompt = `
 Hãy chấm bài làm viết tay trong ảnh đính kèm theo chương trình: ${grade} (SGK Kết nối tri thức với cuộc sống, GDPT 2018).
 QUAN TRỌNG: Chỉ sử dụng kiến thức và phương pháp của ${grade}, tuyệt đối không dùng kiến thức lớp trên.
@@ -1020,7 +1038,7 @@ Xưng hô bắt buộc: Giáo viên AI xưng "${pronoun}" và gọi học sinh l
 Chế độ phản hồi: ${isTutor ? 'Gia sư (Ưu tiên câu hỏi gợi mở, không tiết lộ đáp số trong gợi ý)' : 'Chấm nhanh (Trình bày đầy đủ lỗi và đáp số)'}.
 Nếu ảnh CHỈ CÓ ĐỀ BÀI và học sinh chưa viết bước giải nào: để good_points là mảng rỗng [], đặt first_error_step = "Em chưa trình bày bước giải nào", và trong hint_level_1 chỉ nêu gợi ý hướng làm + 1 câu hỏi gợi mở (chưa đưa đáp số).
 Ghi chú thêm của học sinh: ${studentNote || 'Không có'}.
-${useEnglish ? '\n' + buildEnglishPedagogyRules({ grade, pronoun, studentMessage: studentNote }) + '\n- Write ocr_summary, good_points, first_error_step, error_reason, hint_level_1, hint_level_2, full_solution (end with New words / Từ mới:), and similar_exercise in simple English following the rules above.' : ''}
+${useEnglish ? '\n' + buildEnglishPedagogyRules({ grade, pronoun, studentMessage: studentNote }) + '\n- Write ocr_summary, good_points, first_error_step, error_reason, hint_level_1, hint_level_2, full_solution (end with New words / Từ mới:), and similar_exercise in simple English following the rules above.' : ''}${isBilingual ? '\n' + buildBilingualPedagogyRules({ grade, pronoun }) + '\n- Áp dụng song ngữ cho các trường first_error_step, error_reason, hint_level_1, hint_level_2, full_solution (kết thúc bằng "Từ mới / New words:") và similar_exercise: câu tiếng Việt trước, dòng "*EN:* ..." ngay sau. Mỗi phần tử của good_points viết dạng "câu tiếng Việt / English sentence". Riêng ocr_summary giữ nguyên chữ viết của học sinh.' : ''}
 
 Bắt buộc trả về JSON chính xác theo đúng 9 trường quy định trong Schema:
 status, ocr_summary, good_points, first_error_step, error_reason, hint_level_1, hint_level_2, full_solution, similar_exercise.
@@ -1244,10 +1262,11 @@ export function buildTutorStageInstruction({ mode = 'tutor', message = '', histo
 export function buildChatPromptPayload({ message, history = [], context = {}, grade = 'Toán 9', lang = 'vi', mode = 'tutor', wrongAttempts = 0, tutorHintCount = 0, forceVietnameseHint = false, teacherGender = 'co' }) {
   const pronoun = teacherGender === 'thay' ? 'Thầy' : 'Cô';
   const teacherName = teacherGender === 'thay' ? 'Thầy AI' : 'Cô AI';
-  const useEnglish = lang === 'en' || lang === 'bilingual';
+  const isBilingual = lang === 'bilingual' || lang === 'bi';
+  const useEnglish = lang === 'en';
   const englishRules = useEnglish
     ? '\n\n' + buildEnglishPedagogyRules({ grade, pronoun, wrongAttempts, forceVietnameseHint, studentMessage: message })
-    : '';
+    : (isBilingual ? '\n\n' + buildBilingualPedagogyRules({ grade, pronoun }) : '');
   const { rule: modeRule } = buildTutorStageInstruction({ mode, message, history, tutorHintCount });
   const scopeLang = lang === 'bilingual' ? 'bi' : (lang || 'vi');
   const scopeHeader = buildScopeInstruction(parseScopeGrade(grade), scopeLang);
