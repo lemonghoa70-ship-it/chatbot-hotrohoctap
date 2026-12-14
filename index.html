@@ -132,13 +132,13 @@
 
 
     /* ===== MENU TRÁI NỔI BẬT (bổ sung 13/12/2026) ===== */
-    #app-sidebar .side-label{display:flex;align-items:center;gap:8px;margin:10px 0 6px;padding:8px 12px;border-radius:14px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff}
+    #app-sidebar .side-label{display:flex;align-items:center;gap:8px;margin:12px 0 8px;padding:10px 12px;border-radius:14px;font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff}
     #app-sidebar .side-label .side-dot{width:22px;height:22px;border-radius:8px;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:12px}
     #app-sidebar .side-p1{background:#1E5FD8;box-shadow:0 3px 0 #1646A8}
     #app-sidebar .side-p2{background:#16A34A;box-shadow:0 3px 0 #0F7A36}
     #app-sidebar .side-sys{background:#64748B;box-shadow:0 3px 0 #475569}
-    #app-sidebar .nav-item{font-size:14px !important;padding:9px 10px !important;border-radius:16px !important;gap:10px !important;font-weight:700 !important;margin-bottom:4px}
-    #app-sidebar .nav-item svg{width:34px !important;height:34px !important;padding:8px;border-radius:12px;flex-shrink:0}
+    #app-sidebar .nav-item{font-size:16px !important;line-height:1.3 !important;padding:11px 12px !important;border-radius:16px !important;gap:12px !important;font-weight:800 !important;margin-bottom:6px;min-height:58px}
+    #app-sidebar .nav-item svg{width:40px !important;height:40px !important;padding:9px;border-radius:12px;flex-shrink:0}
     #app-sidebar #nav-chat svg,#app-sidebar #nav-theory svg,#app-sidebar #nav-glossary svg{background:#E4EDFF;color:#1E5FD8}
     #app-sidebar #nav-practice svg,#app-sidebar #nav-stats svg{background:#DDF5E6;color:#15803D}
     #app-sidebar #nav-admin svg{background:#EEF1F6;color:#475569}
@@ -147,9 +147,28 @@
     #app-sidebar #nav-practice:not(.grade-accent-bg):not(.bg-blue-600):hover,#app-sidebar #nav-stats:not(.grade-accent-bg):not(.bg-blue-600):hover{background:#F0FBF4;border-color:#A7E3BD}
     #app-sidebar .nav-item.grade-accent-bg,#app-sidebar .nav-item.bg-blue-600{box-shadow:0 4px 0 rgba(0,0,0,.18),0 8px 16px rgba(30,95,216,.25)}
     #app-sidebar .nav-item.grade-accent-bg svg,#app-sidebar .nav-item.bg-blue-600 svg{background:rgba(255,255,255,.95);color:var(--grade-accent,#1E5FD8)}
-    #app-sidebar .side-sample-title{display:flex;align-items:center;gap:8px;margin:4px 0 8px;padding:8px 12px;border-radius:14px;background:#FFF4D6;color:#8A4B00;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
-    #app-sidebar .side-sample{background:#fff;border:1px solid #F3E3B5;border-radius:14px !important;font-size:13px !important;font-weight:600;color:#13213D !important;padding:9px 12px !important}
+    #app-sidebar .side-sample-title{display:flex;align-items:center;gap:8px;margin:4px 0 8px;padding:10px 12px;border-radius:14px;background:#FFF4D6;color:#8A4B00;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+    #app-sidebar .side-sample{background:#fff;border:1px solid #F3E3B5;border-radius:14px !important;font-size:14px !important;font-weight:600;color:#13213D !important;padding:9px 12px !important}
     #app-sidebar .side-sample:hover{background:#FFFAEB !important;border-color:#F0C75E}
+    /* Nút chế độ Gia sư / Chấm nhanh / Làm mới (bổ sung 14/12/2026) */
+    .mode-btn { min-height: 40px; padding: 6px 14px; border-radius: 10px; font-size: 0.9rem; font-weight: 700; color: #334155; background: transparent; transition: background .15s, color .15s, box-shadow .15s; }
+    .mode-btn:hover { background: #fff; color: #1D4ED8; }
+    .mode-btn-on-tutor, .mode-btn-on-tutor:hover { background: #1E5FD8; color: #fff; box-shadow: 0 3px 0 #1442A0; }
+    .mode-btn-on-quick, .mode-btn-on-quick:hover { background: #F97316; color: #fff; box-shadow: 0 3px 0 #C2410C; }
+    .mode-btn-reset { background: #fff; border: 2px solid #CBD5E1; color: #334155; }
+    .mode-btn-reset::before { content: '↻ '; }
+    .mode-btn-reset:hover { border-color: #1E5FD8; color: #1E5FD8; }
+    @keyframes modeFlash { 0% { box-shadow: 0 0 0 0 rgba(30,95,216,.55); } 100% { box-shadow: 0 0 0 12px rgba(30,95,216,0); } }
+    .mode-note-flash { animation: modeFlash .8s ease-out 1; }
+
+    /* Chữ to hơn, màu nổi bật hơn (góp ý chuyên gia 14/12/2026) */
+    @media (min-width: 640px) { html { font-size: 17px; } }
+    .text-\[10px\] { font-size: 12px !important; }
+    .text-\[11px\] { font-size: 12.5px !important; }
+    .text-xs { font-size: 0.82rem !important; line-height: 1.35rem !important; }
+    body { background: linear-gradient(180deg, #E3EEFF 0%, #F2F7FF 45%, #FFF8EC 100%) fixed; }
+    #view-chat #chatbot-drop-zone { border-top: 4px solid #1E5FD8; }
+
     .grade-accent-bg {
       background-color: var(--grade-accent) !important;
       color: #ffffff !important;
@@ -447,7 +466,7 @@
   <div class="flex-1 max-w-[1440px] w-full min-w-0 mx-auto flex relative">
 
     <!-- THANH MENU BÊN TRÁI (5 MỤC CHÍNH) -->
-    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white/95 lg:bg-white/80 backdrop-blur-sm border-r border-blue-100 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-80 bg-white/95 lg:bg-white/80 backdrop-blur-sm border-r border-blue-100 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0 shrink-0">
       <div class="p-4 space-y-5 overflow-y-auto">
         <div class="flex items-center justify-between lg:hidden pb-2 border-b border-blue-100">
           <span data-i18n="menuHeader" class="text-xs font-bold text-blue-800 uppercase">Menu học tập</span>
@@ -549,7 +568,11 @@
           #student-game-hub .hub-tile{transition:transform .15s ease, box-shadow .15s ease;box-shadow:0 5px 0 var(--edge),0 10px 18px rgba(19,33,61,.10)}
           #student-game-hub .hub-tile:hover{transform:translateY(-3px);box-shadow:0 8px 0 var(--edge),0 16px 26px rgba(19,33,61,.14)}
           #student-game-hub .hub-tile:active{transform:translateY(3px);box-shadow:0 2px 0 var(--edge),0 6px 10px rgba(19,33,61,.10)}
-          #student-game-hub .hub-card{background:#fff;border-radius:20px;box-shadow:0 6px 18px rgba(30,64,140,.08);border:1px solid #E6EEFB}
+          #student-game-hub .hub-card{background:#fff;border-radius:20px;box-shadow:0 6px 18px rgba(30,64,140,.10);border:1px solid #D9E5FA;border-top:4px solid #1E5FD8}
+          #student-game-hub .hub-tool{display:flex;align-items:center;gap:10px;text-align:left;min-height:56px;padding:10px;border-radius:14px;background:var(--tool-bg);border:2px solid transparent;font-size:14px;font-weight:800;color:#0F172A;transition:border-color .15s,transform .15s}
+          #student-game-hub .hub-tool:hover{border-color:var(--tool);transform:translateY(-1px)}
+          #student-game-hub .hub-tool-ico{width:38px;height:38px;border-radius:11px;background:var(--tool);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;flex-shrink:0}
+          #student-game-hub .hub-tool-sub{display:block;font-size:12px;font-weight:600;color:#475569;margin-top:1px}
           #student-game-hub .hub-float{animation:hubFloat 3.2s ease-in-out infinite}
           @keyframes hubFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
           @media (prefers-reduced-motion:reduce){#student-game-hub .hub-float{animation:none}}
@@ -674,7 +697,7 @@
           </div>
 
           <!-- Điểm số & tiến độ -->
-          <div class="grid grid-cols-2 gap-3 content-start">
+          <div class="grid grid-cols-2 gap-3 lg:grid-rows-[auto_1fr]">
             <div class="hub-card p-4 space-y-2">
               <h2 class="text-sm font-bold" style="color:#1E5FD8">Tỉ lệ làm đúng</h2>
               <div class="flex items-center gap-2">
@@ -708,28 +731,30 @@
           <div id="hub-mastery" class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5"><p class="text-xs text-slate-500 italic">Làm bài ôn tập để xem mức nắm vững từng bài.</p></div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           <!-- Game học tập -->
-          <div class="rounded-2xl p-4 space-y-2.5" style="background:#2A2470">
+          <div class="rounded-2xl p-4 flex flex-col gap-2.5" style="background:linear-gradient(135deg,#2A2470,#4B2FA8)">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <h2 class="text-[15px] font-extrabold text-white">Game học tập</h2>
               <span class="text-[11px]" style="color:#D6D2FF">Thắng để nhận điểm và huy hiệu</span>
             </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <button type="button" onclick="openGameModal('race')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🏎️ Đua xe tính nhanh</div><div class="text-[11px]" style="color:#D6D2FF">10 câu, 20 giây mỗi câu</div></button>
-              <button type="button" onclick="openGameModal('match')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🔤 Ghép thuật ngữ Anh – Việt</div><div class="text-[11px]" style="color:#D6D2FF">Ghép đúng 6 cặp từ</div></button>
-              <button type="button" onclick="openGameModal('bug')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">🔍 Truy tìm bước sai</div><div class="text-[11px]" style="color:#D6D2FF">Tìm dòng sai trong bài giải</div></button>
-              <button type="button" onclick="openGameModal('tf')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#3B34A0"><div class="text-[13px] font-extrabold text-white">⚖️ Đúng hay Sai?</div><div class="text-[11px]" style="color:#D6D2FF">12 đáp số, chọn thật nhanh</div></button>
+            <div class="grid grid-cols-2 gap-2.5 flex-1">
+              <button type="button" onclick="openGameModal('race')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#1E5FD8"><div class="text-[13px] font-extrabold text-white">🏎️ Đua xe tính nhanh</div><div class="text-[11px]" style="color:#F1F5FF">10 câu, 20 giây mỗi câu</div></button>
+              <button type="button" onclick="openGameModal('match')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#D97706"><div class="text-[13px] font-extrabold text-white">🔤 Ghép thuật ngữ Anh – Việt</div><div class="text-[11px]" style="color:#F1F5FF">Ghép đúng 6 cặp từ</div></button>
+              <button type="button" onclick="openGameModal('bug')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#DC2626"><div class="text-[13px] font-extrabold text-white">🔍 Truy tìm bước sai</div><div class="text-[11px]" style="color:#F1F5FF">Tìm dòng sai trong bài giải</div></button>
+              <button type="button" onclick="openGameModal('tf')" class="text-left rounded-xl p-3 space-y-0.5 min-h-[44px] hover:brightness-110" style="background:#16A34A"><div class="text-[13px] font-extrabold text-white">⚖️ Đúng hay Sai?</div><div class="text-[11px]" style="color:#F1F5FF">12 đáp số, chọn thật nhanh</div></button>
             </div>
           </div>
 
-          <!-- Công cụ khác -->
-          <div class="hub-card p-4 space-y-1">
-            <h2 class="text-[15px] font-extrabold text-slate-900 pb-1">Công cụ khác</h2>
-            <button type="button" onclick="hubOpen('glossary')" class="w-full flex items-center gap-3 py-2 min-h-[44px] text-left"><span class="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0" style="background:#E4EDFF;color:#1E5FD8" data-no-i18n>Aa</span><span class="flex-1 min-w-0"><span class="block text-sm font-bold text-slate-900">Từ điển thuật ngữ</span><span class="block text-[11px] text-slate-500">Nghĩa Anh – Việt, nghe phát âm</span></span></button>
-            <button type="button" onclick="hubOpen('report')" class="w-full flex items-center gap-3 py-2 min-h-[44px] text-left"><span class="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0" style="background:#E2F6EA;color:#1E6B3D" data-no-i18n>PN</span><span class="flex-1 min-w-0"><span class="block text-sm font-bold text-slate-900">Phiếu nhận xét học tập</span><span class="block text-[11px] text-slate-500">Câu đã hỏi, bài đã chấm, tỉ lệ đúng</span></span></button>
-            <button type="button" onclick="hubOpen('aireport')" class="w-full flex items-center gap-3 py-2 min-h-[44px] text-left"><span class="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0" style="background:#FFE6E3;color:#A3261A" data-no-i18n>!</span><span class="flex-1 min-w-0"><span class="block text-sm font-bold text-slate-900">Báo AI sai</span><span class="block text-[11px] text-slate-500">Bấm nút dưới mỗi câu trả lời để thầy cô kiểm tra</span></span></button>
-            <button type="button" onclick="hubOpen('present')" class="w-full flex items-center gap-3 py-2 min-h-[44px] text-left"><span class="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0" style="background:#FFF1D6;color:#8A4B00" data-no-i18n>TV</span><span class="flex-1 min-w-0"><span class="block text-sm font-bold text-slate-900">Chế độ trình chiếu</span><span class="block text-[11px] text-slate-500">Mở bài giảng trên ti vi lớp học</span></span></button>
+          <!-- Công cụ khác (gọn 2×2, cân chiều cao với khung Game — sửa 14/12/2026) -->
+          <div class="hub-card p-4 flex flex-col gap-2.5">
+            <h2 class="text-[15px] font-extrabold text-slate-900">Công cụ khác</h2>
+            <div class="grid grid-cols-2 gap-2.5 flex-1">
+              <button type="button" onclick="hubOpen('glossary')" class="hub-tool" style="--tool:#1E5FD8;--tool-bg:#E4EDFF"><span class="hub-tool-ico" data-no-i18n>Aa</span><span class="min-w-0"><span class="block">Từ điển thuật ngữ</span><span class="hub-tool-sub">Anh – Việt, phát âm</span></span></button>
+              <button type="button" onclick="hubOpen('report')" class="hub-tool" style="--tool:#16A34A;--tool-bg:#E2F6EA"><span class="hub-tool-ico" data-no-i18n>PN</span><span class="min-w-0"><span class="block">Phiếu nhận xét</span><span class="hub-tool-sub">Kết quả học tập</span></span></button>
+              <button type="button" onclick="hubOpen('aireport')" class="hub-tool" style="--tool:#DC2626;--tool-bg:#FFE6E3"><span class="hub-tool-ico" data-no-i18n>!</span><span class="min-w-0"><span class="block">Báo AI sai</span><span class="hub-tool-sub">Thầy cô kiểm tra lại</span></span></button>
+              <button type="button" onclick="hubOpen('present')" class="hub-tool" style="--tool:#D97706;--tool-bg:#FFF1D6"><span class="hub-tool-ico" data-no-i18n>TV</span><span class="min-w-0"><span class="block">Trình chiếu</span><span class="hub-tool-sub">Mở trên ti vi lớp</span></span></button>
+            </div>
           </div>
         </div>
       </section>
@@ -855,13 +880,15 @@
                 <button type="button" id="teacher-btn-thay" onclick="setTeacherGender('thay')" class="px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:text-blue-700 transition flex items-center gap-1.5"><img src="/avatars/avatar-thay.png" alt="Thầy AI" class="w-4 h-4 rounded-full object-cover shrink-0" onerror="this.outerHTML='👨‍🏫'" /><span>Thầy AI</span></button>
               </div>
 
-              <div class="inline-flex bg-blue-50 p-0.5 rounded-xl border border-blue-100">
-                <button type="button" id="mode-tutor" onclick="setFeedbackMode('tutor')" data-i18n="btnTutor" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-2xs transition">Gia sư</button>
-                <button type="button" id="mode-quick" onclick="setFeedbackMode('quick')" data-i18n="btnQuick" class="px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:text-blue-700 transition">Chấm nhanh</button>
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 gap-1" role="group" aria-label="Chế độ phản hồi">
+                <button type="button" id="mode-tutor" onclick="setFeedbackMode('tutor', true)" aria-pressed="true" data-i18n="btnTutor" class="mode-btn mode-btn-on-tutor">Gia sư</button>
+                <button type="button" id="mode-quick" onclick="setFeedbackMode('quick', true)" aria-pressed="false" data-i18n="btnQuick" class="mode-btn">Chấm nhanh</button>
               </div>
-              <button type="button" onclick="resetChat()" data-i18n="btnReset" class="px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition">Làm mới</button>
+              <button type="button" id="chat-reset-btn" onclick="resetChat()" data-i18n="btnReset" class="mode-btn mode-btn-reset">Làm mới</button>
             </div>
           </div>
+
+          <div id="feedback-mode-note" data-no-i18n class="rounded-xl px-3.5 py-2.5 text-sm font-semibold leading-relaxed" style="background:#EAF2FF;color:#1E3A8A" aria-live="polite"></div>
 
           <div id="exam-ai-lock-banner" class="hidden rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900 flex items-center justify-between gap-2">
             <span>🔒 Em đang làm bài kiểm tra. Thầy/Cô AI, Gia sư 3 mức và Chấm nhanh tạm khóa đến khi em nộp bài!</span>
@@ -1493,11 +1520,11 @@
             <h3 class="text-sm font-bold text-slate-900">Tùy chọn chế độ học tập</h3>
             <p class="text-xs text-slate-500">Chọn cách Cô AI phản hồi khi em gửi bài tập hoặc đặt câu hỏi:</p>
             <div class="space-y-2 pt-1">
-              <button type="button" onclick="setFeedbackMode('tutor'); showToast('Đã bật chế độ Gia sư gợi mở!');" class="w-full text-left p-3 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-50 transition">
+              <button type="button" onclick="setFeedbackMode('tutor', true);" class="w-full text-left p-3 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-50 transition">
                 <div class="text-xs font-bold text-blue-900">Chế độ Gia sư (Khuyên dùng)</div>
                 <div class="text-[11px] text-slate-600 mt-0.5">Chỉ ra vị trí sai đầu tiên và đặt câu hỏi gợi mở để em tự tư duy sửa bài.</div>
               </button>
-              <button type="button" onclick="setFeedbackMode('quick'); showToast('Đã bật chế độ Chấm nhanh!');" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 transition">
+              <button type="button" onclick="setFeedbackMode('quick', true);" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:bg-slate-50 transition">
                 <div class="text-xs font-bold text-slate-800">Chế độ Chấm nhanh</div>
                 <div class="text-[11px] text-slate-600 mt-0.5">Hiển thị ngay lỗi sai và lời giải chi tiết từng bước để đối chiếu nhanh.</div>
               </button>
@@ -2968,6 +2995,7 @@ Mức độ: VD</div>
     function setLanguageMode(lang, userInitiated = false) {
       currentLang = ['vi', 'en', 'bilingual'].includes(lang) ? lang : 'vi';
       if (typeof renderStudentGameHub === 'function') setTimeout(renderStudentGameHub, 0);
+      try { setFeedbackMode(feedbackMode); } catch {}
       if (userInitiated) hasExplicitLocalLang = true;
       try {
         if (userInitiated || hasExplicitLocalLang) {
@@ -3683,16 +3711,38 @@ Mức độ: VD</div>
       document.getElementById('composer-thumb').src = '';
     }
 
-    function setFeedbackMode(mode) {
-      feedbackMode = mode;
+    function feedbackModeText(mode) {
+      const en = currentLang === 'en';
+      if (mode === 'quick') {
+        return en
+          ? '⚡ <b>Quick Check</b>: the AI teacher shows the mistakes and the full step-by-step solution right away.'
+          : '⚡ <b>Chế độ Chấm nhanh</b>: Thầy/Cô AI chỉ ra lỗi sai và đưa luôn lời giải đầy đủ từng bước để em đối chiếu.';
+      }
+      return en
+        ? '💡 <b>Tutor Mode</b> (recommended): the AI teacher finds your first mistake and gives hints in 3 levels so you fix it yourself.'
+        : '💡 <b>Chế độ Gia sư</b> (khuyên dùng): Thầy/Cô AI tìm lỗi sai đầu tiên và gợi ý 3 mức để em tự sửa, chưa đưa ngay đáp số.';
+    }
+    function setFeedbackMode(mode, announce = false) {
+      feedbackMode = mode === 'quick' ? 'quick' : 'tutor';
       const t = document.getElementById('mode-tutor');
       const q = document.getElementById('mode-quick');
-      if (mode === 'tutor') {
-        t.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-2xs transition';
-        q.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:text-blue-700 transition';
-      } else {
-        q.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-2xs transition';
-        t.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:text-blue-700 transition';
+      if (t && q) {
+        t.className = 'mode-btn' + (feedbackMode === 'tutor' ? ' mode-btn-on-tutor' : '');
+        q.className = 'mode-btn' + (feedbackMode === 'quick' ? ' mode-btn-on-quick' : '');
+        t.setAttribute('aria-pressed', String(feedbackMode === 'tutor'));
+        q.setAttribute('aria-pressed', String(feedbackMode === 'quick'));
+      }
+      const note = document.getElementById('feedback-mode-note');
+      if (note) {
+        note.innerHTML = feedbackModeText(feedbackMode);
+        note.style.background = feedbackMode === 'quick' ? '#FFF1E0' : '#EAF2FF';
+        note.style.color = feedbackMode === 'quick' ? '#7A3A00' : '#1E3A8A';
+        if (announce) { note.classList.remove('mode-note-flash'); void note.offsetWidth; note.classList.add('mode-note-flash'); }
+      }
+      if (announce) {
+        showToast(feedbackMode === 'quick'
+          ? (currentLang === 'en' ? '⚡ Quick Check is on: full solutions shown right away.' : '⚡ Đã bật Chấm nhanh: AI đưa lời giải đầy đủ ngay.')
+          : (currentLang === 'en' ? '💡 Tutor Mode is on: hints step by step.' : '💡 Đã bật Gia sư: AI gợi ý từng bước để em tự sửa.'));
       }
     }
 
@@ -4582,13 +4632,24 @@ Mức độ: VD</div>
     }
 
     function resetChat() {
+      const stream = document.getElementById('messages-stream');
+      const hadMessages = Boolean(stream && stream.children.length);
       lastGradingResult = null;
       chatConversationHistory = [];
       consecutiveWrongAttempts = 0;
       tutorHintCount = 0;
       clearImage();
-      document.getElementById('messages-stream').innerHTML = '';
-      showToast('Đã làm mới khung hỏi đáp.');
+      if (stream) stream.innerHTML = '';
+      const input = document.getElementById('composer-input');
+      if (input) { input.value = ''; input.style.height = 'auto'; }
+      const area = document.getElementById('chat-scroll-area');
+      if (area) area.scrollTop = 0;
+      const card = document.getElementById('welcome-chat-card');
+      if (card) { card.classList.remove('mode-note-flash'); void card.offsetWidth; card.classList.add('mode-note-flash'); }
+      showToast(currentLang === 'en'
+        ? (hadMessages ? '🔄 Chat cleared. Ask a new question!' : '🔄 The chat is already fresh. Type a question or upload a photo!')
+        : (hadMessages ? '🔄 Đã xóa cuộc trò chuyện cũ. Em hỏi câu mới nhé!' : '🔄 Khung hỏi đáp đang trống, em gõ câu hỏi hoặc tải ảnh bài làm nhé!'));
+      setTimeout(() => input?.focus({ preventScroll: true }), 50);
     }
 
     function renderMarkdownChunk(protectedText) {
@@ -12397,6 +12458,7 @@ Mức độ: VD</div>
       renderMathInContainer(document.body);
     });
     window.addEventListener('load', () => {
+      try { setFeedbackMode(feedbackMode); } catch {}
       renderMathInContainer(document.body);
       if (typeof renderStudentGameHub === 'function') setTimeout(renderStudentGameHub, 0);
     });
