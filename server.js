@@ -1419,6 +1419,228 @@ function writeAiReportsStore(list) {
   writeJsonStore('ai_reports.json', list);
 }
 
+// ==========================================
+// HỎI ĐÁP CỘNG ĐỒNG THEO KHỐI (bổ sung 14/12/2026)
+// Học sinh cùng khối hỏi bài, trả lời nhau; giáo viên kiểm duyệt.
+// ==========================================
+let memoryCommunityStore = null;
+const COMMUNITY_MAX_LEN = 800;
+const COMMUNITY_AUTO_HIDE_REPORTS = 3;
+
+function readCommunityStore() {
+  memoryCommunityStore = readJsonStore('community.json', memoryCommunityStore);
+  if (!memoryCommunityStore || typeof memoryCommunityStore !== 'object' || Array.isArray(memoryCommunityStore)) {
+    memoryCommunityStore = { messages: [], mutes: {} };
+  }
+  if (!Array.isArray(memoryCommunityStore.messages)) memoryCommunityStore.messages = [];
+  if (!memoryCommunityStore.mutes || typeof memoryCommunityStore.mutes !== 'object') memoryCommunityStore.mutes = {};
+  return memoryCommunityStore;
+}
+function writeCommunityStore(store) {
+  memoryCommunityStore = store;
+  writeJsonStore('community.json', store);
+}
+
+// Tên hiển thị cho bạn bè: 2 chữ cuối của họ tên (VD "Vân Hà"); giáo viên thấy đủ họ tên.
+export function communityDisplayName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'Bạn học';
+  return parts.slice(-2).join(' ');
+}
+
+const COMMUNITY_BANNED_TOKENS = new Set([
+  'đm', 'dm', 'đmm', 'dmm', 'đcm', 'dcm', 'đkm', 'vcl', 'vkl', 'vcc', 'vler', 'clgt', 'cmm', 'cmnr', 'clm',
+  'địt', 'đjt', 'djt', 'đụ', 'lồn', 'buồi', 'cặc', 'đéo', 'đĩ', 'điếm', 'fuck', 'fucking', 'fck', 'shit',
+  'bitch', 'dick', 'pussy', 'wtf',
+]);
+const COMMUNITY_BANNED_PHRASES = [
+  'đụ má', 'đù má', 'địt mẹ', 'đĩ mẹ', 'mẹ mày', 'má mày', 'bố mày', 'óc chó', 'ngu như bò', 'ngu như chó',
+  'thằng ngu', 'con ngu', 'đồ ngu', 'thằng chó', 'con chó', 'cút đi', 'câm mồm', 'im mồm', 'đồ điên',
+];
+
+export function checkCommunityMessageText(raw) {
+  const text = String(raw || '').normalize('NFC').replace(/\r\n?/g, '\n').trim();
+  if (text.length < 2) return { ok: false, message: 'Tin nhắn quá ngắn.' };
+  if (text.length > COMMUNITY_MAX_LEN) return { ok: false, message: `Tin nhắn tối đa ${COMMUNITY_MAX_LEN} ký tự.` };
+  if (/data:image\//i.test(text)) return { ok: false, message: 'Phòng hỏi đáp chưa nhận ảnh, em gõ đề bài bằng chữ nhé.' };
+  if (/(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|vn|net|org|me|io|ly|gg|xyz)\b|zalo|facebook|\bfb\b|t\.me|tiktok|messenger|instagram|discord)/i.test(text)) {
+    return { ok: false, message: 'Không được gửi đường dẫn hoặc tài khoản mạng xã hội trong phòng hỏi đáp.' };
+  }
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) {
+    return { ok: false, message: 'Không được gửi email trong phòng hỏi đáp.' };
+  }
+  if (/(?:\+?84|\b0)(?:[\s.\-]?\d){9,10}\b/.test(text)) {
+    return { ok: false, message: 'Không được gửi số điện thoại trong phòng hỏi đáp. Hãy giữ an toàn thông tin cá nhân nhé!' };
+  }
+  const lower = text.toLowerCase();
+  const tokens = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const squashed = lower.replace(/[^\p{L}\p{N}]+/gu, ' ');
+  if (tokens.some((t) => COMMUNITY_BANNED_TOKENS.has(t)) || COMMUNITY_BANNED_PHRASES.some((p) => squashed.includes(p))) {
+    return { ok: false, message: 'Tin nhắn có từ ngữ chưa phù hợp. Em hãy dùng lời lẽ lịch sự, tôn trọng các bạn nhé!' };
+  }
+  return { ok: true, text };
+}
+
+function mapCommunityRow(row) {
+  return {
+    id: String(row.id || ''),
+    created_at: row.created_at || new Date().toISOString(),
+    grade: Number(row.grade) || 0,
+    parent_id: row.parent_id || '',
+    author_id: String(row.author_id || ''),
+    author_name: row.author_name || '',
+    class_name: row.class_name || '',
+    author_role: row.author_role === 'admin' ? 'admin' : 'student',
+    body: row.body || '',
+    hidden: Boolean(row.hidden),
+    hidden_reason: row.hidden_reason || '',
+    verified: Boolean(row.verified),
+    reporters: Array.isArray(row.reporters) ? row.reporters.map(String) : [],
+  };
+}
+
+// Dữ liệu trả về cho trình duyệt: học sinh chỉ thấy tên rút gọn, không thấy ai đã báo cáo.
+export function presentCommunityMessage(m, viewer) {
+  const isAdmin = viewer?.role === 'admin';
+  const out = {
+    id: m.id,
+    created_at: m.created_at,
+    grade: m.grade,
+    parent_id: m.parent_id,
+    author_name: m.author_role === 'admin'
+      ? (isAdmin ? m.author_name : 'Thầy/Cô')
+      : (isAdmin ? m.author_name : communityDisplayName(m.author_name)),
+    class_name: m.author_role === 'admin' ? '' : m.class_name,
+    author_role: m.author_role,
+    body: m.hidden && !isAdmin ? '' : m.body,
+    hidden: m.hidden,
+    verified: m.verified,
+    mine: Boolean(viewer?.userId && viewer.userId === m.author_id),
+    reported_by_me: Boolean(viewer?.userId && m.reporters.includes(String(viewer.userId))),
+  };
+  if (isAdmin) {
+    out.author_id = m.author_id;
+    out.report_count = m.reporters.length;
+    out.hidden_reason = m.hidden_reason;
+  }
+  return out;
+}
+
+export async function listCommunityMessages(grade, { includeHidden = false, limit = 150 } = {}) {
+  const g = Number(grade);
+  let rows = [];
+  if (isSupabaseContentConfigured()) {
+    const hiddenFilter = includeHidden ? '' : '&hidden=eq.false';
+    const data = await supaContentFetch(`/rest/v1/community_messages?grade=eq.${g}${hiddenFilter}&select=*&order=created_at.desc&limit=${Math.min(Math.max(Number(limit) || 150, 1), 300)}`);
+    rows = Array.isArray(data) ? data.map(mapCommunityRow) : [];
+  } else {
+    rows = readCommunityStore().messages
+      .map(mapCommunityRow)
+      .filter((m) => m.grade === g && (includeHidden || !m.hidden))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      .slice(0, limit);
+  }
+  return rows.reverse();
+}
+
+export async function getCommunityMessage(id) {
+  const key = String(id || '').trim();
+  if (!key) return null;
+  if (isSupabaseContentConfigured()) {
+    const data = await supaContentFetch(`/rest/v1/community_messages?id=eq.${encodeURIComponent(key)}&select=*&limit=1`);
+    return Array.isArray(data) && data[0] ? mapCommunityRow(data[0]) : null;
+  }
+  const row = readCommunityStore().messages.find((m) => m.id === key);
+  return row ? mapCommunityRow(row) : null;
+}
+
+export async function createCommunityMessage({ grade, parent_id = '', author_id, author_name, class_name, author_role, body }) {
+  const row = {
+    id: 'cm_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
+    created_at: new Date().toISOString(),
+    grade: Number(grade),
+    parent_id: String(parent_id || ''),
+    author_id: String(author_id || ''),
+    author_name: String(author_name || '').slice(0, 80),
+    class_name: String(class_name || '').slice(0, 20),
+    author_role: author_role === 'admin' ? 'admin' : 'student',
+    body: String(body || ''),
+    hidden: false,
+    hidden_reason: '',
+    hidden_by: '',
+    verified: false,
+    reporters: [],
+  };
+  if (isSupabaseContentConfigured()) {
+    const saved = await supaContentFetch('/rest/v1/community_messages', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: row,
+    });
+    return Array.isArray(saved) && saved[0] ? mapCommunityRow(saved[0]) : mapCommunityRow(row);
+  }
+  const store = readCommunityStore();
+  store.messages.push(row);
+  if (store.messages.length > 5000) store.messages = store.messages.slice(-5000);
+  writeCommunityStore(store);
+  return mapCommunityRow(row);
+}
+
+export async function updateCommunityMessage(id, patch) {
+  const key = String(id || '').trim();
+  const allowed = {};
+  ['hidden', 'hidden_reason', 'hidden_by', 'verified', 'reporters'].forEach((k) => {
+    if (patch[k] !== undefined) allowed[k] = patch[k];
+  });
+  if (isSupabaseContentConfigured()) {
+    const saved = await supaContentFetch(`/rest/v1/community_messages?id=eq.${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: allowed,
+    });
+    return Array.isArray(saved) && saved[0] ? mapCommunityRow(saved[0]) : null;
+  }
+  const store = readCommunityStore();
+  const row = store.messages.find((m) => m.id === key);
+  if (!row) return null;
+  Object.assign(row, allowed);
+  writeCommunityStore(store);
+  return mapCommunityRow(row);
+}
+
+export async function getCommunityMute(userId) {
+  const key = String(userId || '');
+  if (!key) return null;
+  let rec = null;
+  if (isSupabaseContentConfigured()) {
+    const data = await supaContentFetch(`/rest/v1/community_mutes?user_id=eq.${encodeURIComponent(key)}&select=*&limit=1`);
+    rec = Array.isArray(data) && data[0] ? data[0] : null;
+  } else {
+    rec = readCommunityStore().mutes[key] || null;
+  }
+  if (!rec) return null;
+  const until = Date.parse(rec.muted_until);
+  return Number.isFinite(until) && until > Date.now() ? { muted_until: new Date(until).toISOString(), reason: rec.reason || '' } : null;
+}
+
+export async function setCommunityMute(userId, minutes, { reason = '', by = '' } = {}) {
+  const key = String(userId || '');
+  const mins = Math.max(0, Math.min(Number(minutes) || 0, 60 * 24 * 30));
+  const rec = { user_id: key, muted_until: new Date(Date.now() + mins * 60000).toISOString(), reason: String(reason || '').slice(0, 200), muted_by: String(by || '').slice(0, 80) };
+  if (isSupabaseContentConfigured()) {
+    await supaContentFetch('/rest/v1/community_mutes?on_conflict=user_id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: rec,
+    });
+  } else {
+    const store = readCommunityStore();
+    store.mutes[key] = rec;
+    writeCommunityStore(store);
+  }
+  return { ok: true, muted_until: mins ? rec.muted_until : null };
+}
+
 export function isSupabaseContentConfigured() {
   return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -2677,6 +2899,150 @@ export async function handleRequest(req, res) {
         return { restricted: true, grade: null, invalidClass: true };
       }
       return { restricted: true, grade: g, invalidClass: false };
+    }
+
+    // ==========================================
+    // API HỎI ĐÁP CỘNG ĐỒNG THEO KHỐI (bổ sung 14/12/2026)
+    // ==========================================
+    if (pathname === '/api/community/messages' || pathname.startsWith('/api/community/') || pathname.startsWith('/api/admin/community/')) {
+      try {
+        const auth = await authenticateRequest(req);
+        if (!auth) {
+          return sendJson(res, 401, { ok: false, message: 'Em cần đăng nhập tài khoản học sinh để tham gia phòng hỏi đáp.' });
+        }
+        const isAdmin = auth.profile?.role === 'admin';
+        const viewer = { userId: String(auth.userId || ''), role: isAdmin ? 'admin' : 'student' };
+        const q = url.parse(req.url, true).query || {};
+
+        // Xác định khối: học sinh luôn là khối của lớp mình; giáo viên chọn khối 6–9.
+        const resolveCommunityGrade = (requested) => {
+          if (isAdmin) {
+            const g = Number(requested);
+            return [6, 7, 8, 9].includes(g) ? g : null;
+          }
+          const scope = resolveStudentGradeScope(auth);
+          return scope.grade || null;
+        };
+        const examLockedResponse = () => sendJson(res, 423, {
+          ok: false,
+          locked: true,
+          message: 'Em đang làm bài kiểm tra nên phòng hỏi đáp tạm khóa. Nộp bài xong em quay lại nhé!',
+        });
+
+        if (pathname.startsWith('/api/admin/community/')) {
+          if (!isAdmin) return sendJson(res, 403, { ok: false, message: 'Chỉ giáo viên mới có quyền này.' });
+          const by = auth.profile?.full_name || auth.profile?.email || 'admin';
+
+          if (req.method === 'PATCH' && pathname.startsWith('/api/admin/community/messages/')) {
+            const id = decodeURIComponent(pathname.slice('/api/admin/community/messages/'.length)).trim();
+            const body = await readRequestBody(req);
+            const patch = {};
+            if (body.hidden !== undefined) {
+              patch.hidden = Boolean(body.hidden);
+              patch.hidden_reason = patch.hidden ? String(body.reason || 'teacher').slice(0, 200) : '';
+              patch.hidden_by = patch.hidden ? by : '';
+              if (!patch.hidden) patch.reporters = [];
+            }
+            if (body.verified !== undefined) patch.verified = Boolean(body.verified);
+            const updated = await updateCommunityMessage(id, patch);
+            if (!updated) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy tin nhắn.' });
+            return sendJson(res, 200, { ok: true, message: presentCommunityMessage(updated, viewer) });
+          }
+
+          if (req.method === 'POST' && pathname === '/api/admin/community/mute') {
+            const body = await readRequestBody(req);
+            const userId = String(body.user_id || '').trim();
+            if (!userId) return sendJson(res, 400, { ok: false, message: 'Thiếu học sinh cần khóa chat.' });
+            const result = await setCommunityMute(userId, body.minutes, { reason: body.reason, by });
+            return sendJson(res, 200, result);
+          }
+          return sendJson(res, 404, { ok: false, message: 'Không tìm thấy chức năng.' });
+        }
+
+        if (req.method === 'GET' && pathname === '/api/community/messages') {
+          const grade = resolveCommunityGrade(q.grade);
+          if (!grade) return sendJson(res, 400, { ok: false, message: isAdmin ? 'Chọn khối 6, 7, 8 hoặc 9.' : 'Tài khoản của em chưa có lớp hợp lệ, em báo thầy cô kiểm tra nhé.' });
+          if (!isAdmin && (await getActiveExamAttemptForStudent(auth.userId))) return examLockedResponse();
+          const list = await listCommunityMessages(grade, { includeHidden: isAdmin });
+          const mute = isAdmin ? null : await getCommunityMute(auth.userId);
+          return sendJson(res, 200, {
+            ok: true,
+            grade,
+            muted_until: mute?.muted_until || null,
+            messages: list.map((m) => presentCommunityMessage(m, viewer)),
+          });
+        }
+
+        if (req.method === 'POST' && pathname === '/api/community/messages') {
+          const body = await readRequestBody(req);
+          const grade = resolveCommunityGrade(body.grade);
+          if (!grade) return sendJson(res, 400, { ok: false, message: isAdmin ? 'Chọn khối 6, 7, 8 hoặc 9.' : 'Tài khoản của em chưa có lớp hợp lệ, em báo thầy cô kiểm tra nhé.' });
+          if (!isAdmin) {
+            if (await getActiveExamAttemptForStudent(auth.userId)) return examLockedResponse();
+            const mute = await getCommunityMute(auth.userId);
+            if (mute) {
+              return sendJson(res, 403, { ok: false, muted_until: mute.muted_until, message: 'Thầy cô đang tạm khóa quyền gửi tin của em trong phòng hỏi đáp.' });
+            }
+          }
+          const rlMin = await checkAndIncrementRateLimit(`community_m:${auth.userId}`, 5, 60 * 1000);
+          const rlHour = rlMin.allowed ? await checkAndIncrementRateLimit(`community_h:${auth.userId}`, 60, 60 * 60 * 1000) : rlMin;
+          if (!rlMin.allowed || !rlHour.allowed) {
+            return sendJson(res, 429, { ok: false, message: 'Em gửi hơi nhanh, đợi một chút rồi gửi tiếp nhé.', retry_after: (rlMin.allowed ? rlHour : rlMin).retryAfterSeconds });
+          }
+          const check = checkCommunityMessageText(body.body);
+          if (!check.ok) return sendJson(res, 400, { ok: false, message: check.message });
+          let parentId = '';
+          if (body.parent_id) {
+            const parent = await getCommunityMessage(body.parent_id);
+            if (!parent || parent.grade !== grade || parent.hidden) {
+              return sendJson(res, 404, { ok: false, message: 'Câu hỏi này không còn trong phòng.' });
+            }
+            parentId = parent.parent_id || parent.id;
+          }
+          const created = await createCommunityMessage({
+            grade,
+            parent_id: parentId,
+            author_id: auth.userId,
+            author_name: auth.profile?.full_name || '',
+            class_name: isAdmin ? '' : (auth.profile?.class_name || ''),
+            author_role: isAdmin ? 'admin' : 'student',
+            body: check.text,
+          });
+          return sendJson(res, 200, { ok: true, message: presentCommunityMessage(created, viewer) });
+        }
+
+        const reportMatch = pathname.match(/^\/api\/community\/messages\/([^/]+)\/report$/);
+        if (req.method === 'POST' && reportMatch) {
+          const msg = await getCommunityMessage(decodeURIComponent(reportMatch[1]));
+          const grade = resolveCommunityGrade(msg?.grade);
+          if (!msg || msg.grade !== grade) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy tin nhắn.' });
+          if (msg.author_id === viewer.userId) return sendJson(res, 400, { ok: false, message: 'Em không thể báo cáo tin nhắn của chính mình.' });
+          const rl = await checkAndIncrementRateLimit(`community_r:${auth.userId}`, 20, 60 * 60 * 1000);
+          if (!rl.allowed) return sendJson(res, 429, { ok: false, message: 'Em đã báo cáo nhiều lần, thử lại sau nhé.' });
+          if (!msg.reporters.includes(viewer.userId)) {
+            const reporters = [...msg.reporters, viewer.userId];
+            const patch = { reporters };
+            if (reporters.length >= COMMUNITY_AUTO_HIDE_REPORTS && !msg.hidden) {
+              patch.hidden = true;
+              patch.hidden_reason = 'auto_reports';
+              patch.hidden_by = 'system';
+            }
+            await updateCommunityMessage(msg.id, patch);
+          }
+          return sendJson(res, 200, { ok: true, message: 'Cảm ơn em! Thầy cô sẽ xem lại tin nhắn này.' });
+        }
+
+        return sendJson(res, 404, { ok: false, message: 'Không tìm thấy chức năng.' });
+      } catch (err) {
+        console.warn('[community]', err?.message || err);
+        const missingTable = /community_(messages|mutes)/i.test(String(err?.message || ''));
+        return sendJson(res, 500, {
+          ok: false,
+          message: missingTable
+            ? 'Phòng hỏi đáp chưa được bật trên máy chủ (thiếu bảng dữ liệu). Thầy cô cần chạy lệnh tạo bảng trên Supabase.'
+            : 'Phòng hỏi đáp đang gặp sự cố, em thử lại sau nhé.',
+        });
+      }
     }
 
     // API: GET /api/lectures (Danh sách Bài giảng Phần 1)
