@@ -1496,6 +1496,7 @@ function mapCommunityRow(row) {
     hidden_reason: row.hidden_reason || '',
     verified: Boolean(row.verified),
     reporters: Array.isArray(row.reporters) ? row.reporters.map(String) : [],
+    has_image: Boolean(row.has_image || row.image_data),
   };
 }
 
@@ -1515,6 +1516,7 @@ export function presentCommunityMessage(m, viewer) {
     body: m.hidden && !isAdmin ? '' : m.body,
     hidden: m.hidden,
     verified: m.verified,
+    has_image: Boolean(m.has_image) && !(m.hidden && !isAdmin),
     mine: Boolean(viewer?.userId && viewer.userId === m.author_id),
     reported_by_me: Boolean(viewer?.userId && m.reporters.includes(String(viewer.userId))),
   };
@@ -1531,7 +1533,16 @@ export async function listCommunityMessages(grade, { includeHidden = false, limi
   let rows = [];
   if (isSupabaseContentConfigured()) {
     const hiddenFilter = includeHidden ? '' : '&hidden=eq.false';
-    const data = await supaContentFetch(`/rest/v1/community_messages?grade=eq.${g}${hiddenFilter}&select=*&order=created_at.desc&limit=${Math.min(Math.max(Number(limit) || 150, 1), 300)}`);
+    const lim = Math.min(Math.max(Number(limit) || 150, 1), 300);
+    const baseCols = 'id,created_at,grade,parent_id,author_id,author_name,class_name,author_role,body,hidden,hidden_reason,verified,reporters';
+    let data;
+    try {
+      data = await supaContentFetch(`/rest/v1/community_messages?grade=eq.${g}${hiddenFilter}&select=${baseCols},has_image&order=created_at.desc&limit=${lim}`);
+    } catch (err) {
+      // Bảng cũ chưa có cột ảnh (chưa chạy lệnh SQL bổ sung): vẫn tải được tin chữ
+      if (!/has_image/i.test(String(err?.message || ''))) throw err;
+      data = await supaContentFetch(`/rest/v1/community_messages?grade=eq.${g}${hiddenFilter}&select=${baseCols}&order=created_at.desc&limit=${lim}`);
+    }
     rows = Array.isArray(data) ? data.map(mapCommunityRow) : [];
   } else {
     rows = readCommunityStore().messages
@@ -1543,18 +1554,63 @@ export async function listCommunityMessages(grade, { includeHidden = false, limi
   return rows.reverse();
 }
 
+export async function getCommunityImage(id) {
+  const key = String(id || '').trim();
+  if (!key) return '';
+  if (isSupabaseContentConfigured()) {
+    const data = await supaContentFetch(`/rest/v1/community_messages?id=eq.${encodeURIComponent(key)}&select=image_data&limit=1`);
+    return Array.isArray(data) && data[0] ? String(data[0].image_data || '') : '';
+  }
+  const row = readCommunityStore().messages.find((m) => m.id === key);
+  return row ? String(row.image_data || '') : '';
+}
+
+// Ảnh gửi vào phòng: chỉ nhận JPEG/PNG/WEBP dạng data URL, tối đa ~700 KB
+export function validateCommunityImage(dataUrl) {
+  const str = String(dataUrl || '');
+  if (!str) return { ok: true, image: '' };
+  const m = str.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return { ok: false, message: 'Ảnh không hợp lệ, em chọn lại ảnh JPG hoặc PNG nhé.' };
+  if (str.length > 950000) return { ok: false, message: 'Ảnh quá lớn, em chụp lại gần hơn hoặc chọn ảnh nhỏ hơn nhé.' };
+  return { ok: true, image: str, mimeType: m[1], base64: m[2] };
+}
+
+// AI kiểm tra nhanh: ảnh có phải nội dung học tập, không có khuôn mặt / nội dung xấu
+export async function moderateCommunityImage(mimeType, base64) {
+  const keys = getApiKeys();
+  if (!keys.length) return { ok: true, checked: false };
+  try {
+    const result = await executeGeminiWithRotation({
+      endpointName: '/api/community/image-check',
+      keys,
+      systemInstructionText: 'Bạn là bộ lọc an toàn cho phòng hỏi bài Toán của học sinh THCS. Chỉ trả lời đúng MỘT từ, không giải thích.',
+      contents: [{ role: 'user', parts: [
+        { text: 'Ảnh này được gửi vào phòng hỏi bài. Trả lời HOP_LE nếu ảnh chủ yếu là đề bài, bài làm, vở ghi, sách, hình vẽ hoặc bảng tính môn học, và không có khuôn mặt người, không có nội dung bạo lực, khiêu dâm, xúc phạm hay thông tin cá nhân như số điện thoại. Ngược lại trả lời KHONG_HOP_LE.' },
+        { inlineData: { mimeType, data: base64 } },
+      ] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 16 },
+    });
+    const word = String(result?.text || '').toUpperCase();
+    if (word.includes('KHONG_HOP_LE') || word.includes('KHÔNG')) return { ok: false, checked: true };
+    return { ok: true, checked: true };
+  } catch (err) {
+    console.warn('[community image check]', err?.message || err);
+    return { ok: true, checked: false };
+  }
+}
+
 export async function getCommunityMessage(id) {
   const key = String(id || '').trim();
   if (!key) return null;
   if (isSupabaseContentConfigured()) {
-    const data = await supaContentFetch(`/rest/v1/community_messages?id=eq.${encodeURIComponent(key)}&select=*&limit=1`);
+    const data = await supaContentFetch(`/rest/v1/community_messages?id=eq.${encodeURIComponent(key)}&select=id,created_at,grade,parent_id,author_id,author_name,class_name,author_role,body,hidden,hidden_reason,verified,reporters&limit=1`);
     return Array.isArray(data) && data[0] ? mapCommunityRow(data[0]) : null;
   }
   const row = readCommunityStore().messages.find((m) => m.id === key);
   return row ? mapCommunityRow(row) : null;
 }
 
-export async function createCommunityMessage({ grade, parent_id = '', author_id, author_name, class_name, author_role, body }) {
+export async function createCommunityMessage({ grade, parent_id = '', author_id, author_name, class_name, author_role, body, image_data = '' }) {
   const row = {
     id: 'cm_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     created_at: new Date().toISOString(),
@@ -1571,12 +1627,20 @@ export async function createCommunityMessage({ grade, parent_id = '', author_id,
     verified: false,
     reporters: [],
   };
+  if (image_data) {
+    row.image_data = String(image_data);
+    row.has_image = true;
+  }
   if (isSupabaseContentConfigured()) {
     const saved = await supaContentFetch('/rest/v1/community_messages', {
       method: 'POST',
-      headers: { Prefer: 'return=representation' },
+      headers: { Prefer: 'return=minimal' },
       body: row,
     });
+    if (saved !== undefined) {
+      const { image_data: _omit, ...lite } = row;
+      return mapCommunityRow(lite);
+    }
     return Array.isArray(saved) && saved[0] ? mapCommunityRow(saved[0]) : mapCommunityRow(row);
   }
   const store = readCommunityStore();
@@ -2989,8 +3053,19 @@ export async function handleRequest(req, res) {
           if (!rlMin.allowed || !rlHour.allowed) {
             return sendJson(res, 429, { ok: false, message: 'Em gửi hơi nhanh, đợi một chút rồi gửi tiếp nhé.', retry_after: (rlMin.allowed ? rlHour : rlMin).retryAfterSeconds });
           }
-          const check = checkCommunityMessageText(body.body);
+          const img = validateCommunityImage(body.image);
+          if (!img.ok) return sendJson(res, 400, { ok: false, message: img.message });
+          const rawText = String(body.body || '').trim();
+          const check = img.image && !rawText ? { ok: true, text: '' } : checkCommunityMessageText(rawText);
           if (!check.ok) return sendJson(res, 400, { ok: false, message: check.message });
+          if (img.image && !isAdmin) {
+            const rlImg = await checkAndIncrementRateLimit(`community_img:${auth.userId}`, 10, 60 * 60 * 1000);
+            if (!rlImg.allowed) return sendJson(res, 429, { ok: false, message: 'Em đã gửi nhiều ảnh trong giờ này, thử lại sau nhé.' });
+            const mod = await moderateCommunityImage(img.mimeType, img.base64);
+            if (!mod.ok) {
+              return sendJson(res, 400, { ok: false, message: 'Ảnh chưa phù hợp. Em chỉ chụp đề bài hoặc bài làm, không chụp khuôn mặt hay thông tin cá nhân nhé.' });
+            }
+          }
           let parentId = '';
           if (body.parent_id) {
             const parent = await getCommunityMessage(body.parent_id);
@@ -3007,8 +3082,19 @@ export async function handleRequest(req, res) {
             class_name: isAdmin ? '' : (auth.profile?.class_name || ''),
             author_role: isAdmin ? 'admin' : 'student',
             body: check.text,
+            image_data: img.image || '',
           });
           return sendJson(res, 200, { ok: true, message: presentCommunityMessage(created, viewer) });
+        }
+
+        const imageMatch = pathname.match(/^\/api\/community\/messages\/([^/]+)\/image$/);
+        if (req.method === 'GET' && imageMatch) {
+          const msg = await getCommunityMessage(decodeURIComponent(imageMatch[1]));
+          const grade = resolveCommunityGrade(msg?.grade);
+          if (!msg || msg.grade !== grade || (msg.hidden && !isAdmin)) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy ảnh.' });
+          if (!isAdmin && (await getActiveExamAttemptForStudent(auth.userId))) return examLockedResponse();
+          const image = await getCommunityImage(msg.id);
+          return sendJson(res, 200, { ok: true, image });
         }
 
         const reportMatch = pathname.match(/^\/api\/community\/messages\/([^/]+)\/report$/);
@@ -3035,12 +3121,17 @@ export async function handleRequest(req, res) {
         return sendJson(res, 404, { ok: false, message: 'Không tìm thấy chức năng.' });
       } catch (err) {
         console.warn('[community]', err?.message || err);
-        const missingTable = /community_(messages|mutes)/i.test(String(err?.message || ''));
+        const errMsg = String(err?.message || err || '');
+        const missingImageCol = /image_data|has_image/i.test(errMsg);
+        const missingTable = !missingImageCol && /community_(messages|mutes)/i.test(errMsg);
         return sendJson(res, 500, {
           ok: false,
-          message: missingTable
-            ? 'Phòng hỏi đáp chưa được bật trên máy chủ (thiếu bảng dữ liệu). Thầy cô cần chạy lệnh tạo bảng trên Supabase.'
-            : 'Phòng hỏi đáp đang gặp sự cố, em thử lại sau nhé.',
+          message: missingImageCol
+            ? 'Chức năng gửi ảnh chưa được bật trên máy chủ. Thầy cô cần chạy lệnh SQL bổ sung cột ảnh trên Supabase.'
+            : missingTable
+              ? 'Phòng hỏi đáp chưa được bật trên máy chủ (thiếu bảng dữ liệu). Thầy cô cần chạy lệnh tạo bảng trên Supabase.'
+              : 'Phòng hỏi đáp đang gặp sự cố, em thử lại sau nhé.',
+          detail: errMsg.slice(0, 240),
         });
       }
     }
