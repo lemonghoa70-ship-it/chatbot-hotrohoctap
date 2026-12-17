@@ -1103,15 +1103,13 @@ export async function changeUserPassword(userId, newPassword, oldPassword = '') 
 // ==========================================
 export async function adminListStudents() {
   if (isSupabaseConfigured()) {
-    const r = await supaFetch('/rest/v1/profiles?role=eq.student&order=created_at.desc&select=*');
-    const act = await supaFetch('/rest/v1/activity_log?select=user_id,event_type');
+    const [r, act] = await Promise.all([
+      supaFetchAllRows('/rest/v1/profiles?role=eq.student&order=created_at.desc&select=*'),
+      supaFetchAllRows('/rest/v1/activity_log?event_type=eq.chat_question&select=user_id&order=created_at.asc'),
+    ]);
     const counts = {};
-    if (Array.isArray(act.data)) {
-      act.data.forEach((a) => {
-        if (a.event_type === 'chat_question') counts[a.user_id] = (counts[a.user_id] || 0) + 1;
-      });
-    }
-    const list = (Array.isArray(r.data) ? r.data : []).map((p) => ({ ...p, questions_count: counts[p.id] || 0 }));
+    (act.rows || []).forEach((a) => { counts[a.user_id] = (counts[a.user_id] || 0) + 1; });
+    const list = (r.rows || []).map((p) => ({ ...p, questions_count: counts[p.id] || 0 }));
     return list;
   }
   const store = readLocalCloud();
@@ -1239,48 +1237,103 @@ export async function adminDeleteStudent(userId) {
   return { ok: true };
 }
 
-export async function getPublicDashboardStats() {
-  if (!isSupabaseConfigured()) {
-    return { ok: false, available: false };
+// Supabase REST chỉ trả tối đa 1000 dòng mỗi lần: đọc từng trang để không bỏ sót dữ liệu mới.
+async function supaFetchAllRows(endpoint, { pageSize = 1000, maxPages = 200 } = {}) {
+  const rows = [];
+  const sep = endpoint.includes('?') ? '&' : '?';
+  for (let page = 0; page < maxPages; page += 1) {
+    const r = await supaFetch(`${endpoint}${sep}limit=${pageSize}&offset=${page * pageSize}`);
+    if (!r.ok || !Array.isArray(r.data)) return { ok: rows.length > 0, rows, partial: true };
+    rows.push(...r.data);
+    if (r.data.length < pageSize) break;
   }
+  return { ok: true, rows };
+}
+
+// Đếm số dòng thật trên Supabase (không tải dữ liệu về).
+async function supaCountRows(filterQuery) {
   try {
-    const [profRes, actRes] = await Promise.all([
-      supaFetch('/rest/v1/profiles?role=eq.student&select=id'),
-      supaFetch('/rest/v1/activity_log?select=event_type,created_at'),
-    ]);
-    if (!profRes.ok || !actRes.ok || !Array.isArray(profRes.data) || !Array.isArray(actRes.data)) {
+    const url = `${process.env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${filterQuery}`;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: 'count=exact', Range: '0-0', 'Range-Unit': 'items' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const cr = resp.headers.get('content-range') || '';
+    const total = Number(cr.split('/')[1]);
+    return Number.isFinite(total) ? total : null;
+  } catch {
+    return null;
+  }
+}
+
+// Thứ Hai 00:00 của tuần hiện tại theo giờ Việt Nam (UTC+7), trả về mốc thời gian UTC.
+function vnWeekStartMs(nowMs = Date.now()) {
+  const VN = 7 * 3600 * 1000;
+  const vn = new Date(nowMs + VN);
+  const dow = (vn.getUTCDay() + 6) % 7; // 0 = Thứ Hai
+  const vnMidnight = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - dow * 24 * 3600 * 1000;
+  return vnMidnight - VN;
+}
+
+function buildWeeklyBuckets(rows, weekStart) {
+  const weekly = [0, 0, 0, 0, 0, 0, 0]; // T2..CN
+  const DAY = 24 * 3600 * 1000;
+  for (const a of rows) {
+    if (!a || !a.created_at) continue;
+    const ts = new Date(a.created_at).getTime();
+    if (!Number.isFinite(ts) || ts < weekStart) continue;
+    const idx = Math.floor((ts - weekStart) / DAY);
+    if (idx >= 0 && idx < 7) weekly[idx] += 1;
+  }
+  return weekly;
+}
+
+export async function getPublicDashboardStats() {
+  const weekStart = vnWeekStartMs();
+  if (!isSupabaseConfigured()) {
+    // Chạy cục bộ: tính từ kho dữ liệu trên máy
+    try {
+      const store = readLocalCloud();
+      const students = (store.profiles || []).filter((p) => p.role === 'student');
+      const all = [];
+      for (const arr of Object.values(store.activity_log || {})) if (Array.isArray(arr)) all.push(...arr);
+      const cnt = (t) => all.filter((a) => a && a.event_type === t).length;
+      return {
+        ok: true, available: true,
+        studentsCount: students.length,
+        loginCount: cnt('login'),
+        practiceCount: cnt('quiz_attempt'),
+        questionsCount: cnt('chat_question'),
+        weekly: buildWeeklyBuckets(all, weekStart),
+        weekStart: new Date(weekStart).toISOString(),
+      };
+    } catch {
       return { ok: false, available: false };
     }
-    const studentsCount = profRes.data.length;
-    let practiceCount = 0;
-    let questionsCount = 0;
-    let loginCount = 0;
-    const weekly = [0, 0, 0, 0, 0, 0, 0]; // T2..CN
-    const now = new Date();
-    const dayOfWeek = (now.getDay() + 6) % 7; // 0 = Mon .. 6 = Sun
-    const mondayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek).getTime();
-
-    actRes.data.forEach((a) => {
-      if (a.event_type === 'login' || a.event_type === 'student_login') loginCount += 1;
-      if (a.event_type === 'quiz_attempt') practiceCount += 1;
-      if (a.event_type === 'chat_question') questionsCount += 1;
-      if (a.created_at) {
-        const ts = new Date(a.created_at).getTime();
-        if (ts >= mondayStart) {
-          const idx = Math.min(6, Math.max(0, Math.floor((ts - mondayStart) / (24 * 3600 * 1000))));
-          weekly[idx] += 1;
-        }
-      }
-    });
-
+  }
+  try {
+    const sinceIso = new Date(weekStart).toISOString();
+    const [studentsCount, loginCount, practiceCount, questionsCount, weekRes] = await Promise.all([
+      supaCountRows('profiles?role=eq.student&select=id'),
+      supaCountRows('activity_log?event_type=in.(login,student_login)&select=event_type'),
+      supaCountRows('activity_log?event_type=eq.quiz_attempt&select=event_type'),
+      supaCountRows('activity_log?event_type=eq.chat_question&select=event_type'),
+      supaFetchAllRows(`/rest/v1/activity_log?created_at=gte.${encodeURIComponent(sinceIso)}&select=created_at&order=created_at.asc`),
+    ]);
+    if (studentsCount === null && questionsCount === null && !weekRes.ok) {
+      return { ok: false, available: false };
+    }
     return {
       ok: true,
       available: true,
-      studentsCount,
-      loginCount,
-      practiceCount,
-      questionsCount,
-      weekly,
+      studentsCount: studentsCount || 0,
+      loginCount: loginCount || 0,
+      practiceCount: practiceCount || 0,
+      questionsCount: questionsCount || 0,
+      weekly: buildWeeklyBuckets(weekRes.rows || [], weekStart),
+      weekStart: sinceIso,
     };
   } catch {
     return { ok: false, available: false };
@@ -1293,11 +1346,11 @@ export async function getClassActivityStats() {
 
   if (isSupabaseConfigured()) {
     const [profRes, actRes] = await Promise.all([
-      supaFetch('/rest/v1/profiles?role=eq.student&select=id,class_name'),
-      supaFetch('/rest/v1/activity_log?select=user_id,event_type'),
+      supaFetchAllRows('/rest/v1/profiles?role=eq.student&select=id,class_name&order=id.asc'),
+      supaFetchAllRows('/rest/v1/activity_log?select=user_id,event_type&order=created_at.asc'),
     ]);
-    students = Array.isArray(profRes.data) ? profRes.data : [];
-    logs = Array.isArray(actRes.data) ? actRes.data : [];
+    students = profRes.rows || [];
+    logs = actRes.rows || [];
   } else {
     const store = readLocalCloud();
     students = (store.profiles || []).filter((p) => p.role === 'student');
