@@ -344,7 +344,20 @@
     .glossary-term-chip:hover {
       background-color: var(--grade-accent-soft, #EFF6FF);
     }
-  </style>
+  
+    .weekly-bars{display:flex;align-items:stretch;justify-content:space-between;gap:5px;height:78px;margin-top:4px}
+    .weekly-bars .wb-col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
+    .weekly-bars .wb-num{height:14px;font-size:10.5px;font-weight:800;color:#065F46;line-height:14px}
+    .weekly-bars .wb-track{flex:1;width:100%;display:flex;align-items:flex-end;border-bottom:2px solid #A7F3D0}
+    .weekly-bars .wb-bar{width:100%;border-radius:5px 5px 0 0;transition:height .3s}
+    .weekly-bars .wb-on{background:#10B981}
+    .weekly-bars .wb-today{background:#F97316}
+    .weekly-bars .wb-off{background:#D1FAE5}
+    .weekly-bars .wb-future .wb-off{background:transparent}
+    .weekly-bars .wb-day{font-size:11px;font-weight:700;color:#64748B;margin-top:3px}
+    .weekly-bars .wb-day-today{color:#EA580C}
+    .weekly-total{font-size:12px;font-weight:700;color:#047857;margin-top:4px}
+</style>
   <style id="ui-i18n-style">
     .bi-vi{display:block;font-size:.8em;font-style:italic;font-weight:400;opacity:.75;line-height:1.25;letter-spacing:0;margin-top:1px}
     .bi-vi.inl{display:inline;margin-top:0}
@@ -867,7 +880,8 @@
             <span data-i18n="statChartTitle" class="text-xs font-bold text-emerald-950">Thống kê học tập</span>
             <span data-i18n="statThisWeek" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600 text-white">Tuần này</span>
           </div>
-          <div id="weekly-stats-bars" class="flex items-end justify-between gap-1.5 h-11 pt-1"></div>
+          <div id="weekly-stats-bars" class="weekly-bars"></div>
+          <div id="weekly-stats-total" class="weekly-total" data-no-i18n></div>
         </div>
       </section>
       <div class="flex justify-end w-full pr-0.5">
@@ -2845,12 +2859,10 @@ Mức độ: VD</div>
       }
     }
 
-    function animateStatsCountUp() {
-      const targets = [
-        { id: 'stat-members', val: 486 },
-        { id: 'stat-exercises', val: 3240 },
-        { id: 'stat-visits', val: 12850 }
-      ];
+    // Chỉ chạy hiệu ứng đếm tới SỐ THẬT lấy từ máy chủ (không dùng số mẫu).
+    function animateStatsCountUp(realTargets) {
+      if (!Array.isArray(realTargets) || !realTargets.length) return;
+      const targets = realTargets.map(t => ({ id: t.id, val: Math.max(0, Number(t.val) || 0) }));
       if (isReducedMotion()) {
         targets.forEach(t => {
           const el = document.getElementById(t.id);
@@ -3022,22 +3034,41 @@ Mức độ: VD</div>
         return;
       }
       latestPublicStats = stats;
-      const statMembers = document.getElementById('stat-members');
-      if (statMembers) statMembers.textContent = formatNumberByLang(stats.studentsCount || 0);
-      const statExercises = document.getElementById('stat-exercises');
-      if (statExercises) statExercises.textContent = formatNumberByLang(stats.practiceCount || 0);
-      const statVisits = document.getElementById('stat-visits');
-      if (statVisits) statVisits.textContent = formatNumberByLang(stats.questionsCount || 0);
+      const realTargets = [
+        { id: 'stat-members', val: stats.studentsCount || 0 },
+        { id: 'stat-exercises', val: stats.practiceCount || 0 },
+        { id: 'stat-visits', val: stats.questionsCount || 0 }
+      ];
+      if (!window.__statsCountedUp) {
+        window.__statsCountedUp = true;
+        animateStatsCountUp(realTargets);
+      } else {
+        realTargets.forEach(t => { const el = document.getElementById(t.id); if (el) el.textContent = formatNumberByLang(t.val); });
+      }
       const barsEl = document.getElementById('weekly-stats-bars');
       if (barsEl) {
-        const weekly = Array.isArray(stats.weekly) && stats.weekly.length === 7 ? stats.weekly : [0, 0, 0, 0, 0, 0, 0];
+        const weekly = Array.isArray(stats.weekly) && stats.weekly.length === 7 ? stats.weekly.map(n => Number(n) || 0) : [0, 0, 0, 0, 0, 0, 0];
         const maxVal = Math.max(1, ...weekly);
-        const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+        const total = weekly.reduce((a, b) => a + b, 0);
+        const days = currentLang === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+        const vnNow = new Date(Date.now() + 7 * 3600 * 1000);
+        const todayIdx = (vnNow.getUTCDay() + 6) % 7;
+        const unit = currentLang === 'en' ? 'activities' : 'lượt học';
+        barsEl.className = 'weekly-bars';
         barsEl.innerHTML = weekly.map((cnt, i) => {
-          const pct = cnt > 0 ? Math.max(14, Math.round((cnt / maxVal) * 100)) : 8;
-          const colorCls = cnt > 0 ? 'bg-emerald-500' : 'bg-emerald-200/70';
-          return `<div class="flex-1 ${colorCls} rounded-t-md transition-all" style="height: ${pct}%" title="${days[i]}: ${cnt} lượt"></div>`;
+          const pct = cnt > 0 ? Math.max(12, Math.round((cnt / maxVal) * 100)) : 4;
+          const future = i > todayIdx;
+          const cls = cnt > 0 ? (i === todayIdx ? 'wb-bar wb-today' : 'wb-bar wb-on') : 'wb-bar wb-off';
+          return `<div class="wb-col${future ? ' wb-future' : ''}" title="${days[i]}: ${cnt} ${unit}">
+            <div class="wb-num">${cnt > 0 ? formatNumberByLang(cnt) : ''}</div>
+            <div class="wb-track"><div class="${cls}" style="height:${pct}%"></div></div>
+            <div class="wb-day${i === todayIdx ? ' wb-day-today' : ''}">${days[i]}</div>
+          </div>`;
         }).join('');
+        const totalEl = document.getElementById('weekly-stats-total');
+        if (totalEl) totalEl.textContent = currentLang === 'en'
+          ? `${formatNumberByLang(total)} activities this week`
+          : `${formatNumberByLang(total)} lượt học trong tuần`;
       }
       wrap.classList.remove('hidden');
     }
@@ -12948,7 +12979,6 @@ Mức độ: VD</div>
       updateAdminAuthUI();
       syncStudentGradeLockUI();
       renderStudentStatsUI();
-      animateStatsCountUp();
       loadPublicDashboardStats();
       loadLecturesList();
       loadPracticesList();
