@@ -357,6 +357,19 @@
     .weekly-bars .wb-day{font-size:11px;font-weight:700;color:#64748B;margin-top:3px}
     .weekly-bars .wb-day-today{color:#EA580C}
     .weekly-total{font-size:12px;font-weight:700;color:#047857;margin-top:4px}
+
+    .sx-wrap{position:sticky;top:0;z-index:20;background:linear-gradient(var(--sx-bg,#F4F7FD) 70%,transparent);padding:2px 0 6px}
+    .sx-bar{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #C9D9F6;border-radius:16px;padding:6px 10px 6px 12px;box-shadow:0 2px 8px rgba(30,64,140,.06);transition:border-color .15s,box-shadow .15s}
+    .sx-bar:focus-within{border-color:#1E5FD8;box-shadow:0 0 0 4px rgba(30,95,216,.12)}
+    .sx-ico{color:#1E5FD8;flex-shrink:0}
+    .sx-input{flex:1;min-width:0;border:0;outline:none;background:transparent;font-size:16px;padding:6px 2px;color:#0F172A}
+    .sx-input::-webkit-search-cancel-button{display:none}
+    .sx-clear{border:0;background:#EEF4FF;color:#1E3A8A;border-radius:10px;width:30px;height:30px;font-weight:800;cursor:pointer;flex-shrink:0}
+    .sx-count{font-size:13px;font-weight:700;color:#1E5FD8;margin:6px 4px 0}
+    .sx-empty{margin-top:8px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:14px;padding:12px 14px;font-size:14px;color:#9A3412}
+    .sx-empty button{margin-top:8px;border:0;background:#F97316;color:#fff;font-weight:700;border-radius:12px;padding:8px 14px;cursor:pointer}
+    .sx-hide{display:none !important}
+    mark.sx-mark{background:#FFE8CC;color:inherit;border-radius:3px;padding:0 1px}
 </style>
   <style id="ui-i18n-style">
     .bi-vi{display:block;font-size:.8em;font-style:italic;font-weight:400;opacity:.75;line-height:1.25;letter-spacing:0;margin-top:1px}
@@ -1126,6 +1139,16 @@
           </div>
         </div>
 
+        <div class="sx-wrap" data-sx-view="theory">
+          <div class="sx-bar">
+            <svg class="sx-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" class="sx-input" autocomplete="off" placeholder="Tìm bài học, công thức, từ khóa… (vd: căn bậc hai, hệ phương trình)" aria-label="Tìm kiếm trong phần này" oninput="sxApply('theory')" onkeydown="if(event.key==='Escape'){this.value='';sxApply('theory')}">
+            <button type="button" class="sx-clear hidden" onclick="sxClear('theory')" aria-label="Xóa từ khóa">✕</button>
+          </div>
+          <div class="sx-count hidden" data-no-i18n></div>
+          <div class="sx-empty hidden" data-no-i18n></div>
+        </div>
+
         <div id="uploaded-lectures-section" class="hidden bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-3">
           <div class="flex items-center justify-between">
             <div>
@@ -1184,6 +1207,15 @@
           </div>
         </div>
 
+        <div class="sx-wrap" data-sx-view="practice">
+          <div class="sx-bar">
+            <svg class="sx-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" class="sx-input" autocomplete="off" placeholder="Tìm đề ôn tập, dạng bài, từ khóa… (vd: hình trụ, giải bài toán bằng cách lập)" aria-label="Tìm kiếm trong phần này" oninput="sxApply('practice')" onkeydown="if(event.key==='Escape'){this.value='';sxApply('practice')}">
+            <button type="button" class="sx-clear hidden" onclick="sxClear('practice')" aria-label="Xóa từ khóa">✕</button>
+          </div>
+          <div class="sx-count hidden" data-no-i18n></div>
+          <div class="sx-empty hidden" data-no-i18n></div>
+        </div>
         <div id="practice-list-wrapper" class="space-y-4">
           <!-- Danh sách Đề HTML do Giáo viên tải lên -->
           <div id="uploaded-practices-section" class="hidden bg-white rounded-2xl border border-blue-100 p-5 shadow-xs space-y-3">
@@ -1413,6 +1445,16 @@
         </div>
 
         <div id="assessment-student-content" class="space-y-4">
+        <div class="sx-wrap" data-sx-view="assessment">
+          <div class="sx-bar">
+            <svg class="sx-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" class="sx-input" autocomplete="off" placeholder="Tìm bài kiểm tra theo tên, bài học… (vd: bài 15, giữa kì)" aria-label="Tìm kiếm trong phần này" oninput="sxApply('assessment')" onkeydown="if(event.key==='Escape'){this.value='';sxApply('assessment')}">
+            <button type="button" class="sx-clear hidden" onclick="sxClear('assessment')" aria-label="Xóa từ khóa">✕</button>
+          </div>
+          <div class="sx-count hidden" data-no-i18n></div>
+          <div class="sx-empty hidden" data-no-i18n></div>
+        </div>
+
           <div id="anti-cheat-exams-section" class="bg-white rounded-2xl border border-purple-200 p-5 shadow-xs space-y-3">
             <div class="flex items-center justify-between">
               <div>
@@ -3493,7 +3535,7 @@ Mức độ: VD</div>
             ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ Đã học xong</span>'
             : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">Chưa học</span>';
           cardsHtml.push(`
-            <div class="bg-white rounded-2xl border ${isDone ? 'border-emerald-200' : 'border-blue-100'} p-5 shadow-xs space-y-2.5 flex flex-col justify-between">
+            <div data-sx-card data-sx="${escapeHtml(sxPlain([lesson.title, lesson.title_en, lesson.summary, lesson.summary_en, badgeText, ch.name].join(' ')))}" class="bg-white rounded-2xl border ${isDone ? 'border-emerald-200' : 'border-blue-100'} p-5 shadow-xs space-y-2.5 flex flex-col justify-between">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}">${escapeHtml(badgeText)}</span>
@@ -3672,6 +3714,111 @@ Mức độ: VD</div>
       markActiveSideGroup();
       const sb = document.getElementById('app-sidebar');
       if (sb && window.MutationObserver) new MutationObserver(markActiveSideGroup).observe(sb, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+
+    // ===== Tìm kiếm trong Phần 1 (Bài giảng), Phần 2 (Ôn tập), Phần 3 (Kiểm tra) =====
+    function sxNorm(t) {
+      return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+    }
+    function sxPlain(t) {
+      return String(t || '')
+        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+        .replace(/\\(?:text|mathrm|textbf)\{([^}]*)\}/g, '$1')
+        .replace(/\s+/g, ' ').trim();
+    }
+    const SX_CONFIG = {
+      theory: { label: 'bài học', groups: [
+        { section: '#uploaded-lectures-section', items: '#uploaded-lectures-list > div' },
+        { section: null, items: '#theory-dynamic-container [data-sx-card]' }
+      ] },
+      practice: { label: 'đề ôn tập', groups: [
+        { section: '#uploaded-practices-section', items: '#uploaded-practices-list > div' },
+        { section: null, items: '#practice-quiz-container > div.app-card-hover' }
+      ] },
+      assessment: { label: 'bài kiểm tra', groups: [
+        { section: null, items: '#anti-cheat-exams-list > div' },
+        { section: null, items: '#assessment-upcoming-list > div' },
+        { section: null, items: '#assessment-submitted-list > div' }
+      ] }
+    };
+    function sxApply(view) {
+      const cfg = SX_CONFIG[view];
+      const wrap = document.querySelector(`.sx-wrap[data-sx-view="${view}"]`);
+      if (!cfg || !wrap) return;
+      const input = wrap.querySelector('.sx-input');
+      const raw = (input && input.value || '').trim();
+      const tokens = sxNorm(raw).split(' ').filter(Boolean);
+      let total = 0, shown = 0;
+      cfg.groups.forEach(g => {
+        const items = [...document.querySelectorAll(g.items)];
+        let groupShown = 0;
+        items.forEach(el => {
+          total += 1;
+          let hay = el.__sxHay;
+          if (hay === undefined || el.__sxSrc !== el.getAttribute('data-sx')) {
+            el.__sxSrc = el.getAttribute('data-sx');
+            hay = sxNorm((el.__sxSrc || '') + ' ' + el.textContent);
+            el.__sxHay = hay;
+          }
+          const ok = !tokens.length || tokens.every(t => hay.includes(t));
+          el.classList.toggle('sx-hide', !ok);
+          if (ok) { shown += 1; groupShown += 1; }
+        });
+        if (g.section) {
+          const sec = document.querySelector(g.section);
+          if (sec) sec.classList.toggle('sx-hide', tokens.length > 0 && items.length > 0 && groupShown === 0);
+        }
+      });
+      const countEl = wrap.querySelector('.sx-count');
+      const emptyEl = wrap.querySelector('.sx-empty');
+      const clearBtn = wrap.querySelector('.sx-clear');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !raw);
+      const en = currentLang === 'en';
+      if (!tokens.length) {
+        countEl.classList.add('hidden'); emptyEl.classList.add('hidden');
+        return;
+      }
+      if (shown > 0) {
+        countEl.textContent = en ? `Found ${shown} result(s) for “${raw}”` : `Tìm thấy ${shown} ${cfg.label} có “${raw}”`;
+        countEl.classList.remove('hidden'); emptyEl.classList.add('hidden');
+      } else {
+        countEl.classList.add('hidden');
+        const safe = escapeHtml(raw);
+        const canAsk = view !== 'assessment';
+        emptyEl.innerHTML = (en
+          ? `No ${total ? 'matching item' : 'content yet'} for “<b>${safe}</b>”. Try a shorter keyword.`
+          : `Không tìm thấy ${cfg.label} nào có “<b>${safe}</b>”. Em thử từ khóa ngắn hơn (gõ có dấu hoặc không dấu đều được).`)
+          + (canAsk ? `<br><button type="button" onclick="sxAskAi('${encodeURIComponent(raw)}')">💬 ${en ? 'Ask the AI teacher about this' : 'Hỏi Thầy/Cô AI về nội dung này'}</button>` : '');
+        emptyEl.classList.remove('hidden');
+      }
+    }
+    function sxClear(view) {
+      const wrap = document.querySelector(`.sx-wrap[data-sx-view="${view}"]`);
+      const input = wrap && wrap.querySelector('.sx-input');
+      if (input) { input.value = ''; input.focus(); }
+      sxApply(view);
+    }
+    function sxAskAi(q) {
+      const text = decodeURIComponent(q);
+      const prompt = currentLang === 'en' ? `Please explain: ${text}` : `${typeof getTeacherShort === 'function' ? getTeacherShort() : 'Thầy/Cô'} ơi, em muốn hỏi về: ${text}`;
+      if (typeof askTeacherFromTab === 'function') askTeacherFromTab(prompt);
+    }
+    // Danh sách được tải lại (đổi lớp, làm mới…) thì lọc lại theo từ khóa đang gõ
+    document.addEventListener('DOMContentLoaded', () => {
+      const map = { theory: 'view-theory', practice: 'view-practice', assessment: 'view-assessment' };
+      Object.entries(map).forEach(([view, id]) => {
+        const root = document.getElementById(id);
+        if (!root || !window.MutationObserver) return;
+        let pending = false;
+        new MutationObserver(muts => {
+          if (pending) return;
+          if (muts.every(m => m.target.closest && m.target.closest('.sx-wrap'))) return;
+          pending = true;
+          requestAnimationFrame(() => { pending = false; sxApply(view); });
+        }).observe(root, { childList: true, subtree: true });
+      });
     });
 
     function switchMainTab(tab) {
@@ -6537,7 +6684,7 @@ Mức độ: VD</div>
           : `<div class="prose-ai text-xs sm:text-sm text-slate-700 leading-relaxed mt-2">${formatMathAndMarkdown(l.content || '', false)}</div>
              <div class="mt-2 flex justify-end"><button type="button" onclick="openPresentationMode('lecture', '${l.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">📽️ Trình chiếu</button></div>`;
         return `
-          <div class="p-4 rounded-xl border border-blue-100 bg-blue-50/30 space-y-2">
+          <div data-sx="${escapeHtml(sxPlain([l.title, l.content || '', l.htmlContent || ''].join(' ')).slice(0, 8000))}" class="p-4 rounded-xl border border-blue-100 bg-blue-50/30 space-y-2">
             <div class="flex items-start justify-between gap-2">
               <div>
                 ${gradeBadgeHtml}
@@ -6699,7 +6846,7 @@ Mức độ: VD</div>
         } else {
           section.classList.remove('hidden');
           listEl.innerHTML = studentPractices.map(p => `
-            <div class="p-4 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50/80 transition flex flex-col justify-between gap-3">
+            <div data-sx="${escapeHtml(sxPlain([p.title, p.summary || '', p.fileName || '', p.content || ''].join(' ')).slice(0, 8000))}" class="p-4 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50/80 transition flex flex-col justify-between gap-3">
               <div>
                 <div class="flex items-center justify-between gap-2 mb-1">
                   <span class="flex items-center gap-1.5"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white">Đề HTML</span>${contentGradeBadgeHtml(p)}</span>
