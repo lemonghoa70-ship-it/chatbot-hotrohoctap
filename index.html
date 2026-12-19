@@ -3887,7 +3887,7 @@ Mức độ: VD</div>
     let quizResultsMap = {};
 
     function checkQuizAnswer(btn, isCorrect, quizIdx = 0) {
-      if (!requireStudentRegistered(() => checkQuizAnswer(btn, isCorrect, quizIdx))) return;
+      guestLearningNotice();
       const fb = document.getElementById(`quiz-feedback-${quizIdx}`);
       const optWrap = document.getElementById(`quiz-options-${quizIdx}`);
       if (!fb) return;
@@ -5573,6 +5573,18 @@ Mức độ: VD</div>
       if (typeof cb === 'function') cb();
     }
 
+    // Khách (chưa đăng nhập) vẫn học bình thường ở Phần 1 và Phần 2; chỉ nhắc nhẹ 1 lần mỗi phiên rằng tiến độ chưa được lưu.
+    function guestLearningNotice() {
+      if (getAuthProfile() || isGuestTrialMode) return;
+      try {
+        if (sessionStorage.getItem('trogiang_guest_learn_notice_v1') === '1') return;
+        sessionStorage.setItem('trogiang_guest_learn_notice_v1', '1');
+      } catch {}
+      showToast(currentLang === 'en'
+        ? 'You are learning as a guest. Log in to save your progress and points.'
+        : 'Em đang học ở chế độ khách. Đăng nhập để lưu tiến độ và điểm thưởng nhé!');
+    }
+
     function requireStudentRegistered(callback) {
       if (getAuthProfile() || isGuestTrialMode) return true;
       pendingStudentAction = callback;
@@ -6908,7 +6920,7 @@ Mức độ: VD</div>
     }
 
     function openFullscreenRunner(kind, id) {
-      if (!requireStudentRegistered(() => openFullscreenRunner(kind, id))) return;
+      guestLearningNotice(); // Khách vẫn vào học bài giảng (Phần 1) và đề ôn tập (Phần 2) bình thường
       const list = kind === 'lecture' ? cachedLectures : cachedPractices;
       const item = list.find(x => x.id === id);
       if (!item || !item.htmlContent) return;
