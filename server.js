@@ -71,7 +71,11 @@ import {
   confirmEssayGrade,
   computeStudentMasteryReport,
   computeClassMasteryMatrix,
+  getExamLeaderboard,
+  buildNotSubmittedReport,
+  getAttemptAiContext,
 } from './examMode.js';
+import { parseExamText, validateParsedQuestions } from './examParser.js';
 import { createRequire } from 'module';
 import vm from 'vm';
 
@@ -1703,6 +1707,73 @@ export async function setCommunityMute(userId, minutes, { reason = '', by = '' }
     writeCommunityStore(store);
   }
   return { ok: true, muted_until: mins ? rec.muted_until : null };
+}
+
+// ===== Ngân hàng câu hỏi đã duyệt (giáo viên lưu lại để dùng cho đề sau) =====
+let memoryQuestionBank = null;
+function readQuestionBankStore() {
+  memoryQuestionBank = readJsonStore('question_bank.json', memoryQuestionBank);
+  if (!Array.isArray(memoryQuestionBank)) memoryQuestionBank = [];
+  return memoryQuestionBank;
+}
+function writeQuestionBankStore(list) {
+  memoryQuestionBank = list;
+  writeJsonStore('question_bank.json', list);
+}
+function questionBankError(err) {
+  const msg = String(err?.message || err || '');
+  if (/question_bank/i.test(msg) && /(does not exist|not find|schema cache|PGRST20)/i.test(msg)) {
+    return 'Chưa có bảng question_bank trên Supabase. Hãy chạy đoạn SQL tạo bảng ngân hàng câu hỏi (trong tệp supabase_schema.sql).';
+  }
+  return msg || 'Lỗi ngân hàng câu hỏi';
+}
+export async function listQuestionBank({ grade = null } = {}) {
+  if (isSupabaseContentConfigured()) {
+    let q = '/rest/v1/question_bank?select=id,grade,lesson,q_type,level,data,created_at&order=created_at.desc&limit=2000';
+    if (grade) q += `&grade=eq.${Number(grade)}`;
+    const rows = await supaContentFetch(q);
+    return (Array.isArray(rows) ? rows : []).map((r) => ({ id: r.id, grade: r.grade, lesson: r.lesson || '', type: r.q_type, level: r.level || '', question: r.data || {}, createdAt: r.created_at }));
+  }
+  return readQuestionBankStore().filter((r) => !grade || Number(r.grade) === Number(grade));
+}
+export async function addToQuestionBank({ grade, questions }) {
+  const g = [6, 7, 8, 9].includes(Number(grade)) ? Number(grade) : 9;
+  const now = new Date().toISOString();
+  const rows = (Array.isArray(questions) ? questions : []).slice(0, 100).map((q) => {
+    const clean = { ...q };
+    delete clean.id;
+    return {
+      id: 'qb_' + Date.now() + '_' + crypto.randomBytes(4).toString('hex'),
+      grade: g,
+      lesson: String(q.lesson || '').slice(0, 200),
+      type: String(q.type || 'mcq'),
+      level: String(q.level || ''),
+      question: clean,
+      createdAt: now,
+    };
+  });
+  if (!rows.length) return 0;
+  if (isSupabaseContentConfigured()) {
+    await supaContentFetch('/rest/v1/question_bank', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: rows.map((r) => ({ id: r.id, grade: r.grade, lesson: r.lesson, q_type: r.type, level: r.level, data: r.question, created_at: r.createdAt })),
+    });
+    return rows.length;
+  }
+  writeQuestionBankStore([...rows, ...readQuestionBankStore()]);
+  return rows.length;
+}
+export async function deleteFromQuestionBank(ids) {
+  const list = (Array.isArray(ids) ? ids : []).map(String).filter(Boolean).slice(0, 200);
+  if (!list.length) return 0;
+  if (isSupabaseContentConfigured()) {
+    await supaContentFetch(`/rest/v1/question_bank?id=in.(${list.map(encodeURIComponent).join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    return list.length;
+  }
+  const set = new Set(list);
+  writeQuestionBankStore(readQuestionBankStore().filter((r) => !set.has(r.id)));
+  return list.length;
 }
 
 export function isSupabaseContentConfigured() {
@@ -3444,6 +3515,171 @@ export async function handleRequest(req, res) {
       return sendJson(res, 200, r);
     }
 
+    // ===== Bảng xếp hạng lớp theo đề (Top 10 + hạng của em) =====
+    if (req.method === 'GET' && pathname === '/api/exams/leaderboard') {
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
+      const examId = String(parsedUrl.query?.exam_id || '').trim();
+      if (!examId) return sendJson(res, 400, { ok: false, message: 'Thiếu mã đề.' });
+      const isAdmin = auth.profile?.role === 'admin';
+      const examMeta = await getExamMetaById(examId);
+      if (!examMeta) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy đề kiểm tra.' });
+      let className = '';
+      if (isAdmin) {
+        className = String(parsedUrl.query?.class_name || '').trim();
+      } else {
+        const scope = resolveStudentGradeScope(auth);
+        if (scope.restricted && (scope.invalidClass || Number(examMeta.grade) !== scope.grade)) {
+          return sendJson(res, 403, { ok: false, message: 'Nội dung này không thuộc khối lớp của em' });
+        }
+        className = String(auth.profile?.class_name || '').trim();
+      }
+      const r = await getExamLeaderboard({ examId, className, studentId: isAdmin ? '' : auth.userId, topN: 10 });
+      if (!r.ok) return sendJson(res, r.status || 400, r);
+      return sendJson(res, 200, r);
+    }
+
+    // ===== AI nhận xét & lời khuyên riêng cho một bài làm =====
+    if (req.method === 'POST' && pathname === '/api/exams/ai-advice') {
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
+      const body = await readRequestBody(req);
+      const attemptId = String(body.attempt_id || '').trim();
+      const ctx = await getAttemptAiContext({ attemptId, studentId: auth.userId });
+      if (!ctx.ok) return sendJson(res, ctx.status || 400, ctx);
+      const cache = { ...(ctx.whyWrongCache || {}) };
+      if (cache.__advice && !body.refresh) return sendJson(res, 200, { ok: true, advice: cache.__advice, cached: true });
+      const rl = await checkAndIncrementRateLimit(`exam_ai:${auth.userId}`, 40, 60 * 60 * 1000);
+      if (!rl.allowed) return sendJson(res, 429, { ok: false, message: 'Em đã dùng AI nhiều quá, nghỉ một lát rồi thử lại nhé.' });
+      const keysAi = getApiKeys();
+      if (!keysAi.length) return sendJson(res, 503, { ok: false, message: 'Hệ thống AI đang bận, em thử lại sau nhé.' });
+      const gradeNum = Number(ctx.grade || 9);
+      const levelName = { nhan_biet: 'Nhận biết', thong_hieu: 'Thông hiểu', van_dung: 'Vận dụng' };
+      const typeName = { mcq: 'Trắc nghiệm', true_false: 'Đúng/Sai', short_answer: 'Trả lời ngắn', essay: 'Tự luận' };
+      const lines = (ctx.review || []).map((it, i) => `Câu ${i + 1} [${typeName[it.qType] || it.qType} · ${levelName[it.level] || it.level || ''}${it.lesson ? ` · ${it.lesson}` : ''}]: ${it.isCorrect ? 'ĐÚNG' : (it.chosenOption ? 'SAI' : 'BỎ TRỐNG')} — ${String(it.prompt || '').slice(0, 160)}`);
+      const prompt = [
+        buildScopeInstruction(gradeNum, 'vi'),
+        `Học sinh lớp ${gradeNum} vừa làm bài "${ctx.examTitle}" được ${ctx.score10}/10 điểm. Kết quả từng câu:`,
+        lines.join('\n'),
+        '',
+        'Hãy viết NHẬN XÉT & LỜI KHUYÊN ngắn gọn, ấm áp, xưng "thầy/cô" và gọi "em", gồm đúng 3 phần với tiêu đề in đậm:',
+        '**1. Em đã làm tốt:** 1–2 câu, nêu cụ thể dạng bài/bài học em làm đúng.',
+        '**2. Em cần chú ý:** 2–3 gạch đầu dòng, chỉ ra bài học hoặc mức độ em hay sai (dựa đúng dữ liệu trên, không bịa).',
+        '**3. Kế hoạch ôn tập:** 3 gạch đầu dòng việc cụ thể em nên làm trong tuần này.',
+        'Không quá 180 chữ. Công thức viết trong $...$. Không nêu điểm số của bạn khác.',
+      ].join('\n');
+      try {
+        const out = await executeGeminiWithRotation({
+          endpointName: '/api/exams/ai-advice',
+          keys: keysAi,
+          systemInstructionText: 'Bạn là giáo viên Toán THCS tận tâm, nhận xét bài kiểm tra cho học sinh.',
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
+        });
+        const advice = String(out?.text || '').trim();
+        if (!advice) throw new Error('AI không trả lời');
+        cache.__advice = advice;
+        await saveAttemptWhyWrongCache({ attemptId, whyWrongCache: cache }).catch(() => {});
+        return sendJson(res, 200, { ok: true, advice });
+      } catch (err) {
+        return sendJson(res, 502, { ok: false, message: 'AI đang bận, em thử lại sau ít phút nhé.' });
+      }
+    }
+
+    // ===== AI giải thích chi tiết từng câu (gọi theo nhóm tối đa 5 câu) =====
+    if (req.method === 'POST' && pathname === '/api/exams/ai-explain') {
+      const auth = await requireAuth(req, res);
+      if (!auth) return;
+      const body = await readRequestBody(req);
+      const attemptId = String(body.attempt_id || '').trim();
+      const ctx = await getAttemptAiContext({ attemptId, studentId: auth.userId });
+      if (!ctx.ok) return sendJson(res, ctx.status || 400, ctx);
+      const wanted = Array.isArray(body.q_ids) ? body.q_ids.map(String).slice(0, 5) : [];
+      const items = (ctx.review || []).filter((it) => wanted.includes(String(it.qId)));
+      const cache = { ...(ctx.whyWrongCache || {}) };
+      const explanations = {};
+      const todo = [];
+      for (const it of items) {
+        const k = `__ex_${it.qId}`;
+        if (cache[k]) explanations[it.qId] = cache[k];
+        else todo.push(it);
+      }
+      if (todo.length) {
+        const rl = await checkAndIncrementRateLimit(`exam_ai:${auth.userId}`, 40, 60 * 60 * 1000);
+        if (!rl.allowed) return sendJson(res, 429, { ok: false, message: 'Em đã dùng AI nhiều quá, nghỉ một lát rồi thử lại nhé.', explanations });
+        const keysAi = getApiKeys();
+        if (!keysAi.length) return sendJson(res, 503, { ok: false, message: 'Hệ thống AI đang bận, em thử lại sau nhé.', explanations });
+        const gradeNum = Number(ctx.grade || 9);
+        const blocks = todo.map((it) => [
+          `### ${it.qId}`,
+          `Đề: ${it.prompt}`,
+          it.qType === 'true_false' ? `Đáp án đúng từng ý: ${it.correctOption}` : `Đáp án đúng: ${it.correctOption}`,
+          it.chosenOption ? `Học sinh trả lời: ${it.chosenOption}` : 'Học sinh bỏ trống',
+          it.explanation ? `Lời giải của giáo viên: ${it.explanation}` : '',
+        ].filter(Boolean).join('\n')).join('\n\n');
+        const prompt = [
+          buildScopeInstruction(gradeNum, 'vi'),
+          `Giải thích chi tiết các câu sau cho học sinh lớp ${gradeNum}. Với MỖI câu, bắt đầu bằng dòng "### <mã câu>" giữ nguyên mã, rồi trình bày lời giải từng bước ngắn gọn (tối đa 6 dòng), chỉ ra vì sao đáp án đúng; nếu học sinh sai thì nói rõ chỗ nhầm. Dùng đúng đáp án đã cho, không đổi đáp án. Công thức viết trong $...$.`,
+          '',
+          blocks,
+        ].join('\n');
+        try {
+          const out = await executeGeminiWithRotation({
+            endpointName: '/api/exams/ai-explain',
+            keys: keysAi,
+            systemInstructionText: 'Bạn là giáo viên Toán THCS giải thích lời giải rõ ràng, chính xác.',
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 4096 },
+          });
+          const text = String(out?.text || '');
+          const parts = text.split(/^###\s*/m).map((x) => x.trim()).filter(Boolean);
+          for (const part of parts) {
+            const nl = part.indexOf('\n');
+            const id = (nl >= 0 ? part.slice(0, nl) : part).trim().replace(/[*`:]/g, '').trim();
+            const content = nl >= 0 ? part.slice(nl + 1).trim() : '';
+            const match = todo.find((it) => String(it.qId) === id);
+            if (match && content) {
+              explanations[match.qId] = content;
+              cache[`__ex_${match.qId}`] = content;
+            }
+          }
+          if (todo.length === 1 && !explanations[todo[0].qId] && text.trim()) {
+            explanations[todo[0].qId] = text.trim();
+            cache[`__ex_${todo[0].qId}`] = text.trim();
+          }
+          await saveAttemptWhyWrongCache({ attemptId, whyWrongCache: cache }).catch(() => {});
+        } catch (err) {
+          return sendJson(res, 502, { ok: false, message: 'AI đang bận, em thử lại sau ít phút nhé.', explanations });
+        }
+      }
+      return sendJson(res, 200, { ok: true, explanations });
+    }
+
+    // ===== Ngân hàng câu hỏi đã duyệt =====
+    if (pathname === '/api/admin/question-bank' || pathname === '/api/admin/question-bank/delete') {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth) return;
+      try {
+        if (req.method === 'GET' && pathname === '/api/admin/question-bank') {
+          const grade = parsedUrl.query?.grade ? Number(parsedUrl.query.grade) : null;
+          return sendJson(res, 200, { ok: true, items: await listQuestionBank({ grade }) });
+        }
+        if (req.method === 'POST' && pathname === '/api/admin/question-bank') {
+          const body = await readRequestBody(req);
+          const n = await addToQuestionBank({ grade: body.grade, questions: body.questions });
+          return sendJson(res, 200, { ok: true, added: n });
+        }
+        if (req.method === 'POST' && pathname === '/api/admin/question-bank/delete') {
+          const body = await readRequestBody(req);
+          const n = await deleteFromQuestionBank(body.ids);
+          return sendJson(res, 200, { ok: true, deleted: n });
+        }
+        return sendJson(res, 405, { ok: false, message: 'Phương thức không hỗ trợ.' });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, message: questionBankError(err) });
+      }
+    }
+
     if (req.method === 'GET' && pathname === '/api/admin/schema-check') {
       const auth = await requireAdminAuth(req, res);
       if (!auth) return;
@@ -3454,6 +3690,76 @@ export async function handleRequest(req, res) {
     if (pathname.startsWith('/api/admin/exams')) {
       const auth = await requireAdminAuth(req, res);
       if (!auth) return;
+      // ===== Danh sách học sinh chưa nộp bài (để xuất Excel) =====
+      if (req.method === 'GET' && pathname === '/api/admin/exams/not-submitted') {
+        const examId = String(parsedUrl.query?.exam_id || '').trim();
+        const students = await adminListStudents();
+        const r = await buildNotSubmittedReport({ examId, students });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+
+      // ===== AI soạn câu hỏi theo ma trận (mỗi lần gọi một dạng câu) =====
+      if (req.method === 'POST' && pathname === '/api/admin/exams/ai-generate') {
+        const body = await readRequestBody(req);
+        const gradeNum = [6, 7, 8, 9].includes(Number(body.grade)) ? Number(body.grade) : 9;
+        const qType = ['mcq', 'true_false', 'short_answer', 'essay'].includes(body.type) ? body.type : 'mcq';
+        const counts = body.counts || {};
+        const nb = Math.max(0, Math.min(20, Number(counts.nb) || 0));
+        const th = Math.max(0, Math.min(20, Number(counts.th) || 0));
+        const vd = Math.max(0, Math.min(20, Number(counts.vd) || 0));
+        const totalQ = nb + th + vd;
+        if (totalQ === 0) return sendJson(res, 400, { ok: false, message: 'Chưa nhập số câu cho dạng này.' });
+        if (totalQ > 20) return sendJson(res, 400, { ok: false, message: 'Mỗi dạng tối đa 20 câu một lần.' });
+        const lessons = (Array.isArray(body.lessons) ? body.lessons : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
+        if (!lessons.length) return sendJson(res, 400, { ok: false, message: 'Hãy chọn ít nhất 1 bài học.' });
+        const note = String(body.note || '').slice(0, 600);
+        const essayPoints = Math.max(0.25, Math.min(5, Number(body.essayPoints) || 1));
+        const keysAi = getApiKeys();
+        if (!keysAi.length) return sendJson(res, 503, { ok: false, message: 'Chưa cấu hình khóa AI trên máy chủ.' });
+        const fmt = {
+          mcq: 'Câu 1. <đề bài>\nA. <phương án>\nB. <phương án>\n*C. <phương án đúng có dấu * ở đầu>\nD. <phương án>\nBài: <tên bài học>\nMức độ: NB\nLời giải: <lời giải ngắn>',
+          true_false: 'Câu 1 (Đúng/Sai). <đề dẫn>\na) <mệnh đề> (Đ)\nb) <mệnh đề> (S)\nc) <mệnh đề> (Đ)\nd) <mệnh đề> (S)\nBài: <tên bài học>\nMức độ: TH\nLời giải: <giải thích từng ý>',
+          short_answer: 'Câu 1 (Trả lời ngắn). <đề bài có đáp số là một số>\nĐáp án: <số, dùng dấu phẩy thập phân, không đơn vị>\nBài: <tên bài học>\nMức độ: TH\nLời giải: <lời giải ngắn>',
+          essay: `Câu 1 (Tự luận). <đề bài>\nĐiểm: ${String(essayPoints).replace('.', ',')}\nBài: <tên bài học>\nMức độ: VD\nHướng dẫn chấm: <các bước và điểm từng bước, mỗi bước một dòng>`,
+        }[qType];
+        const typeVi = { mcq: 'trắc nghiệm 4 phương án (1 đáp án đúng)', true_false: 'Đúng/Sai, mỗi câu 4 ý a–d', short_answer: 'trả lời ngắn (đáp số là một số)', essay: 'tự luận' }[qType];
+        const prompt = [
+          buildScopeInstruction(gradeNum, 'vi'),
+          `Soạn ${totalQ} câu hỏi Toán ${gradeNum} (SGK Kết nối tri thức) dạng ${typeVi}, gồm: ${nb} câu Nhận biết (NB), ${th} câu Thông hiểu (TH), ${vd} câu Vận dụng (VD).`,
+          `Chỉ dùng kiến thức trong các bài: ${lessons.join('; ')}. Chia đều các câu cho các bài.`,
+          note ? `Yêu cầu thêm của giáo viên: ${note}` : '',
+          'Yêu cầu bắt buộc:',
+          '- Đúng kiến thức, đáp án chính xác (tự kiểm tra lại phép tính trước khi viết).',
+          '- Công thức toán viết bằng LaTeX trong $...$ (ví dụ $\\sqrt{x}$, $\\dfrac{a}{b}$); số thập phân dùng dấu phẩy.',
+          '- Phương án nhiễu là lỗi sai thường gặp của học sinh; không có hai phương án trùng nhau.',
+          '- Có ít nhất 1 câu gắn với tình huống thực tế nếu bài học cho phép.',
+          '- Viết đúng định dạng mẫu sau cho TỪNG câu, đánh số liên tiếp từ Câu 1, giữa các câu cách 1 dòng trống, KHÔNG viết thêm lời dẫn hay tiêu đề nào khác:',
+          fmt,
+        ].filter(Boolean).join('\n');
+        try {
+          let lastText = '';
+          let parsed = { questions: [], errors: [] };
+          for (let tryNo = 0; tryNo < 2; tryNo++) {
+            const out = await executeGeminiWithRotation({
+              endpointName: '/api/admin/exams/ai-generate',
+              keys: keysAi,
+              systemInstructionText: 'Bạn là giáo viên Toán THCS giàu kinh nghiệm ra đề kiểm tra theo Công văn 7991/BGDĐT-GDTrH.',
+              contents: [{ role: 'user', parts: [{ text: tryNo === 0 ? prompt : `${prompt}\n\nLần trước định dạng chưa đúng hoặc thiếu câu. Hãy viết lại đủ ${totalQ} câu, đúng từng dòng của mẫu.` }] }],
+              generationConfig: { temperature: 0.55, maxOutputTokens: 8192 },
+            });
+            lastText = String(out?.text || '').replace(/```[a-z]*\n?/gi, '').trim();
+            parsed = parseExamText(lastText);
+            const typed = (parsed.questions || []).filter((q) => (qType === 'mcq' ? (q.type === 'mcq' || q.type === 'static') : q.type === qType));
+            if (typed.length >= totalQ && (parsed.errors || []).length === 0) break;
+          }
+          const errors = validateParsedQuestions(parsed.questions || []);
+          return sendJson(res, 200, { ok: true, type: qType, text: lastText, questions: parsed.questions || [], errors });
+        } catch (err) {
+          return sendJson(res, 502, { ok: false, message: 'AI đang bận hoặc quá tải, thầy/cô thử lại sau ít phút.' });
+        }
+      }
+
       if (req.method === 'POST' && pathname === '/api/admin/exams/create') {
         try {
           const body = await readRequestBody(req);
