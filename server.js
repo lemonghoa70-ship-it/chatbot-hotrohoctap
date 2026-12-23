@@ -3548,7 +3548,9 @@ export async function handleRequest(req, res) {
       const ctx = await getAttemptAiContext({ attemptId, studentId: auth.userId });
       if (!ctx.ok) return sendJson(res, ctx.status || 400, ctx);
       const cache = { ...(ctx.whyWrongCache || {}) };
-      if (cache.__advice && !body.refresh) return sendJson(res, 200, { ok: true, advice: cache.__advice, cached: true });
+      const adviceEn = String(body.lang || '') === 'en';
+      const adviceKey = adviceEn ? '__advice_en' : '__advice';
+      if (cache[adviceKey] && !body.refresh) return sendJson(res, 200, { ok: true, advice: cache[adviceKey], cached: true });
       const rl = await checkAndIncrementRateLimit(`exam_ai:${auth.userId}`, 40, 60 * 60 * 1000);
       if (!rl.allowed) return sendJson(res, 429, { ok: false, message: 'Em đã dùng AI nhiều quá, nghỉ một lát rồi thử lại nhé.' });
       const keysAi = getApiKeys();
@@ -3567,7 +3569,8 @@ export async function handleRequest(req, res) {
         '**2. Em cần chú ý:** 2–3 gạch đầu dòng, chỉ ra bài học hoặc mức độ em hay sai (dựa đúng dữ liệu trên, không bịa).',
         '**3. Kế hoạch ôn tập:** 3 gạch đầu dòng việc cụ thể em nên làm trong tuần này.',
         'Không quá 180 chữ. Công thức viết trong $...$. Không nêu điểm số của bạn khác.',
-      ].join('\n');
+        adviceEn ? 'IMPORTANT: Write the whole feedback in clear, simple ENGLISH for a lower-secondary student, using the headings **1. What you did well:**, **2. What to watch out for:**, **3. Revision plan:**.' : '',
+      ].filter(Boolean).join('\n');
       try {
         const out = await executeGeminiWithRotation({
           endpointName: '/api/exams/ai-advice',
@@ -3578,7 +3581,7 @@ export async function handleRequest(req, res) {
         });
         const advice = String(out?.text || '').trim();
         if (!advice) throw new Error('AI không trả lời');
-        cache.__advice = advice;
+        cache[adviceKey] = advice;
         await saveAttemptWhyWrongCache({ attemptId, whyWrongCache: cache }).catch(() => {});
         return sendJson(res, 200, { ok: true, advice });
       } catch (err) {
@@ -3597,10 +3600,12 @@ export async function handleRequest(req, res) {
       const wanted = Array.isArray(body.q_ids) ? body.q_ids.map(String).slice(0, 5) : [];
       const items = (ctx.review || []).filter((it) => wanted.includes(String(it.qId)));
       const cache = { ...(ctx.whyWrongCache || {}) };
+      const explainEn = String(body.lang || '') === 'en';
+      const exPrefix = explainEn ? '__ex_en_' : '__ex_';
       const explanations = {};
       const todo = [];
       for (const it of items) {
-        const k = `__ex_${it.qId}`;
+        const k = `${exPrefix}${it.qId}`;
         if (cache[k]) explanations[it.qId] = cache[k];
         else todo.push(it);
       }
@@ -3620,6 +3625,7 @@ export async function handleRequest(req, res) {
         const prompt = [
           buildScopeInstruction(gradeNum, 'vi'),
           `Giải thích chi tiết các câu sau cho học sinh lớp ${gradeNum}. Với MỖI câu, bắt đầu bằng dòng "### <mã câu>" giữ nguyên mã, rồi trình bày lời giải từng bước ngắn gọn (tối đa 6 dòng), chỉ ra vì sao đáp án đúng; nếu học sinh sai thì nói rõ chỗ nhầm. Dùng đúng đáp án đã cho, không đổi đáp án. Công thức viết trong $...$.`,
+          explainEn ? 'IMPORTANT: write every explanation in clear, simple ENGLISH (keep the "### <id>" lines unchanged).' : '',
           '',
           blocks,
         ].join('\n');
@@ -3640,12 +3646,12 @@ export async function handleRequest(req, res) {
             const match = todo.find((it) => String(it.qId) === id);
             if (match && content) {
               explanations[match.qId] = content;
-              cache[`__ex_${match.qId}`] = content;
+              cache[`${exPrefix}${match.qId}`] = content;
             }
           }
           if (todo.length === 1 && !explanations[todo[0].qId] && text.trim()) {
             explanations[todo[0].qId] = text.trim();
-            cache[`__ex_${todo[0].qId}`] = text.trim();
+            cache[`${exPrefix}${todo[0].qId}`] = text.trim();
           }
           await saveAttemptWhyWrongCache({ attemptId, whyWrongCache: cache }).catch(() => {});
         } catch (err) {
