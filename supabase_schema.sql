@@ -330,3 +330,22 @@ notify pgrst, 'reload schema';
 alter table public.community_messages add column if not exists image_data text not null default '';
 alter table public.community_messages add column if not exists has_image boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- ===== 12/2026: Số lần làm tối đa cho mỗi đề + Ngân hàng câu hỏi đã duyệt =====
+alter table public.exams add column if not exists max_attempts integer not null default 0;
+
+create table if not exists public.question_bank (
+  id text primary key,
+  grade integer not null default 9 check (grade between 6 and 9),
+  lesson text not null default '',
+  q_type text not null default 'mcq',
+  level text not null default '',
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists question_bank_grade_idx on public.question_bank (grade, created_at desc);
+alter table public.question_bank enable row level security;
+drop policy if exists question_bank_admin_all on public.question_bank;
+create policy question_bank_admin_all on public.question_bank for all using (public.is_admin()) with check (public.is_admin());
+grant all on public.question_bank to service_role;
+notify pgrst, 'reload schema';
