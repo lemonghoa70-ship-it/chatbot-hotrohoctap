@@ -124,6 +124,7 @@ function mapExamRow(row) {
     examMode: (row.exam_mode ?? row.examMode) === 'practice' ? 'practice' : 'official',
     durationMinutes: Number(row.duration_minutes ?? row.durationMinutes ?? 15),
     singleAttempt: Boolean(row.single_attempt ?? row.singleAttempt),
+    maxAttempts: Math.max(0, Number(row.max_attempts ?? row.maxAttempts ?? 0) || 0),
     oneByOne: Boolean(row.one_by_one ?? row.oneByOne),
     perQuestionSeconds: Number(row.per_question_seconds ?? row.perQuestionSeconds ?? 0),
     noBacktrack: Boolean(row.no_backtrack ?? row.noBacktrack),
@@ -198,6 +199,7 @@ export const REQUIRED_EXAM_SCHEMA = {
     exam_mode: "text not null default 'official'",
     duration_minutes: 'integer not null default 15',
     single_attempt: 'boolean not null default false',
+    max_attempts: 'integer not null default 0',
     one_by_one: 'boolean not null default false',
     per_question_seconds: 'integer not null default 0',
     no_backtrack: 'boolean not null default false',
@@ -319,6 +321,14 @@ async function supaExamWriteWithSchemaFallback(restPath, method, body) {
     return { schemaWarning: null };
   } catch (err) {
     const msg = String(err?.message || '');
+    // Cột mới "max_attempts" chưa được thêm trên Supabase: vẫn lưu đề (bỏ cột này) và báo giáo viên chạy SQL.
+    if (/max_attempts/i.test(msg) && body && Object.prototype.hasOwnProperty.call(body, 'max_attempts')) {
+      const { max_attempts: _drop, ...rest } = body;
+      await supaExamFetch(restPath, { method, headers: { Prefer: 'return=minimal' }, body: rest });
+      return {
+        schemaWarning: 'Đã lưu đề nhưng chưa lưu được "Số lần làm tối đa" vì cơ sở dữ liệu thiếu cột max_attempts. Hãy chạy lệnh SQL: alter table public.exams add column if not exists max_attempts integer not null default 0;',
+      };
+    }
     if (/PGRST204|Could not find the|column .* does not exist/i.test(msg)) {
       const schemaInfo = await checkExamDatabaseSchema().catch(() => null);
       const colMatch = msg.match(/find the '([^']+)' column/i);
@@ -345,6 +355,7 @@ async function dbSaveExam(exam) {
       exam_mode: exam.examMode === 'practice' ? 'practice' : 'official',
       duration_minutes: exam.durationMinutes,
       single_attempt: exam.singleAttempt,
+      max_attempts: Math.max(0, Number(exam.maxAttempts || 0)),
       one_by_one: Boolean(exam.oneByOne),
       per_question_seconds: Number(exam.perQuestionSeconds || 0),
       no_backtrack: Boolean(exam.noBacktrack),
@@ -380,6 +391,7 @@ async function dbUpdateExam(exam) {
       exam_mode: exam.examMode === 'practice' ? 'practice' : 'official',
       duration_minutes: exam.durationMinutes,
       single_attempt: exam.singleAttempt,
+      max_attempts: Math.max(0, Number(exam.maxAttempts || 0)),
       one_by_one: Boolean(exam.oneByOne),
       per_question_seconds: Number(exam.perQuestionSeconds || 0),
       no_backtrack: Boolean(exam.noBacktrack),
@@ -509,10 +521,52 @@ async function dbUpdateAttempt(attemptId, patch) {
 
 async function dbListSubmittedAttempts() {
   if (isSupabaseExamConfigured()) {
-    const rows = await supaExamFetch('/rest/v1/exam_attempts?status=eq.submitted&order=submitted_at.desc&select=*');
-    return Array.isArray(rows) ? rows.map(mapAttemptRow) : [];
+    const rows = await supaExamFetchAll('/rest/v1/exam_attempts?status=eq.submitted&order=submitted_at.desc&select=*');
+    return rows.map(mapAttemptRow);
   }
   return readAttemptsStore().filter((a) => a.status === 'submitted');
+}
+
+// Supabase REST chỉ trả tối đa 1000 dòng mỗi lần: đọc từng trang để không bỏ sót bài nộp.
+async function supaExamFetchAll(restPath, pageSize = 1000, maxPages = 100) {
+  const out = [];
+  const sep = restPath.includes('?') ? '&' : '?';
+  for (let page = 0; page < maxPages; page += 1) {
+    const rows = await supaExamFetch(`${restPath}${sep}limit=${pageSize}&offset=${page * pageSize}`);
+    if (!Array.isArray(rows)) break;
+    out.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return out;
+}
+
+async function dbCountSubmittedAttempts(studentId, examId) {
+  if (!studentId || !examId) return 0;
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetchAll(
+      `/rest/v1/exam_attempts?student_id=eq.${encodeURIComponent(studentId)}&exam_id=eq.${encodeURIComponent(examId)}&status=eq.submitted&select=id`
+    );
+    return rows.length;
+  }
+  return readAttemptsStore().filter((a) => a.studentId === studentId && a.examId === examId && a.status === 'submitted').length;
+}
+
+async function dbListAttemptsForExam(examId) {
+  if (!examId) return [];
+  if (isSupabaseExamConfigured()) {
+    const rows = await supaExamFetchAll(
+      `/rest/v1/exam_attempts?exam_id=eq.${encodeURIComponent(examId)}&select=*&order=started_at.asc`
+    );
+    return rows.map(mapAttemptRow);
+  }
+  return readAttemptsStore().filter((a) => a.examId === examId);
+}
+
+// Số lần làm tối đa: "Chỉ làm 1 lần" = 1; 0 = không giới hạn.
+export function getEffectiveMaxAttempts(exam) {
+  if (!exam) return 0;
+  if (exam.singleAttempt) return 1;
+  return Math.max(0, Math.floor(Number(exam.maxAttempts || 0)));
 }
 
 function mulberry32(seedNum) {
@@ -657,6 +711,7 @@ export function sanitizeExamMeta(exam) {
     examMode: exam.examMode === 'practice' ? 'practice' : 'official',
     durationMinutes: exam.durationMinutes,
     singleAttempt: Boolean(exam.singleAttempt),
+    maxAttempts: getEffectiveMaxAttempts(exam),
     oneByOne: Boolean(exam.oneByOne),
     perQuestionSeconds: Number(exam.perQuestionSeconds || 0),
     noBacktrack: Boolean(exam.noBacktrack),
@@ -961,6 +1016,7 @@ export async function createExam({
   examMode = 'official',
   durationMinutes = 20,
   singleAttempt = false,
+  maxAttempts = 0,
   oneByOne = false,
   perQuestionSeconds = 0,
   noBacktrack = false,
@@ -994,6 +1050,7 @@ export async function createExam({
     examMode: cleanMode,
     durationMinutes: cleanDuration,
     singleAttempt: cleanMode === 'practice' ? false : Boolean(singleAttempt),
+    maxAttempts: Math.max(0, Math.min(20, Math.floor(Number(maxAttempts) || 0))),
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
@@ -1006,8 +1063,8 @@ export async function createExam({
     createdAt: new Date().toISOString(),
   };
 
-  await dbSaveExam(exam);
-  return { ok: true, exam: sanitizeExamMeta(exam) };
+  const saveInfo = await dbSaveExam(exam);
+  return { ok: true, exam: sanitizeExamMeta(exam), schemaWarning: saveInfo?.schemaWarning || null };
 }
 
 export async function updateExam({
@@ -1017,6 +1074,7 @@ export async function updateExam({
   examMode = undefined,
   durationMinutes = 20,
   singleAttempt = false,
+  maxAttempts = 0,
   oneByOne = false,
   perQuestionSeconds = 0,
   noBacktrack = false,
@@ -1053,6 +1111,7 @@ export async function updateExam({
     examMode: cleanMode,
     durationMinutes: cleanDuration,
     singleAttempt: cleanMode === 'practice' ? false : Boolean(singleAttempt),
+    maxAttempts: Math.max(0, Math.min(20, Math.floor(Number(maxAttempts) || 0))),
     oneByOne: Boolean(oneByOne),
     perQuestionSeconds: Math.max(0, Number(perQuestionSeconds) || 0),
     noBacktrack: Boolean(noBacktrack),
@@ -1063,8 +1122,8 @@ export async function updateExam({
     scoringStructure: scoringStructure !== undefined ? normalizeScoringStructure(scoringStructure) : (existing.scoringStructure ?? null),
     questions: resolvedQuestions,
   };
-  await dbUpdateExam(updated);
-  return { ok: true, exam: sanitizeExamMeta(updated) };
+  const saveInfo = await dbUpdateExam(updated);
+  return { ok: true, exam: sanitizeExamMeta(updated), schemaWarning: saveInfo?.schemaWarning || null };
 }
 
 export async function getAdminExamDetail(examId) {
@@ -1285,14 +1344,17 @@ export async function startExamAttempt({ examId, studentId, studentName = '', cl
       return { ok: true, resumed: true, attempt: buildStudentExamView(exam, active, nowMs) };
     }
 
-    if (exam.singleAttempt) {
-      const alreadySubmitted = await dbFindSubmittedAttempt(studentId, examId);
-      if (alreadySubmitted) {
+    const maxAtt = getEffectiveMaxAttempts(exam);
+    if (maxAtt > 0) {
+      const usedCount = await dbCountSubmittedAttempts(studentId, examId);
+      if (usedCount >= maxAtt) {
         return {
           ok: false,
           status: 409,
-          code: 'SINGLE_ATTEMPT_USED',
-          message: 'Đề kiểm tra này chỉ cho phép làm 1 lần, em đã nộp bài rồi.',
+          code: maxAtt === 1 ? 'SINGLE_ATTEMPT_USED' : 'ATTEMPTS_USED',
+          message: maxAtt === 1
+            ? 'Đề kiểm tra này chỉ cho phép làm 1 lần, em đã nộp bài rồi.'
+            : `Đề này cho phép làm tối đa ${maxAtt} lần, em đã dùng hết số lần làm bài.`,
         };
       }
     }
@@ -1793,6 +1855,25 @@ function evaluateAttemptQuestions(exam, attempt, answersOverride = null) {
   };
 }
 
+async function buildAttemptProgressMeta(exam, attempt, evalRes, nowMs = Date.now()) {
+  const review = Array.isArray(evalRes?.review) ? evalRes.review : [];
+  const correctCount = review.filter((r) => r && r.isCorrect).length;
+  const maxAttempts = getEffectiveMaxAttempts(exam);
+  let attemptsUsed = 1;
+  try { attemptsUsed = Math.max(1, await dbCountSubmittedAttempts(attempt.studentId, exam.id)); } catch {}
+  const attemptsLeft = maxAttempts > 0 ? Math.max(0, maxAttempts - attemptsUsed) : null;
+  const sched = getClassScheduleForStudent(exam, attempt.className, nowMs);
+  const examOpen = Boolean(sched.allowed && !sched.notOpenedYet && !sched.closed);
+  return {
+    correctCount,
+    totalQuestions: review.length || (exam.questions || []).length,
+    maxAttempts,
+    attemptsUsed,
+    attemptsLeft,
+    canRetry: examOpen && (attemptsLeft === null || attemptsLeft > 0),
+  };
+}
+
 export async function submitExamAttempt({ attemptId, studentId, answers = {}, autoSubmitted = false, submitReason = '', nowMs = Date.now() }) {
   const attempt = await dbFindAttemptById(attemptId);
   if (!attempt || (!studentId || attempt.studentId !== studentId)) {
@@ -1832,6 +1913,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
         reviewLocked: revLocked,
         reviewLockedUntil: revLocked ? ansOpenAt : null,
         review: null,
+        ...(await buildAttemptProgressMeta(exam, attempt, evalRes, nowMs)),
       },
     };
   }
@@ -1891,6 +1973,7 @@ export async function submitExamAttempt({ attemptId, studentId, answers = {}, au
       reviewLocked,
       reviewLockedUntil: reviewLocked ? answersOpenAt : null,
       review: reviewLocked ? null : evalRes.review,
+      ...(await buildAttemptProgressMeta(exam, { ...attempt, status: 'submitted' }, evalRes, nowMs)),
     },
   };
 }
@@ -1922,6 +2005,9 @@ export async function getExamReviewAfterClose({ attemptId, studentId, nowMs = Da
   const attempt = await dbFindAttemptById(attemptId);
   if (!attempt || (!studentId || attempt.studentId !== studentId)) {
     return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  }
+  if (attempt.status !== 'submitted') {
+    return { ok: false, status: 403, code: 'ATTEMPT_NOT_SUBMITTED', message: 'Em cần nộp bài trước khi xem đáp án và lời giải.' };
   }
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
@@ -2426,8 +2512,8 @@ export async function quickExamScheduleAction({ examId, action, targetClass = ''
     closesAt: nextClosesAt,
     classSchedules: nextSchedules,
   };
-  await dbUpdateExam(updated);
-  return { ok: true, exam: sanitizeExamMeta(updated) };
+  const saveInfo = await dbUpdateExam(updated);
+  return { ok: true, exam: sanitizeExamMeta(updated), schemaWarning: saveInfo?.schemaWarning || null };
 }
 
 export async function getExamAttemptCountsByStudent() {
@@ -3666,4 +3752,112 @@ export async function computeClassMasteryMatrix({
       needSupportCount: studentRows.filter((s) => s.needsSupport).length,
     },
   };
+}
+
+
+// ===== Bảng xếp hạng lớp: lấy bài điểm cao nhất của mỗi học sinh =====
+function shortStudentName(full) {
+  const parts = String(full || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' ') || 'Học sinh';
+  return parts.slice(-2).join(' ');
+}
+
+export async function getExamLeaderboard({ examId, className = '', studentId = '', topN = 10 }) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const cls = String(className || '').trim();
+  const attempts = (await dbListAttemptsForExam(examId))
+    .filter((a) => a.status === 'submitted' && (!cls || String(a.className || '').trim() === cls));
+  const best = new Map();
+  for (const a of attempts) {
+    let score10 = 0;
+    try { score10 = Number(evaluateAttemptQuestions(exam, a).score10) || 0; } catch { score10 = 0; }
+    const cur = best.get(a.studentId);
+    const dur = Number(a.durationSeconds || 0);
+    if (!cur || score10 > cur.score10 || (score10 === cur.score10 && dur < cur.durationSeconds)) {
+      best.set(a.studentId, { studentId: a.studentId, name: a.studentName, score10, durationSeconds: dur, submittedAt: Number(a.submittedAt || 0) });
+    }
+  }
+  const ranked = [...best.values()].sort((x, y) => (y.score10 - x.score10) || (x.durationSeconds - y.durationSeconds) || (x.submittedAt - y.submittedAt));
+  let lastScore = null; let lastDur = null; let lastRank = 0;
+  ranked.forEach((r, i) => {
+    if (r.score10 !== lastScore || r.durationSeconds !== lastDur) { lastRank = i + 1; lastScore = r.score10; lastDur = r.durationSeconds; }
+    r.rank = lastRank;
+  });
+  const meIdx = studentId ? ranked.findIndex((r) => r.studentId === studentId) : -1;
+  const pub = (r) => ({
+    rank: r.rank,
+    name: shortStudentName(r.name),
+    score10: r.score10,
+    durationSeconds: r.durationSeconds,
+    isMe: Boolean(studentId) && r.studentId === studentId,
+  });
+  return {
+    ok: true,
+    examId: exam.id,
+    examTitle: exam.title,
+    className: cls,
+    participants: ranked.length,
+    top: ranked.slice(0, Math.max(1, topN)).map(pub),
+    me: meIdx >= 0 ? pub(ranked[meIdx]) : null,
+  };
+}
+
+// ===== Danh sách học sinh chưa nộp bài theo lớp =====
+export async function buildNotSubmittedReport({ examId, students = [], nowMs = Date.now() }) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const assigned = Array.isArray(exam.assignedClasses) ? exam.assignedClasses.map((c) => String(c).trim()).filter(Boolean) : [];
+  const gradePrefix = String(exam.grade);
+  const pool = (students || []).filter((st) => {
+    if (!st || st.role === 'admin' || st.hidden_from_roster || st.hiddenFromRoster) return false;
+    const cls = String(st.class_name || '').trim();
+    if (!cls) return false;
+    if (assigned.length) return assigned.includes(cls);
+    return cls.split('/')[0] === gradePrefix;
+  });
+  const attempts = await dbListAttemptsForExam(examId);
+  const submitted = new Set(attempts.filter((a) => a.status === 'submitted').map((a) => a.studentId));
+  const inProgress = new Set(attempts.filter((a) => a.status === 'in_progress' && Number(a.expiresAt || 0) > nowMs).map((a) => a.studentId));
+  const lastWord = (n) => String(n || '').trim().split(/\s+/).slice(-1)[0] || '';
+  const rows = pool
+    .filter((st) => !submitted.has(st.id))
+    .map((st) => ({
+      fullName: String(st.full_name || '').trim(),
+      className: String(st.class_name || '').trim(),
+      status: inProgress.has(st.id) ? 'Đang làm bài' : 'Chưa làm / Chưa nộp',
+    }))
+    .sort((a, b) => a.className.localeCompare(b.className, 'vi', { numeric: true })
+      || lastWord(a.fullName).localeCompare(lastWord(b.fullName), 'vi')
+      || a.fullName.localeCompare(b.fullName, 'vi'));
+  const classes = assigned.length
+    ? assigned
+    : [...new Set(pool.map((st) => String(st.class_name || '').trim()))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  const perClass = classes.map((c) => ({
+    className: c,
+    total: pool.filter((st) => String(st.class_name || '').trim() === c).length,
+    notSubmitted: rows.filter((r) => r.className === c).length,
+  }));
+  return {
+    ok: true,
+    examId: exam.id,
+    examTitle: exam.title,
+    grade: exam.grade,
+    classes,
+    totalStudents: pool.length,
+    submittedCount: pool.length - rows.length,
+    notSubmittedCount: rows.length,
+    perClass,
+    rows,
+  };
+}
+
+// Dữ liệu một bài làm cho AI nhận xét / giải thích (chỉ khi đã được xem đáp án)
+export async function getAttemptAiContext({ attemptId, studentId, nowMs = Date.now() }) {
+  const r = await getExamReviewAfterClose({ attemptId, studentId, nowMs });
+  if (!r.ok) return r;
+  const exam = await dbGetExamById(r.examId);
+  const lessonById = new Map((exam?.questions || []).map((q) => [q.id, q.lesson || '']));
+  r.review = (r.review || []).map((it) => ({ ...it, lesson: lessonById.get(it.qId) || '' }));
+  return r;
 }
