@@ -349,3 +349,18 @@ drop policy if exists question_bank_admin_all on public.question_bank;
 create policy question_bank_admin_all on public.question_bank for all using (public.is_admin()) with check (public.is_admin());
 grant all on public.question_bank to service_role;
 notify pgrst, 'reload schema';
+
+
+-- =====================================================================
+-- Bộ nhớ đệm bản dịch tiếng Anh của bài giảng (dịch tự động bằng AI)
+-- =====================================================================
+create table if not exists public.content_translations (
+  hash text primary key,
+  lang text not null default 'en',
+  src text not null default '',
+  out_text text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table public.content_translations enable row level security;
+grant all on public.content_translations to service_role;
+notify pgrst, 'reload schema';
