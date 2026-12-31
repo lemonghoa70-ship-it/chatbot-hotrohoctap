@@ -69,6 +69,11 @@ import {
   getEssayGradingList,
   saveEssayAiProposal,
   confirmEssayGrade,
+  getEssayAttemptDetail,
+  getEssayItemForGrading,
+  saveEssayDraft,
+  approveEssayGradesBulk,
+  publishEssayGrades,
   computeStudentMasteryReport,
   computeClassMasteryMatrix,
   getExamLeaderboard,
@@ -3919,7 +3924,16 @@ export async function handleRequest(req, res) {
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/essay-queue') {
         const examId = String(parsedUrl.query?.exam_id || '').trim();
-        const r = await getEssayGradingList(examId);
+        const lite = String(parsedUrl.query?.lite || '') === '1';
+        const r = await getEssayGradingList(examId, { withImages: !lite });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/essay-attempt') {
+        const r = await getEssayAttemptDetail({
+          examId: String(parsedUrl.query?.exam_id || '').trim(),
+          attemptId: String(parsedUrl.query?.attempt_id || '').trim(),
+        });
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
       }
@@ -3928,41 +3942,50 @@ export async function handleRequest(req, res) {
         const attemptId = String(body.attempt_id || '').trim();
         const qId = String(body.q_id || '').trim();
         const examId = String(body.exam_id || '').trim();
-        const queue = await getEssayGradingList(examId);
-        if (!queue.ok) return sendJson(res, queue.status || 400, queue);
-        const att = queue.attempts.find((a) => a.attemptId === attemptId);
-        const item = att?.items?.find((it) => it.qId === qId);
-        if (!item) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy câu tự luận của học sinh.' });
+        const found = await getEssayItemForGrading({ examId, attemptId, qId });
+        if (!found.ok) return sendJson(res, found.status || 400, found);
+        const item = found.item;
+        if (body.skip_if_graded && (item.status !== 'none')) {
+          return sendJson(res, 200, { ok: true, skipped: true, status: item.status });
+        }
         if (!item.images || !item.images.length) {
           const r = await saveEssayAiProposal({
             attemptId,
             qId,
             aiSuggestedScore: 0,
-            aiSuggestedComment: 'Học sinh chưa tải ảnh bài làm tự luận.',
+            aiSuggestedComment: 'Học sinh chưa tải ảnh bài làm tự luận (có thể là bài trắng).',
+            aiSteps: [],
           });
-          return sendJson(res, 200, { ok: true, ...r.essayGrade });
+          return sendJson(res, 200, { ok: true, noImage: true, ...r.essayGrade });
         }
 
         const maxPts = Number(item.maxPoints || 1);
-        const gradeNum = Number(queue.exam?.grade || 9);
-        const apiKey = body.api_key || (getApiKeys()[0] || null);
-        if (!apiKey) {
+        const gradeNum = Number(found.exam?.grade || 9);
+        const apiKeys = body.api_key ? [body.api_key] : getApiKeys();
+        if (!apiKeys.length) {
           return sendJson(res, 400, { ok: false, message: 'Chưa cấu hình Gemini API key để AI chấm tự luận.' });
         }
         try {
           const parts = [];
-          for (const imgUrl of item.images.slice(0, 4)) {
+          const usedImages = item.images.slice(0, 4);
+          usedImages.forEach((imgUrl, idx) => {
             const m = String(imgUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
             if (m) {
+              parts.push({ text: `Ảnh số ${idx} (image=${idx}):` });
               parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
             }
+          });
+          if (!parts.length) {
+            return sendJson(res, 400, { ok: false, message: 'Ảnh bài làm không đọc được (không phải ảnh tải trực tiếp).' });
           }
           const promptText = [
             `Bạn là giáo viên Toán lớp ${gradeNum} (SGK Kết nối tri thức). Chỉ dùng kiến thức Toán lớp ${gradeNum} trở xuống.`,
             `Đề câu tự luận (tối đa ${maxPts} điểm): ${item.prompt}`,
-            `Hướng dẫn chấm của giáo viên: ${item.gradingGuide || 'Chấm theo các bước hợp lý của học sinh.'}`,
-            `Hãy đọc ảnh bài làm của học sinh, đối chiếu từng bước với hướng dẫn chấm, nêu nhận xét từng bước (nếu có bước tính/biến đổi sai thì chỉ rõ dòng sai) và đề xuất tổng điểm (bước 0.25, trong khoảng 0 đến ${maxPts}).`,
-            `Trả về JSON dạng: {"suggestedScore": <số>, "comment": "<nhận xét từng bước>"}`,
+            `Hướng dẫn chấm của giáo viên: ${item.gradingGuide || 'Chấm theo các bước hợp lý của học sinh, mỗi bước đúng 0,25 điểm.'}`,
+            `Hãy đọc ảnh bài làm viết tay của học sinh, đối chiếu từng bước với hướng dẫn chấm. Nếu bài trắng hoặc không liên quan đến đề thì cho 0 điểm và nói rõ.`,
+            `Với mỗi bước, cho biết điểm đạt được (bội của 0.25), bước đó đúng hay sai, và vị trí ước lượng của dòng đó trên ảnh: image là số thứ tự ảnh, y là vị trí theo chiều dọc từ 0 (mép trên) đến 1 (mép dưới), x là vị trí theo chiều ngang từ 0 đến 1 (thường đặt ở cuối dòng).`,
+            `Tổng điểm các bước phải bằng suggestedScore và trong khoảng 0 đến ${maxPts}.`,
+            `Chỉ trả về JSON, không thêm chữ khác: {"suggestedScore": <số>, "comment": "<nhận xét ngắn, chỉ rõ dòng sai nếu có>", "steps": [{"step": "<mô tả bước>", "points": <số>, "ok": true, "image": 0, "x": 0.85, "y": 0.2}]}`,
           ].join('\n');
           parts.push({ text: promptText });
           const guarded = await runGradeScopeGuard({
@@ -3972,22 +3995,24 @@ export async function handleRequest(req, res) {
             generateFn: async (retryInstruction) => {
               return await executeGeminiWithRotation({
                 endpointName: '/api/admin/exams/grade-essay-ai',
-                keys: [apiKey],
-                systemInstructionText: retryInstruction || `Chấm bài tự luận Toán lớp ${gradeNum} theo hướng dẫn chấm.`,
+                keys: apiKeys,
+                systemInstructionText: retryInstruction || `Chấm bài tự luận Toán lớp ${gradeNum} theo hướng dẫn chấm. Trả lời bằng JSON hợp lệ.`,
                 contents: [{ role: 'user', parts }],
-                generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+                generationConfig: { temperature: 0.2, maxOutputTokens: 3072 },
               });
             },
           });
           const rawText = String(guarded.text || '');
           let suggestedScore = 0;
           let comment = rawText.trim();
+          let steps = [];
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             try {
               const parsed = JSON.parse(jsonMatch[0]);
               if (Number.isFinite(Number(parsed.suggestedScore))) suggestedScore = Number(parsed.suggestedScore);
               if (parsed.comment) comment = String(parsed.comment).trim();
+              if (Array.isArray(parsed.steps)) steps = parsed.steps;
             } catch {}
           }
           suggestedScore = Math.max(0, Math.min(maxPts, Math.round(suggestedScore * 4) / 4));
@@ -4001,11 +4026,26 @@ export async function handleRequest(req, res) {
             qId,
             aiSuggestedScore: suggestedScore,
             aiSuggestedComment: finalComment,
+            aiSteps: steps,
           });
           return sendJson(res, 200, { ok: true, ...saved.essayGrade });
         } catch (err) {
           return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi khi AI đọc ảnh tự luận.' });
         }
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-draft') {
+        const body = await readRequestBody(req);
+        const r = await saveEssayDraft({
+          attemptId: String(body.attempt_id || ''),
+          qId: String(body.q_id || ''),
+          draftScore: body.score,
+          draftComment: body.comment || '',
+          blank: Boolean(body.blank),
+          hideMarks: body.hide_marks === undefined ? undefined : Boolean(body.hide_marks),
+          by: auth.profile?.full_name || 'admin',
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/confirm-essay') {
         const body = await readRequestBody(req);
@@ -4015,6 +4055,28 @@ export async function handleRequest(req, res) {
           confirmedScore: body.confirmed_score,
           confirmedComment: body.confirmed_comment || '',
           confirmedBy: auth.profile?.full_name || 'admin',
+          hideMarks: body.hide_marks === undefined ? undefined : Boolean(body.hide_marks),
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-approve-bulk') {
+        const body = await readRequestBody(req);
+        const r = await approveEssayGradesBulk({
+          examId: String(body.exam_id || ''),
+          qId: String(body.q_id || ''),
+          attemptIds: Array.isArray(body.attempt_ids) ? body.attempt_ids : null,
+          by: auth.profile?.full_name || 'admin',
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-publish') {
+        const body = await readRequestBody(req);
+        const r = await publishEssayGrades({
+          examId: String(body.exam_id || ''),
+          attemptIds: Array.isArray(body.attempt_ids) ? body.attempt_ids : null,
+          by: auth.profile?.full_name || 'admin',
         });
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
