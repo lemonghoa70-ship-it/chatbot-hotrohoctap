@@ -2224,10 +2224,10 @@ Mức độ: VD</div>
             </div>
             <!-- MODAL CHẤM TỰ LUẬN -->
             <div id="exam-essay-grading-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-              <div class="bg-white rounded-2xl shadow-2xl max-w-7xl w-full max-h-[94vh] flex flex-col overflow-hidden text-xs text-slate-900">
+              <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden text-xs text-slate-900">
                 <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-slate-200 bg-slate-50">
                   <div>
-                    <h4 class="text-sm font-bold text-slate-900">✍️ Chấm bài Tự luận — AI đề xuất, giáo viên quyết định</h4>
+                    <h4 class="text-sm font-bold text-slate-900">✍️ Chấm bài Tự luận</h4>
                     <div id="exam-essay-modal-subtitle" class="text-[11px] text-slate-600"></div>
                   </div>
                   <button type="button" onclick="closeExamEssayGradingModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">✕ Đóng</button>
@@ -9261,9 +9261,7 @@ Mức độ: VD</div>
           ? ` <span class="text-[11px] text-indigo-700 font-semibold">(${r.subCorrect}/${r.subTotal || 4} ý đúng → ${formatExamScoreDisplay(r.points ?? 0)}đ)</span>`
           : '';
         const essayImgsHtml = r.qType === 'essay' && Array.isArray(r.studentImages) && r.studentImages.length
-          ? (Array.isArray(r.essayMarks) && r.essayMarks.length
-              ? `<div class="flex flex-wrap gap-2 pt-1">${r.studentImages.map((src, si) => `<div class="relative inline-block"><img src="${src}" class="max-h-72 max-w-full rounded border border-slate-200 block" />${r.essayMarks.filter(st => Number(st.image || 0) === si).map(st => `<span class="absolute -translate-x-1/2 -translate-y-1/2 px-1 py-0.5 rounded text-[10px] font-black shadow ${st.ok && Number(st.points) > 0 ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}" style="left:${(Number(st.x) || 0.9) * 100}%;top:${(Number(st.y) || 0.5) * 100}%" title="${escapeHtml(st.step || '')}">${Number(st.points) > 0 ? '+' + formatExamScoreDisplay(st.points) : '0'}</span>`).join('')}</div>`).join('')}</div>`
-              : `<div class="flex flex-wrap gap-2 pt-1">${r.studentImages.map(src => `<img src="${src}" class="max-h-36 rounded border border-slate-200" />`).join('')}</div>`)
+          ? `<div class="flex flex-wrap gap-2 pt-1">${r.studentImages.map(src => `<img src="${src}" class="max-h-36 rounded border border-slate-200" />`).join('')}</div>`
           : '';
         const essayNoteHtml = r.qType === 'essay'
           ? (r.essayPending
@@ -10465,400 +10463,93 @@ Mức độ: VD</div>
       document.getElementById('exam-score-report-modal')?.classList.add('hidden');
     }
 
-    // ===================== CHẤM TỰ LUẬN: AI chấm → Nháp → Duyệt → Công bố =====================
     let currentEssayExamId = null;
-    const essayUi = { data: null, view: 'list', filter: 'all', search: '', className: '', qFilter: '', detail: null, detailIdx: -1, running: false, stop: false, zoom: false };
-    const ESSAY_STATUS = {
-      none: { vi: 'Chưa chấm', cls: 'bg-slate-100 text-slate-700 border-slate-300' },
-      draft: { vi: 'Bản nháp', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
-      approved: { vi: 'Đã duyệt', cls: 'bg-sky-50 text-sky-800 border-sky-300' },
-      published: { vi: 'Đã công bố', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
-    };
-    const ESSAY_HISTORY_LABEL = { ai: '🤖 AI chấm', draft: '📝 Lưu nháp', blank: '⬜ Bài trắng', approve: '✅ Duyệt', publish: '📢 Công bố' };
-
-    function essayFmt(v) { return formatExamScoreDisplay(v); }
-    function essayAttemptStatus(att) {
-      const st = att.items.map(it => it.status);
-      if (st.every(s => s === 'published')) return 'published';
-      if (st.every(s => s === 'approved' || s === 'published')) return 'approved';
-      if (st.some(s => s !== 'none')) return 'draft';
-      return 'none';
-    }
-    function essayItemScore(it) {
-      if (it.confirmedScore !== null && it.confirmedScore !== undefined) return Number(it.confirmedScore);
-      if (it.blank) return 0;
-      if (it.draftScore !== null && it.draftScore !== undefined) return Number(it.draftScore);
-      if (it.aiSuggestedScore !== null && it.aiSuggestedScore !== undefined) return Number(it.aiSuggestedScore);
-      return null;
-    }
-    function essayStatusChip(status, extra = '') {
-      const m = ESSAY_STATUS[status] || ESSAY_STATUS.none;
-      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${m.cls}">${m.vi}${extra}</span>`;
-    }
-
     async function openExamEssayGradingModal(examId) {
       currentEssayExamId = examId;
       const modal = document.getElementById('exam-essay-grading-modal');
-      if (!modal) return;
-      modal.classList.remove('hidden');
-      essayUi.view = 'list';
-      essayUi.detail = null;
-      await essayReloadList();
-    }
-
-    async function essayReloadList() {
       const body = document.getElementById('exam-essay-grading-body');
       const sub = document.getElementById('exam-essay-modal-subtitle');
-      if (!body) return;
-      if (!essayUi.data) body.innerHTML = '<p class="text-slate-500">Đang tải danh sách bài tự luận...</p>';
+      if (!modal || !body) return;
+      modal.classList.remove('hidden');
+      body.innerHTML = '<p class="text-slate-500">Đang tải bài tự luận...</p>';
       try {
-        const res = await fetch(`/api/admin/exams/essay-queue?lite=1&exam_id=${encodeURIComponent(currentEssayExamId)}`, { headers: getAuthHeaders() });
+        const res = await fetch(`/api/admin/exams/essay-queue?exam_id=${encodeURIComponent(examId)}`, { headers: getAuthHeaders() });
         const data = await res.json();
         if (!res.ok || !data.ok) { body.innerHTML = `<p class="text-rose-600">${escapeHtml(data.message || 'Không tải được dữ liệu.')}</p>`; return; }
-        essayUi.data = data;
         if (sub) sub.textContent = `${data.exam?.title || ''} · ${data.essayQuestions?.length || 0} câu tự luận · ${data.attempts?.length || 0} bài đã nộp`;
-        if (essayUi.view === 'list') renderEssayListView();
-      } catch {
-        body.innerHTML = '<p class="text-rose-600">Lỗi kết nối máy chủ.</p>';
-      }
-    }
-
-    function essayFilteredAttempts() {
-      const d = essayUi.data;
-      if (!d) return [];
-      const q = typeof sxNorm === 'function' ? sxNorm(essayUi.search) : essayUi.search.toLowerCase();
-      return d.attempts.filter(att => {
-        if (essayUi.className && att.className !== essayUi.className) return false;
-        if (q) {
-          const nm = typeof sxNorm === 'function' ? sxNorm(att.studentName || '') : String(att.studentName || '').toLowerCase();
-          if (!nm.includes(q)) return false;
+        if (!data.essayQuestions?.length) {
+          body.innerHTML = '<p class="text-slate-500 italic">Đề này không có câu tự luận.</p>';
+          return;
         }
-        if (essayUi.filter !== 'all') {
-          const items = essayUi.qFilter ? att.items.filter(it => it.qId === essayUi.qFilter) : att.items;
-          if (essayUi.filter === 'none' && !items.some(it => it.status === 'none')) return false;
-          if (essayUi.filter === 'draft' && !items.some(it => it.status === 'draft')) return false;
-          if (essayUi.filter === 'approved' && !items.some(it => it.status === 'approved')) return false;
-          if (essayUi.filter === 'published' && !items.every(it => it.status === 'published')) return false;
+        if (!data.attempts?.length) {
+          body.innerHTML = '<p class="text-slate-500 italic">Chưa có học sinh nào nộp bài.</p>';
+          return;
         }
-        return true;
-      });
-    }
-
-    function renderEssayListView() {
-      const body = document.getElementById('exam-essay-grading-body');
-      const d = essayUi.data;
-      if (!body || !d) return;
-      if (!d.essayQuestions?.length) { body.innerHTML = '<p class="text-slate-500 italic">Đề này không có câu tự luận.</p>'; return; }
-      if (!d.attempts?.length) { body.innerHTML = '<p class="text-slate-500 italic">Chưa có học sinh nào nộp bài.</p>'; return; }
-      const sm = d.summary || { total: 0, none: 0, draft: 0, approved: 0, published: 0 };
-      const classes = [...new Set(d.attempts.map(a => a.className).filter(Boolean))].sort();
-      const list = essayFilteredAttempts();
-      const pct = (n) => sm.total ? Math.round(n * 100 / sm.total) : 0;
-      const step = (icon, label, n, cls) => `<div class="flex-1 min-w-[120px] rounded-xl border ${cls} px-3 py-2"><div class="text-[11px] font-semibold">${icon} ${label}</div><div class="text-lg font-black">${n}<span class="text-[11px] font-semibold opacity-70"> / ${sm.total}</span></div></div>`;
-      const qOptions = d.essayQuestions.map(eq => `<option value="${eq.qId}" ${essayUi.qFilter === eq.qId ? 'selected' : ''}>Câu ${eq.qNumber} (${essayFmt(eq.maxPoints)}đ)</option>`).join('');
-      const toApprove = d.attempts.reduce((t, a) => t + a.items.filter(it => it.status === 'draft' && (!essayUi.qFilter || it.qId === essayUi.qFilter)).length, 0);
-      const toPublish = d.attempts.reduce((t, a) => t + a.items.filter(it => it.status === 'approved').length, 0);
-      body.innerHTML = `
-        <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-3">
-          <div class="text-[11px] text-slate-600">Quy trình: <b>AI chấm</b> (hoặc chấm tay) → <b>Bản nháp</b> → giáo viên <b>Duyệt</b> → <b>Công bố</b>. AI chỉ đề xuất điểm, giáo viên là người quyết định. Học sinh chỉ thấy điểm tự luận sau khi công bố.</div>
-          <div class="flex flex-wrap gap-2">
-            ${step('⏳', 'Chưa chấm', sm.none, 'border-slate-200 bg-slate-50 text-slate-800')}
-            ${step('📝', 'Bản nháp', sm.draft, 'border-amber-200 bg-amber-50 text-amber-900')}
-            ${step('✅', 'Đã duyệt', sm.approved, 'border-sky-200 bg-sky-50 text-sky-900')}
-            ${step('📢', 'Đã công bố', sm.published, 'border-emerald-200 bg-emerald-50 text-emerald-900')}
-          </div>
-          <div class="h-2 rounded-full bg-slate-100 overflow-hidden flex">
-            <div class="bg-emerald-500" style="width:${pct(sm.published)}%"></div><div class="bg-sky-400" style="width:${pct(sm.approved)}%"></div><div class="bg-amber-400" style="width:${pct(sm.draft)}%"></div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="essay-q-filter" onchange="essayUi.qFilter=this.value; renderEssayListView()" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"><option value="">Tất cả câu tự luận</option>${qOptions}</select>
-            <button type="button" id="essay-ai-batch-btn" onclick="essayRunAiBatch()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold">🤖 AI chấm cả lớp</button>
-            <label class="inline-flex items-center gap-1 text-[11px]"><input type="checkbox" id="essay-ai-skip" checked /> Bỏ qua bài đã có điểm</label>
-            <button type="button" onclick="essayApproveBulk()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold" ${toApprove ? '' : 'disabled style="opacity:.5"'}>✅ Duyệt hàng loạt (${toApprove} bài)</button>
-            <button type="button" onclick="essayPublishAll()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold" ${toPublish ? '' : 'disabled style="opacity:.5"'}>📢 Công bố điểm cả lớp (${toPublish})</button>
-            <button type="button" onclick="essayShowHistory()" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">🕘 Lịch sử chấm</button>
-          </div>
-          <div id="essay-batch-progress" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-2 space-y-1">
-            <div class="flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-900"><span id="essay-batch-label">Đang chấm...</span><button type="button" onclick="essayUi.stop=true" class="px-2 py-0.5 rounded bg-white border border-amber-300">⏹ Dừng</button></div>
-            <div class="h-2 rounded-full bg-white overflow-hidden"><div id="essay-batch-bar" class="h-2 bg-amber-500" style="width:0%"></div></div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
-            ${['all', 'none', 'draft', 'approved', 'published'].map(f => `<button type="button" onclick="essayUi.filter='${f}'; renderEssayListView()" class="px-2.5 py-1 rounded-full border text-[11px] font-semibold ${essayUi.filter === f ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-slate-300'}">${f === 'all' ? 'Tất cả' : ESSAY_STATUS[f].vi}</button>`).join('')}
-            <select onchange="essayUi.className=this.value; renderEssayListView()" class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] bg-white"><option value="">Tất cả lớp</option>${classes.map(c => `<option ${essayUi.className === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
-            <input type="text" value="${escapeHtml(essayUi.search)}" oninput="essayUi.search=this.value; clearTimeout(window.__essaySx); window.__essaySx=setTimeout(()=>{renderEssayListView(); const el=document.getElementById('essay-search'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}},250)" id="essay-search" placeholder="Tìm tên học sinh..." class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] bg-white min-w-[160px]" />
-            <span class="text-[11px] text-slate-500">${list.length} học sinh</span>
-          </div>
-        </div>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <table class="w-full text-[11px]">
-            <thead class="bg-slate-50 text-slate-600"><tr>
-              <th class="p-2 text-left">#</th><th class="p-2 text-left">Học sinh</th><th class="p-2 text-left">Lớp</th>
-              ${d.essayQuestions.map(eq => `<th class="p-2 text-center">Câu ${eq.qNumber}<div class="font-normal">/${essayFmt(eq.maxPoints)}đ</div></th>`).join('')}
-              <th class="p-2 text-center">Tổng điểm bài</th><th class="p-2 text-center">Trạng thái</th><th class="p-2"></th>
-            </tr></thead>
-            <tbody>
-              ${list.map((att, i) => {
-                const idx = d.attempts.indexOf(att);
-                const done = att.items.filter(it => it.status !== 'none').length;
-                return `<tr class="border-t border-slate-100 hover:bg-indigo-50/40">
-                  <td class="p-2">${i + 1}</td>
-                  <td class="p-2 font-semibold" data-no-i18n>${escapeHtml(att.studentName || '')}</td>
-                  <td class="p-2">${escapeHtml(att.className || '')}</td>
-                  ${att.items.map(it => {
-                    const sc = essayItemScore(it);
-                    const m = ESSAY_STATUS[it.status];
-                    return `<td class="p-2 text-center"><span class="inline-block min-w-[52px] px-1.5 py-0.5 rounded border font-bold ${m.cls}" title="${m.vi}">${sc === null ? '—' : essayFmt(sc)}${it.blank ? ' ⬜' : ''}</span>${it.imageCount ? '' : '<div class="text-[9px] text-rose-600">không ảnh</div>'}</td>`;
-                  }).join('')}
-                  <td class="p-2 text-center font-bold text-indigo-800">${essayFmt(att.score)}/${essayFmt(att.total)}</td>
-                  <td class="p-2 text-center">${essayStatusChip(essayAttemptStatus(att), ` ${done}/${att.items.length}`)}</td>
-                  <td class="p-2 text-right whitespace-nowrap"><button type="button" onclick="essayOpenDetail(${idx})" class="px-2.5 py-1 rounded-lg ${done ? 'bg-slate-100 hover:bg-slate-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white'} font-semibold">${done ? '👁 Xem / sửa' : '✍️ Chấm tự luận'}</button></td>
-                </tr>`;
-              }).join('') || `<tr><td colspan="${6 + d.essayQuestions.length}" class="p-4 text-center text-slate-500 italic">Không có học sinh phù hợp bộ lọc.</td></tr>`}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
-    async function essayCallAi(attemptId, qId, skipIfGraded = false) {
-      const res = await fetch('/api/admin/exams/grade-essay-ai', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ exam_id: currentEssayExamId, attempt_id: attemptId, q_id: qId, skip_if_graded: skipIfGraded, api_key: typeof getEffectiveGeminiApiKey === 'function' ? (getEffectiveGeminiApiKey() || undefined) : undefined }),
-      });
-      let data = {};
-      try { data = await res.json(); } catch {}
-      if (!res.ok || !data.ok) throw new Error(data.message || `Lỗi ${res.status}`);
-      return data;
-    }
-
-    async function essayRunAiBatch() {
-      const d = essayUi.data;
-      if (!d || essayUi.running) return;
-      const skip = document.getElementById('essay-ai-skip')?.checked !== false;
-      const jobs = [];
-      essayFilteredAttempts().forEach(att => att.items.forEach(it => {
-        if (essayUi.qFilter && it.qId !== essayUi.qFilter) return;
-        if (skip && it.status !== 'none') return;
-        if (it.status === 'approved' || it.status === 'published') return;
-        jobs.push({ att, it });
-      }));
-      if (!jobs.length) { showToast('Không còn bài nào cần AI chấm (theo bộ lọc hiện tại).'); return; }
-      if (!confirm(`AI sẽ đọc ảnh và đề xuất điểm cho ${jobs.length} câu tự luận. Kết quả lưu ở dạng BẢN NHÁP, thầy/cô duyệt sau. Tiếp tục?`)) return;
-      essayUi.running = true; essayUi.stop = false;
-      const box = document.getElementById('essay-batch-progress');
-      const bar = document.getElementById('essay-batch-bar');
-      const lbl = document.getElementById('essay-batch-label');
-      box?.classList.remove('hidden');
-      let done = 0, fail = 0, next = 0;
-      const update = () => { if (bar) bar.style.width = `${Math.round(done * 100 / jobs.length)}%`; if (lbl) lbl.textContent = `AI đang chấm ${done}/${jobs.length} câu${fail ? ` · ${fail} lỗi` : ''}...`; };
-      update();
-      const worker = async () => {
-        while (!essayUi.stop && next < jobs.length) {
-          const job = jobs[next++];
-          try { await essayCallAi(job.att.attemptId, job.it.qId, skip); } catch (e) { fail += 1; console.warn('AI chấm lỗi', job.att.studentName, e.message); }
-          done += 1; update();
-        }
-      };
-      await Promise.all([worker(), worker()]);
-      essayUi.running = false;
-      showToast(essayUi.stop ? `Đã dừng. AI chấm xong ${done - fail} câu.` : `AI chấm xong ${done - fail}/${jobs.length} câu${fail ? ` (${fail} lỗi, thử lại sau)` : ''}. Đang ở dạng bản nháp.`);
-      await essayReloadList();
-    }
-
-    async function essayApproveBulk() {
-      const d = essayUi.data;
-      if (!d) return;
-      const n = d.attempts.reduce((t, a) => t + a.items.filter(it => it.status === 'draft' && (!essayUi.qFilter || it.qId === essayUi.qFilter)).length, 0);
-      if (!n) return;
-      if (!confirm(`Duyệt ${n} bản nháp${essayUi.qFilter ? ' của câu đã chọn' : ''}? Điểm dùng để duyệt: điểm thầy/cô đã sửa (nếu có), nếu không thì điểm AI đề xuất. Học sinh CHƯA thấy điểm cho đến khi bấm Công bố.`)) return;
-      const res = await fetch('/api/admin/exams/essay-approve-bulk', { method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ exam_id: currentEssayExamId, q_id: essayUi.qFilter || '' }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không duyệt được.'); return; }
-      showToast(`Đã duyệt ${data.approved} câu. Bấm "Công bố điểm cả lớp" khi sẵn sàng.`);
-      await essayReloadList();
-    }
-
-    async function essayPublishAll() {
-      const d = essayUi.data;
-      if (!d) return;
-      const n = d.attempts.reduce((t, a) => t + a.items.filter(it => it.status === 'approved').length, 0);
-      const notReady = d.attempts.reduce((t, a) => t + a.items.filter(it => it.status === 'none' || it.status === 'draft').length, 0);
-      if (!n) return;
-      if (!confirm(`Công bố ${n} điểm tự luận đã duyệt cho học sinh?${notReady ? `\n\nLưu ý: còn ${notReady} câu chưa duyệt — những câu này vẫn ở trạng thái "đang chấm".` : ''}`)) return;
-      const res = await fetch('/api/admin/exams/essay-publish', { method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ exam_id: currentEssayExamId }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không công bố được.'); return; }
-      showToast(`Đã công bố điểm cho ${data.publishedStudents} học sinh.`);
-      await essayReloadList();
-      if (typeof loadExamsList === 'function') loadExamsList();
-    }
-
-    function essayShowHistory() {
-      const d = essayUi.data;
-      if (!d) return;
-      const rows = [];
-      d.attempts.forEach(att => att.items.forEach(it => (it.history || []).forEach(h => rows.push({ ...h, name: att.studentName, cls: att.className, q: it.qNumber }))));
-      rows.sort((a, b) => b.at - a.at);
-      const body = document.getElementById('exam-essay-grading-body');
-      essayUi.view = 'history';
-      body.innerHTML = `
-        <div class="flex items-center justify-between gap-2"><button type="button" onclick="essayBackToList()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold">← Quay lại danh sách</button><span class="text-[11px] text-slate-500">${rows.length} thao tác (mỗi câu lưu tối đa 30 thao tác gần nhất)</span></div>
-        <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto"><table class="w-full text-[11px]">
-          <thead class="bg-slate-50"><tr><th class="p-2 text-left">Thời gian</th><th class="p-2 text-left">Học sinh</th><th class="p-2 text-left">Lớp</th><th class="p-2">Câu</th><th class="p-2 text-left">Thao tác</th><th class="p-2">Điểm</th><th class="p-2 text-left">Người thực hiện</th></tr></thead>
-          <tbody>${rows.map(r => `<tr class="border-t border-slate-100"><td class="p-2 whitespace-nowrap">${escapeHtml(formatDateTimeDDMMYYYY(r.at))}</td><td class="p-2" data-no-i18n>${escapeHtml(r.name || '')}</td><td class="p-2">${escapeHtml(r.cls || '')}</td><td class="p-2 text-center">${r.q}</td><td class="p-2">${ESSAY_HISTORY_LABEL[r.action] || escapeHtml(r.action)}</td><td class="p-2 text-center font-bold">${r.score === null || r.score === undefined ? '—' : essayFmt(r.score)}</td><td class="p-2" data-no-i18n>${escapeHtml(r.by || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="p-4 text-center italic text-slate-500">Chưa có thao tác chấm nào.</td></tr>'}</tbody>
-        </table></div>`;
-    }
-
-    function essayBackToList() {
-      essayUi.view = 'list';
-      essayUi.detail = null;
-      essayReloadList();
-    }
-
-    async function essayOpenDetail(idx) {
-      const d = essayUi.data;
-      const att = d?.attempts?.[idx];
-      if (!att) return;
-      essayUi.view = 'detail';
-      essayUi.detailIdx = idx;
-      const body = document.getElementById('exam-essay-grading-body');
-      body.innerHTML = '<p class="text-slate-500">Đang tải ảnh bài làm...</p>';
-      try {
-        const res = await fetch(`/api/admin/exams/essay-attempt?exam_id=${encodeURIComponent(currentEssayExamId)}&attempt_id=${encodeURIComponent(att.attemptId)}`, { headers: getAuthHeaders() });
-        const data = await res.json();
-        if (!res.ok || !data.ok) { body.innerHTML = `<p class="text-rose-600">${escapeHtml(data.message || 'Không tải được bài làm.')}</p>`; return; }
-        essayUi.detail = data.attempt;
-        renderEssayDetailView();
-      } catch {
-        body.innerHTML = '<p class="text-rose-600">Lỗi kết nối máy chủ.</p>';
-      }
-    }
-
-    function essayMarksOverlayHtml(src, imgIdx, steps, { big = false } = {}) {
-      const marks = (steps || []).filter(st => Number(st.image || 0) === imgIdx);
-      return `<div class="relative inline-block align-top">
-        <img src="${src}" class="${big ? 'max-w-full' : 'max-h-[420px] max-w-full'} rounded border border-slate-300 bg-white block" />
-        ${marks.map(st => `<span class="absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md text-[11px] font-black shadow ${st.ok && Number(st.points) > 0 ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}" style="left:${(Number(st.x) || 0.9) * 100}%;top:${(Number(st.y) || 0.5) * 100}%" title="${escapeHtml(st.step || '')}">${Number(st.points) > 0 ? '+' + essayFmt(st.points) : '0 điểm'}</span>`).join('')}
-      </div>`;
-    }
-
-    function renderEssayDetailView() {
-      const body = document.getElementById('exam-essay-grading-body');
-      const att = essayUi.detail;
-      const d = essayUi.data;
-      if (!body || !att) return;
-      const idx = essayUi.detailIdx;
-      const prevIdx = idx > 0 ? idx - 1 : -1;
-      const nextIdx = idx < d.attempts.length - 1 ? idx + 1 : -1;
-      body.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onclick="essayBackToList()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold">← Danh sách</button>
-          <div class="font-bold text-slate-900"><span data-no-i18n>${escapeHtml(att.studentName || '')}</span> · ${escapeHtml(att.className || '')} · Tổng điểm bài hiện tại: <span class="text-indigo-700">${essayFmt(att.score)}/${essayFmt(att.total)}</span></div>
-          <div class="flex gap-1">
-            <button type="button" onclick="essayUi.zoom=!essayUi.zoom; renderEssayDetailView()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-semibold">${essayUi.zoom ? '🔎 Thu nhỏ ảnh' : '🔍 Phóng to ảnh'}</button>
-            <button type="button" ${prevIdx < 0 ? 'disabled style="opacity:.4"' : ''} onclick="essayOpenDetail(${prevIdx})" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-semibold">‹ Bài trước</button>
-            <button type="button" ${nextIdx < 0 ? 'disabled style="opacity:.4"' : ''} onclick="essayOpenDetail(${nextIdx})" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-semibold">Bài sau ›</button>
-          </div>
-        </div>
-        ${att.items.map(it => {
-          const key = `${att.attemptId}-${it.qId}`;
-          const curScore = essayItemScore(it);
-          const curCmt = it.confirmedComment || it.draftComment || it.aiSuggestedComment || '';
-          const stepsSum = (it.aiSteps || []).reduce((t, s) => t + (Number(s.points) || 0), 0);
-          return `
-          <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-              <div class="font-bold text-slate-900">Câu ${it.qNumber} (${essayFmt(it.maxPoints)} điểm)</div>
-              <div class="flex items-center gap-2">${essayStatusChip(it.status)}${it.confirmedBy ? `<span class="text-[10px] text-slate-500">Duyệt bởi <span data-no-i18n>${escapeHtml(it.confirmedBy)}</span> · ${escapeHtml(formatDateTimeDDMMYYYY(it.confirmedAt))}</span>` : ''}</div>
+        body.innerHTML = data.attempts.map(att => `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div class="font-bold text-slate-900">${escapeHtml(att.studentName)} (${escapeHtml(att.className)})</div>
+              <div class="text-xs font-bold text-indigo-700">Tổng điểm hiện tại: ${formatExamScoreDisplay(att.score)}/${formatExamScoreDisplay(att.total)}</div>
             </div>
-            <div class="text-[12px] text-slate-800 essay-math">${typeof formatMathAndMarkdown === 'function' ? formatMathAndMarkdown(it.prompt || '') : escapeHtml(it.prompt || '')}</div>
-            <div class="grid ${essayUi.zoom ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'} gap-3">
-              <div class="space-y-2">
-                ${it.images?.length
-                  ? `<div class="flex flex-wrap gap-2">${it.images.map((src, i) => essayMarksOverlayHtml(src, i, it.aiSteps, { big: essayUi.zoom })).join('')}</div>
-                     ${it.aiSteps?.length ? '<div class="text-[10px] text-slate-500 italic">Nhãn điểm trên ảnh do AI ước lượng vị trí — có thể lệch dòng. Rê chuột lên nhãn để xem bước.</div>' : ''}`
-                  : '<div class="p-4 rounded-lg border border-dashed border-rose-300 bg-rose-50 text-rose-700 text-[11px]">Học sinh không tải ảnh bài làm cho câu này. Có thể bấm <b>⬜ Bài trắng</b> để chấm 0 điểm.</div>'}
-              </div>
-              <div class="space-y-2">
-                ${it.gradingGuide ? `<details class="text-[11px] bg-slate-50 p-2 rounded border border-slate-200" open><summary class="font-bold cursor-pointer">Hướng dẫn chấm</summary><div class="pt-1 whitespace-pre-line essay-math">${typeof formatMathAndMarkdown === 'function' ? formatMathAndMarkdown(it.gradingGuide) : escapeHtml(it.gradingGuide)}</div></details>` : ''}
-                ${it.aiSuggestedScore !== null && it.aiSuggestedScore !== undefined ? `
-                  <div class="text-[11px] bg-amber-50 border border-amber-200 rounded p-2 space-y-1">
-                    <div class="font-bold text-amber-950">🤖 AI đề xuất: ${essayFmt(it.aiSuggestedScore)}/${essayFmt(it.maxPoints)}đ</div>
-                    ${(it.aiSteps || []).length ? `<ol class="list-decimal pl-4 space-y-0.5">${it.aiSteps.map(st => `<li><span class="font-bold ${st.ok && Number(st.points) > 0 ? 'text-emerald-700' : 'text-rose-700'}">${Number(st.points) > 0 ? '+' + essayFmt(st.points) : '0đ'}</span> ${escapeHtml(st.step || '')}</li>`).join('')}</ol>${Math.abs(stepsSum - Number(it.aiSuggestedScore)) > 0.001 ? '<div class="text-[10px] text-rose-700">Tổng điểm các bước khác điểm đề xuất — thầy/cô kiểm tra lại.</div>' : ''}` : ''}
-                    <div class="text-amber-950 whitespace-pre-line">${escapeHtml(it.aiSuggestedComment || '')}</div>
-                  </div>` : '<div class="text-[11px] text-slate-500 italic">Chưa có đề xuất của AI cho câu này.</div>'}
-                <div class="rounded-lg border border-indigo-200 bg-indigo-50/50 p-2 space-y-2">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <label class="text-[11px] font-bold">Điểm (0–${essayFmt(it.maxPoints)}):</label>
-                    <input type="number" step="0.25" min="0" max="${it.maxPoints}" id="essay-score-${key}" value="${curScore === null ? '' : curScore}" class="w-24 rounded border border-slate-300 px-2 py-1 text-sm bg-white font-black" />
-                    ${[0, 0.25, 0.5, 0.75, 1].filter(v => v <= it.maxPoints).concat(it.maxPoints > 1 ? [it.maxPoints] : []).map(v => `<button type="button" onclick="document.getElementById('essay-score-${key}').value=${v}" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-semibold">${essayFmt(v)}</button>`).join('')}
-                  </div>
-                  <textarea id="essay-cmt-${key}" rows="3" class="w-full rounded border border-slate-300 px-2 py-1 text-[11px] bg-white" placeholder="Nhận xét của giáo viên (học sinh thấy sau khi công bố)...">${escapeHtml(curCmt)}</textarea>
-                  ${it.aiSteps?.length ? `<label class="inline-flex items-center gap-1 text-[11px]"><input type="checkbox" id="essay-marks-${key}" ${it.hideMarks ? '' : 'checked'} /> Cho học sinh xem nhãn điểm trên ảnh (chỉ hiện khi tổng các bước khớp điểm duyệt)</label>` : ''}
-                  <div class="flex flex-wrap gap-1.5">
-                    <button type="button" onclick="essayAiOne('${att.attemptId}','${it.qId}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold" ${it.status === 'published' ? 'title="Đã công bố — AI chấm lại chỉ tạo đề xuất mới, không đổi điểm đã công bố"' : ''}>🤖 ${it.aiSuggestedScore !== null && it.aiSuggestedScore !== undefined ? 'AI chấm lại' : 'AI chấm'}</button>
-                    <button type="button" onclick="essaySaveDraft('${att.attemptId}','${it.qId}', false)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 font-semibold">📝 Lưu nháp</button>
-                    <button type="button" onclick="essaySaveDraft('${att.attemptId}','${it.qId}', true)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 font-semibold">⬜ Bài trắng (0đ)</button>
-                    <button type="button" onclick="essayApproveOne('${att.attemptId}','${it.qId}')" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold">✅ Duyệt${it.status === 'published' ? ' (cập nhật điểm đã công bố)' : ''}</button>
-                  </div>
+            ${att.items.map(it => `
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="font-bold text-slate-900">Câu ${it.qNumber} (${it.maxPoints} điểm): ${escapeHtml(it.prompt)}</div>
+                  <button type="button" onclick="runEssayAiProposal('${att.attemptId}', '${it.qId}')" class="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold">🤖 AI gợi ý chấm</button>
                 </div>
-                ${(it.history || []).length ? `<details class="text-[11px]"><summary class="cursor-pointer font-semibold text-slate-600">🕘 Lịch sử chấm câu này (${it.history.length})</summary><ul class="pt-1 space-y-0.5">${it.history.slice().reverse().map(h => `<li>${escapeHtml(formatDateTimeDDMMYYYY(h.at))} · ${ESSAY_HISTORY_LABEL[h.action] || escapeHtml(h.action)} · <b>${h.score === null || h.score === undefined ? '—' : essayFmt(h.score)}</b> · <span data-no-i18n>${escapeHtml(h.by || '')}</span></li>`).join('')}</ul></details>` : ''}
+                ${it.gradingGuide ? `<div class="text-[11px] text-slate-600 bg-white p-2 rounded border border-slate-200"><b>Hướng dẫn chấm:</b> ${escapeHtml(it.gradingGuide)}</div>` : ''}
+                ${it.images?.length
+                  ? `<div class="flex flex-wrap gap-2">${it.images.map(src => `<a href="${src}" target="_blank"><img src="${src}" class="max-h-52 rounded border border-slate-300 bg-white" /></a>`).join('')}</div>`
+                  : '<div class="text-[11px] text-rose-600 italic">Học sinh chưa tải ảnh bài làm.</div>'}
+                ${it.aiSuggestedScore !== null ? `<div class="text-[11px] text-amber-950 bg-amber-50 border border-amber-200 rounded p-2"><b>AI đề xuất: ${it.aiSuggestedScore}/${it.maxPoints}đ</b> — ${escapeHtml(it.aiSuggestedComment || '')}</div>` : ''}
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <label class="text-[11px] font-semibold">Điểm GV xác nhận (0–${it.maxPoints}):</label>
+                  <input type="number" step="0.25" min="0" max="${it.maxPoints}" id="essay-score-${att.attemptId}-${it.qId}" value="${it.confirmedScore ?? it.aiSuggestedScore ?? ''}" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs bg-white font-bold" />
+                  <input type="text" id="essay-cmt-${att.attemptId}-${it.qId}" value="${escapeHtml(it.confirmedComment || it.aiSuggestedComment || '')}" class="flex-1 min-w-[200px] rounded border border-slate-300 px-2 py-1 text-xs bg-white" placeholder="Nhận xét của giáo viên..." />
+                  <button type="button" onclick="confirmEssayGradeUi('${att.attemptId}', '${it.qId}')" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">✓ Xác nhận</button>
+                </div>
               </div>
-            </div>
-          </div>`;
-        }).join('')}`;
-      if (typeof renderMathInContainer === 'function') renderMathInContainer(body);
-    }
-
-    async function essayRefreshDetail() {
-      await essayReloadList();
-      if (essayUi.view === 'detail') await essayOpenDetail(essayUi.detailIdx);
-    }
-
-    async function essayAiOne(attemptId, qId) {
-      showToast('AI đang đọc ảnh và đối chiếu hướng dẫn chấm...');
-      try {
-        const r = await essayCallAi(attemptId, qId, false);
-        showToast(r.noImage ? 'Không có ảnh bài làm — AI đề xuất 0 điểm.' : `AI đề xuất ${essayFmt(r.aiSuggestedScore)} điểm (bản nháp). Thầy/cô kiểm tra rồi bấm Duyệt.`);
-      } catch (e) { showToast(e.message || 'AI chưa chấm được câu này.'); return; }
-      await essayRefreshDetail();
-    }
-
-    function essayReadForm(attemptId, qId) {
-      const key = `${attemptId}-${qId}`;
-      const scoreEl = document.getElementById(`essay-score-${key}`);
-      const marksEl = document.getElementById(`essay-marks-${key}`);
-      return {
-        score: scoreEl && scoreEl.value !== '' ? Number(scoreEl.value) : NaN,
-        comment: document.getElementById(`essay-cmt-${key}`)?.value || '',
-        hideMarks: marksEl ? !marksEl.checked : undefined,
-      };
-    }
-
-    async function essaySaveDraft(attemptId, qId, blank) {
-      const f = essayReadForm(attemptId, qId);
-      if (!blank && !Number.isFinite(f.score)) { showToast('Vui lòng nhập điểm hợp lệ.'); return; }
-      const res = await fetch('/api/admin/exams/essay-draft', { method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ attempt_id: attemptId, q_id: qId, score: f.score, comment: blank ? (f.comment || '') : f.comment, blank, hide_marks: f.hideMarks }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được bản nháp.'); return; }
-      showToast(blank ? 'Đã đánh dấu bài trắng (0 điểm, bản nháp).' : 'Đã lưu bản nháp.');
-      await essayRefreshDetail();
-    }
-
-    async function essayApproveOne(attemptId, qId) {
-      const f = essayReadForm(attemptId, qId);
-      if (!Number.isFinite(f.score)) { showToast('Vui lòng nhập điểm hợp lệ.'); return; }
-      const res = await fetch('/api/admin/exams/confirm-essay', { method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ attempt_id: attemptId, q_id: qId, confirmed_score: f.score, confirmed_comment: f.comment, hide_marks: f.hideMarks }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được điểm tự luận.'); return; }
-      showToast(data.status === 'published' ? 'Đã cập nhật điểm (bài đã công bố trước đó nên học sinh thấy ngay).' : 'Đã duyệt. Học sinh thấy điểm sau khi thầy/cô bấm Công bố.');
-      await essayRefreshDetail();
-      if (typeof loadExamsList === 'function') loadExamsList();
+            `).join('')}
+          </div>
+        `).join('');
+      } catch {
+        body.innerHTML = '<p class="text-rose-600">Lỗi kết nối máy chủ.</p>';
+      }
     }
 
     function closeExamEssayGradingModal() {
-      essayUi.stop = true;
       document.getElementById('exam-essay-grading-modal')?.classList.add('hidden');
+    }
+
+    async function runEssayAiProposal(attemptId, qId) {
+      if (!currentEssayExamId) return;
+      showToast('AI đang đọc ảnh và đối chiếu hướng dẫn chấm...');
+      const res = await fetch('/api/admin/exams/grade-essay-ai', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ exam_id: currentEssayExamId, attempt_id: attemptId, q_id: qId, api_key: typeof getEffectiveGeminiApiKey === 'function' ? getEffectiveGeminiApiKey() : undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'AI chưa chấm được câu này.'); return; }
+      showToast(`AI đề xuất ${data.aiSuggestedScore} điểm. Thầy/cô kiểm tra và bấm Xác nhận.`);
+      openExamEssayGradingModal(currentEssayExamId);
+    }
+
+    async function confirmEssayGradeUi(attemptId, qId) {
+      const scoreEl = document.getElementById(`essay-score-${attemptId}-${qId}`);
+      const cmtEl = document.getElementById(`essay-cmt-${attemptId}-${qId}`);
+      const scoreVal = scoreEl ? Number(scoreEl.value) : NaN;
+      if (!Number.isFinite(scoreVal)) { showToast('Vui lòng nhập điểm hợp lệ.'); return; }
+      const res = await fetch('/api/admin/exams/confirm-essay', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ attempt_id: attemptId, q_id: qId, confirmed_score: scoreVal, confirmed_comment: cmtEl?.value || '' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { showToast(data.message || 'Không lưu được điểm tự luận.'); return; }
+      showToast('Đã xác nhận điểm tự luận và cập nhật tổng điểm!');
+      openExamEssayGradingModal(currentEssayExamId);
+      loadExamsList();
     }
 
     async function loadExamScoreClassReport() {
