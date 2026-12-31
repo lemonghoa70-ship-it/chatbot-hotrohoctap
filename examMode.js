@@ -1660,6 +1660,65 @@ function parseTfBool(val) {
   return null;
 }
 
+function hasFiniteNumber(v) {
+  return v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+}
+
+export function isEssayGradeFinal(eg) {
+  return Boolean(eg && hasFiniteNumber(eg.confirmedScore) && eg.published !== false);
+}
+
+export function getEssayGradeStatus(eg) {
+  if (!eg) return 'none';
+  if (hasFiniteNumber(eg.confirmedScore)) return eg.published === false ? 'approved' : 'published';
+  if (eg.blank || hasFiniteNumber(eg.draftScore) || hasFiniteNumber(eg.aiSuggestedScore)) return 'draft';
+  return 'none';
+}
+
+// Nhãn điểm trên ảnh: chỉ cho HS xem khi tổng điểm các bước AI khớp điểm GV đã duyệt.
+function getPublishableEssayMarks(eg) {
+  const steps = Array.isArray(eg?.aiSteps) ? eg.aiSteps : [];
+  if (!steps.length || eg?.hideMarks) return [];
+  const sum = Math.round(steps.reduce((t, st) => t + (Number(st.points) || 0), 0) * 100) / 100;
+  if (Math.abs(sum - Number(eg.confirmedScore)) > 0.001) return [];
+  return steps;
+}
+
+function pushEssayHistory(eg, entry) {
+  const hist = Array.isArray(eg.history) ? eg.history.slice(-29) : [];
+  hist.push({ at: Date.now(), ...entry });
+  eg.history = hist;
+  return eg;
+}
+
+function sanitizeEssaySteps(rawSteps, maxPts, imageCount) {
+  if (!Array.isArray(rawSteps)) return [];
+  const out = [];
+  for (const st of rawSteps.slice(0, 12)) {
+    if (!st || typeof st !== 'object') continue;
+    const pts = Math.max(0, Math.min(maxPts, Math.round((Number(st.points) || 0) * 4) / 4));
+    let img = Math.floor(Number(st.image ?? st.img ?? 0));
+    if (!Number.isFinite(img) || img < 0 || img >= Math.max(1, imageCount)) img = 0;
+    let y = Number(st.y);
+    if (!Number.isFinite(y)) y = (out.length + 1) / (Math.min(rawSteps.length, 12) + 1);
+    if (y > 1 && y <= 100) y = y / 100;
+    y = Math.max(0.02, Math.min(0.98, y));
+    let x = Number(st.x);
+    if (!Number.isFinite(x)) x = 0.9;
+    if (x > 1 && x <= 100) x = x / 100;
+    x = Math.max(0.05, Math.min(0.95, x));
+    out.push({
+      step: String(st.step || st.label || st.text || `Bước ${out.length + 1}`).slice(0, 300),
+      points: pts,
+      ok: st.ok === undefined ? pts > 0 : Boolean(st.ok),
+      image: img,
+      x: Math.round(x * 1000) / 1000,
+      y: Math.round(y * 1000) / 1000,
+    });
+  }
+  return out;
+}
+
 function gradeQuestionForReview(q, optOrder, rawChosen, ctx = {}) {
   const ss = ctx.scoringStructure || null;
   const maxPoints = ss ? getQuestionMaxPoints(q, { scoringStructure: ss }, ctx.origIdx || 0, ctx.essayIdx || 0) : 1;
@@ -1670,8 +1729,10 @@ function gradeQuestionForReview(q, optOrder, rawChosen, ctx = {}) {
       ? rawChosen.images
       : (Array.isArray(rawChosen) ? rawChosen : []);
     const eg = ctx.essayGrade || null;
-    const isConfirmed = eg && eg.confirmedScore !== undefined && eg.confirmedScore !== null && Number.isFinite(Number(eg.confirmedScore));
+    // Điểm tự luận chỉ tính khi GV đã duyệt VÀ đã công bố (bản cũ không có cờ published = coi như đã công bố).
+    const isConfirmed = isEssayGradeFinal(eg);
     const points = isConfirmed ? Math.round(Number(eg.confirmedScore) * 100) / 100 : 0;
+    const visibleMarks = isConfirmed ? getPublishableEssayMarks(eg) : [];
     const isCorrect = isConfirmed && points >= maxPoints && maxPoints > 0;
     return {
       isCorrect,
@@ -1692,9 +1753,11 @@ function gradeQuestionForReview(q, optOrder, rawChosen, ctx = {}) {
         points,
         maxPoints,
         essayPending: !isConfirmed,
-        confirmedComment: eg?.confirmedComment || '',
-        aiSuggestedScore: eg?.aiSuggestedScore ?? null,
-        aiSuggestedComment: eg?.aiSuggestedComment || '',
+        confirmedComment: isConfirmed ? (eg?.confirmedComment || '') : '',
+        // Học sinh không thấy đề xuất AI khi GV chưa duyệt và công bố.
+        aiSuggestedScore: isConfirmed ? (eg?.aiSuggestedScore ?? null) : null,
+        aiSuggestedComment: isConfirmed ? (eg?.aiSuggestedComment || '') : '',
+        essayMarks: visibleMarks,
         explanation: q.explanation || '',
       },
     };
@@ -2578,9 +2641,7 @@ export async function mergeStudentExamAttempts({ sourceId, targetId, targetName 
   return { ok: true, movedAttempts };
 }
 
-export async function getEssayGradingList(examId) {
-  const exam = await dbGetExamById(examId);
-  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+function listEssayQuestionsOfExam(exam) {
   const essayQuestions = [];
   let essayIdx = 0;
   (exam.questions || []).forEach((q, origIdx) => {
@@ -2595,82 +2656,182 @@ export async function getEssayGradingList(examId) {
       essayIdx += 1;
     }
   });
-  const submitted = (await dbListSubmittedAttempts()).filter((a) => a.examId === examId);
-  const attempts = submitted.map((att) => {
-    const items = essayQuestions.map((eq) => {
-      const raw = (att.answers || {})[eq.qId];
-      const images = Array.isArray(raw?.images) ? raw.images : (Array.isArray(raw) ? raw : []);
-      const eg = (att.essayGrades || {})[eq.qId] || null;
-      return {
-        qId: eq.qId,
-        qNumber: eq.qNumber,
-        prompt: eq.prompt,
-        gradingGuide: eq.gradingGuide,
-        maxPoints: eq.maxPoints,
-        images,
-        aiSuggestedScore: eg?.aiSuggestedScore ?? null,
-        aiSuggestedComment: eg?.aiSuggestedComment || '',
-        confirmedScore: eg?.confirmedScore ?? null,
-        confirmedComment: eg?.confirmedComment || '',
-        confirmedAt: eg?.confirmedAt || null,
-      };
-    });
-    return {
-      attemptId: att.id,
-      studentId: att.studentId,
-      studentName: att.studentName,
-      className: att.className,
-      score: att.score,
-      total: att.total,
-      items,
-    };
-  });
-  return { ok: true, exam: sanitizeExamMeta(exam), essayQuestions, attempts };
+  return essayQuestions;
 }
 
-export async function saveEssayAiProposal({ attemptId, qId, aiSuggestedScore, aiSuggestedComment }) {
-  const attempt = await dbFindAttemptById(attemptId);
-  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
-  const exam = await dbGetExamById(attempt.examId);
-  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
-  const essayGrades = { ...(attempt.essayGrades || {}) };
-  const prev = essayGrades[qId] || {};
-  essayGrades[qId] = {
-    ...prev,
-    aiSuggestedScore: Number.isFinite(Number(aiSuggestedScore)) ? Number(aiSuggestedScore) : null,
-    aiSuggestedComment: String(aiSuggestedComment || ''),
+function getAttemptEssayImages(att, qId) {
+  const raw = (att.answers || {})[qId];
+  return Array.isArray(raw?.images) ? raw.images : (Array.isArray(raw) ? raw : []);
+}
+
+function buildEssayItem(att, eq, { withImages = true } = {}) {
+  const images = getAttemptEssayImages(att, eq.qId);
+  const eg = (att.essayGrades || {})[eq.qId] || null;
+  return {
+    qId: eq.qId,
+    qNumber: eq.qNumber,
+    prompt: eq.prompt,
+    gradingGuide: eq.gradingGuide,
+    maxPoints: eq.maxPoints,
+    images: withImages ? images : undefined,
+    imageCount: images.length,
+    status: getEssayGradeStatus(eg),
+    blank: Boolean(eg?.blank),
+    aiSuggestedScore: eg?.aiSuggestedScore ?? null,
+    aiSuggestedComment: eg?.aiSuggestedComment || '',
+    aiSteps: Array.isArray(eg?.aiSteps) ? eg.aiSteps : [],
+    aiGradedAt: eg?.aiGradedAt || null,
+    draftScore: eg?.draftScore ?? null,
+    draftComment: eg?.draftComment || '',
+    confirmedScore: eg?.confirmedScore ?? null,
+    confirmedComment: eg?.confirmedComment || '',
+    confirmedBy: eg?.confirmedBy || '',
+    confirmedAt: eg?.confirmedAt || null,
+    published: isEssayGradeFinal(eg),
+    publishedAt: eg?.publishedAt || null,
+    hideMarks: Boolean(eg?.hideMarks),
+    history: Array.isArray(eg?.history) ? eg.history : [],
   };
-  await dbUpdateAttempt(attempt.id, { essayGrades });
-  return { ok: true, essayGrade: essayGrades[qId] };
 }
 
-export async function confirmEssayGrade({ attemptId, qId, confirmedScore, confirmedComment = '', confirmedBy = 'admin' }) {
+async function listSubmittedAttemptsOfExam(examId) {
+  const all = await dbListAttemptsForExam(examId);
+  return all.filter((a) => a.status === 'submitted');
+}
+
+export async function getEssayGradingList(examId, { withImages = true } = {}) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const essayQuestions = listEssayQuestionsOfExam(exam);
+  const submitted = await listSubmittedAttemptsOfExam(examId);
+  const attempts = submitted.map((att) => ({
+    attemptId: att.id,
+    studentId: att.studentId,
+    studentName: att.studentName,
+    className: att.className,
+    score: att.score,
+    total: att.total,
+    submittedAt: att.submittedAt || null,
+    items: essayQuestions.map((eq) => buildEssayItem(att, eq, { withImages })),
+  }));
+  const summary = { total: 0, none: 0, draft: 0, approved: 0, published: 0 };
+  attempts.forEach((a) => a.items.forEach((it) => { summary.total += 1; summary[it.status] += 1; }));
+  return { ok: true, exam: sanitizeExamMeta(exam), essayQuestions, attempts, summary };
+}
+
+export async function getEssayAttemptDetail({ examId, attemptId }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt || attempt.examId !== examId) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const essayQuestions = listEssayQuestionsOfExam(exam);
+  return {
+    ok: true,
+    attempt: {
+      attemptId: attempt.id,
+      studentId: attempt.studentId,
+      studentName: attempt.studentName,
+      className: attempt.className,
+      score: attempt.score,
+      total: attempt.total,
+      items: essayQuestions.map((eq) => buildEssayItem(attempt, eq, { withImages: true })),
+    },
+  };
+}
+
+// Dùng cho AI chấm 1 câu của 1 bài (không tải cả lớp).
+export async function getEssayItemForGrading({ examId, attemptId, qId }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt || (examId && attempt.examId !== examId)) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const eq = listEssayQuestionsOfExam(exam).find((e) => e.qId === qId);
+  if (!eq) return { ok: false, status: 404, message: 'Không tìm thấy câu tự luận.' };
+  return { ok: true, exam, attempt, item: buildEssayItem(attempt, eq, { withImages: true }) };
+}
+
+function findEssayMaxPoints(exam, qId) {
+  const eq = listEssayQuestionsOfExam(exam).find((e) => e.qId === qId);
+  return eq ? Number(eq.maxPoints) : null;
+}
+
+export async function saveEssayAiProposal({ attemptId, qId, aiSuggestedScore, aiSuggestedComment, aiSteps = null, by = 'AI' }) {
   const attempt = await dbFindAttemptById(attemptId);
   if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
   const exam = await dbGetExamById(attempt.examId);
   if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+  const maxPts = findEssayMaxPoints(exam, qId) ?? 1;
+  const imageCount = getAttemptEssayImages(attempt, qId).length;
+  const essayGrades = { ...(attempt.essayGrades || {}) };
+  const eg = { ...(essayGrades[qId] || {}) };
+  eg.aiSuggestedScore = hasFiniteNumber(aiSuggestedScore) ? Number(aiSuggestedScore) : null;
+  eg.aiSuggestedComment = String(aiSuggestedComment || '');
+  eg.aiSteps = sanitizeEssaySteps(aiSteps, maxPts, imageCount);
+  eg.aiGradedAt = Date.now();
+  pushEssayHistory(eg, { action: 'ai', by, score: eg.aiSuggestedScore });
+  essayGrades[qId] = eg;
+  await dbUpdateAttempt(attempt.id, { essayGrades });
+  return { ok: true, essayGrade: eg };
+}
 
-  let maxPts = 1;
-  let essayIdx = 0;
-  (exam.questions || []).forEach((q, idx) => {
-    if (q.id === qId) maxPts = getQuestionMaxPoints(q, exam, idx, essayIdx);
-    if (q.type === 'essay') essayIdx += 1;
-  });
+export async function saveEssayDraft({ attemptId, qId, draftScore, draftComment = '', blank = false, hideMarks, by = 'admin' }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+  const maxPts = findEssayMaxPoints(exam, qId);
+  if (maxPts === null) return { ok: false, status: 404, message: 'Không tìm thấy câu tự luận.' };
+  const essayGrades = { ...(attempt.essayGrades || {}) };
+  const eg = { ...(essayGrades[qId] || {}) };
+  if (blank) {
+    eg.blank = true;
+    eg.draftScore = 0;
+    eg.draftComment = String(draftComment || 'Bài trắng / không có bài làm cho câu này.');
+  } else {
+    const n = Number(draftScore);
+    if (!Number.isFinite(n) || n < 0 || n > maxPts) {
+      return { ok: false, status: 400, message: `Điểm nháp phải từ 0 đến ${maxPts}.` };
+    }
+    eg.blank = false;
+    eg.draftScore = Math.round(n * 100) / 100;
+    eg.draftComment = String(draftComment || '');
+  }
+  if (hideMarks !== undefined) eg.hideMarks = Boolean(hideMarks);
+  pushEssayHistory(eg, { action: blank ? 'blank' : 'draft', by, score: eg.draftScore });
+  essayGrades[qId] = eg;
+  await dbUpdateAttempt(attempt.id, { essayGrades });
+  return { ok: true, essayGrade: eg, status: getEssayGradeStatus(eg) };
+}
+
+function applyEssayApproval(eg, score, comment, by) {
+  const wasFinal = isEssayGradeFinal(eg);
+  eg.confirmedScore = Math.round(Number(score) * 100) / 100;
+  eg.confirmedComment = String(comment || '');
+  eg.confirmedBy = by;
+  eg.confirmedAt = Date.now();
+  // Đã công bố trước đó thì sửa điểm có hiệu lực ngay; còn lại chờ GV bấm Công bố.
+  eg.published = wasFinal;
+  pushEssayHistory(eg, { action: 'approve', by, score: eg.confirmedScore });
+  return eg;
+}
+
+export async function confirmEssayGrade({ attemptId, qId, confirmedScore, confirmedComment = '', confirmedBy = 'admin', hideMarks }) {
+  const attempt = await dbFindAttemptById(attemptId);
+  if (!attempt) return { ok: false, status: 404, message: 'Không tìm thấy bài làm.' };
+  const exam = await dbGetExamById(attempt.examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề.' };
+  const maxPts = findEssayMaxPoints(exam, qId);
+  if (maxPts === null) return { ok: false, status: 404, message: 'Không tìm thấy câu tự luận.' };
 
   const numScore = Number(confirmedScore);
-  if (!Number.isFinite(numScore) || numScore < 0 || numScore > maxPts) {
+  if (confirmedScore === '' || confirmedScore === null || !Number.isFinite(numScore) || numScore < 0 || numScore > maxPts) {
     return { ok: false, status: 400, message: `Điểm xác nhận phải từ 0 đến ${maxPts}.` };
   }
-  const roundedScore = Math.round(numScore * 100) / 100;
   const essayGrades = { ...(attempt.essayGrades || {}) };
-  const prev = essayGrades[qId] || {};
-  essayGrades[qId] = {
-    ...prev,
-    confirmedScore: roundedScore,
-    confirmedComment: String(confirmedComment || ''),
-    confirmedBy,
-    confirmedAt: Date.now(),
-  };
+  const eg = { ...(essayGrades[qId] || {}) };
+  if (hideMarks !== undefined) eg.hideMarks = Boolean(hideMarks);
+  applyEssayApproval(eg, numScore, confirmedComment, confirmedBy);
+  essayGrades[qId] = eg;
 
   attempt.essayGrades = essayGrades;
   const evalRes = evaluateAttemptQuestions(exam, attempt);
@@ -2682,12 +2843,84 @@ export async function confirmEssayGrade({ attemptId, qId, confirmedScore, confir
 
   return {
     ok: true,
-    essayGrade: essayGrades[qId],
+    essayGrade: eg,
+    status: getEssayGradeStatus(eg),
     score: evalRes.finalScore,
     total: evalRes.total,
     score10: evalRes.score10,
     essayPending: evalRes.essayPending,
   };
+}
+
+// Duyệt hàng loạt: lấy điểm nháp GV (ưu tiên) hoặc điểm AI đề xuất cho các câu chưa duyệt.
+export async function approveEssayGradesBulk({ examId, qId = '', attemptIds = null, by = 'admin' }) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const essayQuestions = listEssayQuestionsOfExam(exam).filter((eq) => !qId || eq.qId === qId);
+  const idFilter = Array.isArray(attemptIds) && attemptIds.length ? new Set(attemptIds.map(String)) : null;
+  const attempts = (await listSubmittedAttemptsOfExam(examId)).filter((a) => !idFilter || idFilter.has(a.id));
+  let approved = 0;
+  let skipped = 0;
+  for (const att of attempts) {
+    const essayGrades = { ...(att.essayGrades || {}) };
+    let changed = false;
+    for (const eq of essayQuestions) {
+      const eg = { ...(essayGrades[eq.qId] || {}) };
+      if (hasFiniteNumber(eg.confirmedScore)) continue;
+      let score = null;
+      let comment = '';
+      if (eg.blank) { score = 0; comment = eg.draftComment || 'Bài trắng.'; }
+      else if (hasFiniteNumber(eg.draftScore)) { score = Number(eg.draftScore); comment = eg.draftComment || eg.aiSuggestedComment || ''; }
+      else if (hasFiniteNumber(eg.aiSuggestedScore)) { score = Number(eg.aiSuggestedScore); comment = eg.aiSuggestedComment || ''; }
+      if (score === null) { skipped += 1; continue; }
+      score = Math.max(0, Math.min(Number(eq.maxPoints), score));
+      applyEssayApproval(eg, score, comment, by);
+      essayGrades[eq.qId] = eg;
+      approved += 1;
+      changed = true;
+    }
+    if (changed) {
+      att.essayGrades = essayGrades;
+      const evalRes = evaluateAttemptQuestions(exam, att);
+      await dbUpdateAttempt(att.id, { essayGrades, score: evalRes.finalScore, total: evalRes.total });
+    }
+  }
+  return { ok: true, approved, skipped };
+}
+
+// Công bố: HS chỉ thấy điểm tự luận (và tổng điểm mới) sau bước này.
+export async function publishEssayGrades({ examId, attemptIds = null, by = 'admin' }) {
+  const exam = await dbGetExamById(examId);
+  if (!exam) return { ok: false, status: 404, message: 'Không tìm thấy đề kiểm tra.' };
+  const essayQuestions = listEssayQuestionsOfExam(exam);
+  const idFilter = Array.isArray(attemptIds) && attemptIds.length ? new Set(attemptIds.map(String)) : null;
+  const attempts = (await listSubmittedAttemptsOfExam(examId)).filter((a) => !idFilter || idFilter.has(a.id));
+  let publishedItems = 0;
+  let publishedStudents = 0;
+  let notReadyItems = 0;
+  for (const att of attempts) {
+    const essayGrades = { ...(att.essayGrades || {}) };
+    let changed = false;
+    for (const eq of essayQuestions) {
+      const eg = essayGrades[eq.qId] ? { ...essayGrades[eq.qId] } : null;
+      if (!eg || !hasFiniteNumber(eg.confirmedScore)) { notReadyItems += 1; continue; }
+      if (eg.published === false) {
+        eg.published = true;
+        eg.publishedAt = Date.now();
+        pushEssayHistory(eg, { action: 'publish', by, score: Number(eg.confirmedScore) });
+        essayGrades[eq.qId] = eg;
+        publishedItems += 1;
+        changed = true;
+      }
+    }
+    if (changed) {
+      publishedStudents += 1;
+      att.essayGrades = essayGrades;
+      const evalRes = evaluateAttemptQuestions(exam, att);
+      await dbUpdateAttempt(att.id, { essayGrades, score: evalRes.finalScore, total: evalRes.total });
+    }
+  }
+  return { ok: true, publishedItems, publishedStudents, notReadyItems };
 }
 
 // =========================================================================
