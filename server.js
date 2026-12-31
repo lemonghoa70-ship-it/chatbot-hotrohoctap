@@ -69,6 +69,11 @@ import {
   getEssayGradingList,
   saveEssayAiProposal,
   confirmEssayGrade,
+  getEssayAttemptDetail,
+  getEssayItemForGrading,
+  saveEssayDraft,
+  approveEssayGradesBulk,
+  publishEssayGrades,
   computeStudentMasteryReport,
   computeClassMasteryMatrix,
   getExamLeaderboard,
@@ -328,12 +333,16 @@ function buildOfficialGlossaryLine(grade, text, lang) {
   return `\nUse these official terms: ${terms.map((t) => `${t.en} = ${t.vi}`).join('; ')}.`;
 }
 
-async function runGradeScopeGuard({ grade, question = '', generateFn, endpoint = '/api/chat' }) {
+async function runGradeScopeGuard({ grade, question = '', generateFn, endpoint = '/api/chat', allowRetry = null }) {
   const g = parseScopeGrade(grade);
   const firstRes = await generateFn(null);
   const check1 = checkGradeViolation(g, firstRes?.text || '', question);
   if (check1.ok) {
     return { ...firstRes, retried: false, violatedAfterRetry: false, violations: [] };
+  }
+  if (typeof allowRetry === 'function' && !allowRetry()) {
+    // Không đủ thời gian sinh lại: giữ kết quả, gắn lưu ý kiến thức lớp trên.
+    return { ...firstRes, retried: false, violatedAfterRetry: true, violations: check1.violations };
   }
   const retryInstruction = buildRetryInstruction(g, check1.violations);
   const secondRes = await generateFn(retryInstruction);
@@ -536,7 +545,7 @@ function buildGenerationConfig(baseConfig, includeThinking = true) {
   return cfg;
 }
 
-async function executeGeminiSingleCall({ endpointName, model, keyToUse, keyIndex, systemInstructionText, contents, generationConfig }) {
+async function executeGeminiSingleCall({ endpointName, model, keyToUse, keyIndex, systemInstructionText, contents, generationConfig, timeoutMs = 18000 }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   let useThinking = true;
 
@@ -547,7 +556,7 @@ async function executeGeminiSingleCall({ endpointName, model, keyToUse, keyIndex
         'Content-Type': 'application/json',
         'x-goog-api-key': keyToUse,
       },
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(Math.max(5000, timeoutMs)),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstructionText }] },
         contents,
@@ -582,7 +591,9 @@ async function executeGeminiSingleCall({ endpointName, model, keyToUse, keyIndex
   }
 }
 
-async function executeGeminiWithRotation({ endpointName, keys, systemInstructionText, contents, generationConfig }) {
+// timeoutMs: thời gian chờ mỗi lượt gọi (mặc định 18 giây; bài chấm ảnh cần lâu hơn).
+// deadlineAt: mốc thời gian (ms) phải dừng thử để không vượt giới hạn 60 giây của Vercel.
+async function executeGeminiWithRotation({ endpointName, keys, systemInstructionText, contents, generationConfig, timeoutMs = 18000, deadlineAt = 0 }) {
   const modelChain = await getModelFallbackChain(keys);
   const startKey = requestCounter % keys.length;
   requestCounter = (requestCounter + 1) % 1000000;
@@ -601,6 +612,16 @@ async function executeGeminiWithRotation({ endpointName, keys, systemInstruction
       let retried503 = 0;
 
       while (true) {
+        let callTimeout = timeoutMs;
+        if (deadlineAt) {
+          const remaining = deadlineAt - Date.now();
+          if (remaining < 8000) {
+            const tErr = lastError || new Error('Hết thời gian chờ AI (deadline).');
+            if (!tErr.name || tErr.name === 'Error') tErr.name = 'TimeoutError';
+            throw tErr;
+          }
+          callTimeout = Math.min(timeoutMs, remaining - 2000);
+        }
         try {
           const first = await executeGeminiSingleCall({
             endpointName,
@@ -610,6 +631,7 @@ async function executeGeminiWithRotation({ endpointName, keys, systemInstruction
             systemInstructionText,
             contents,
             generationConfig,
+            timeoutMs: callTimeout,
           });
 
           let fullText = first.text;
@@ -632,6 +654,7 @@ async function executeGeminiWithRotation({ endpointName, keys, systemInstruction
               systemInstructionText,
               contents: contContents,
               generationConfig,
+              timeoutMs,
             });
             fullText += nextPart.text;
             finalReason = nextPart.finishReason;
@@ -652,8 +675,16 @@ async function executeGeminiWithRotation({ endpointName, keys, systemInstruction
             keyBadCooldowns.set(keyIndex, Date.now() + 10 * 60 * 1000);
             break;
           }
-          if (status === 429 || err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(String(err.message || ''))) {
+          const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError' || /timeout|aborted/i.test(String(err.message || ''));
+          if (status === 429) {
             pairCooldowns.set(`${keyIndex}:${model}`, Date.now() + 60 * 1000);
+            break;
+          }
+          if (isTimeout) {
+            // Quá giờ thường do bài nặng chứ không do key hỏng: chỉ tạm nghỉ ngắn để lần Thử lại vẫn gọi được.
+            pairCooldowns.set(`${keyIndex}:${model}`, Date.now() + 10 * 1000);
+            err.isTimeout = true;
+            if (deadlineAt && deadlineAt - Date.now() < 8000) throw err;
             break;
           }
           if (status === 503 && retried503 < 2) {
@@ -1020,6 +1051,8 @@ VIETNAMESE HINT TRIGGERED (ACTIVE NOW):
 }
 
 // 5. HÀM GỌI GEMINI MULTIMODAL API (HỖ TRỢ KEY ROTATION VÀ FAILOVER)
+const GRADE_IMAGE_BUDGET_MS = 52000; // Vercel cho tối đa 60 giây mỗi lượt
+
 export async function callGeminiApi({ imageBase64, mimeType = 'image/png', studentNote, mode = 'tutor', grade = 'Toán 9', lang = 'vi', teacherGender = 'co', apiKey }) {
   const keys = apiKey ? [apiKey] : getApiKeys();
   if (keys.length === 0) {
@@ -1049,28 +1082,55 @@ status, ocr_summary, good_points, first_error_step, error_reason, hint_level_1, 
 Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi của học sinh (ví dụ: Dòng 1: $...$ \n Dòng 2: $...$).
 `.trim();
 
-  const contents = normalizeContents([], userPrompt, { mimeType, data: cleanBase64 });
+  const contents = normalizeContents([], userPrompt + `
+GIỚI HẠN ĐỘ DÀI (để phản hồi nhanh): Nếu ảnh có nhiều bài, chỉ chấm bài mà học sinh ghi chú; nếu không có ghi chú thì chấm bài đầu tiên (đủ các ý a, b, c... của bài đó) và nhắc em gửi các bài còn lại ở ảnh khác. Mỗi trường viết ngắn gọn; full_solution trình bày đủ bước nhưng không giải thích dài dòng.`, { mimeType, data: cleanBase64 });
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + GRADE_IMAGE_BUDGET_MS;
+  const parseGradingJson = (raw) => {
+    const cleaned = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    try { return JSON.parse(cleaned); } catch {}
+    const a = cleaned.indexOf('{');
+    const b = cleaned.lastIndexOf('}');
+    if (a >= 0 && b > a) {
+      try { return JSON.parse(cleaned.slice(a, b + 1)); } catch {}
+    }
+    const e = new Error('GRADE_JSON_INVALID: AI trả lời bị cắt hoặc sai định dạng JSON.');
+    e.code = 'GRADE_JSON_INVALID';
+    throw e;
+  };
   const guardOutcome = await runGradeScopeGuard({
     grade,
     question: studentNote || '',
     endpoint: '/api/grade',
+    allowRetry: () => deadlineAt - Date.now() > 25000,
     generateFn: async (retryInstruction) => {
       const effectiveSys = retryInstruction ? `${sysInstruction}\n\n${retryInstruction}` : sysInstruction;
-      const { text } = await executeGeminiWithRotation({
-        endpointName: '/api/grade',
-        keys,
-        systemInstructionText: effectiveSys,
-        contents,
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 8192,
-          thinkingConfig: { thinkingBudget: 512 },
-          responseMimeType: 'application/json',
-          responseSchema: GRADING_RESPONSE_SCHEMA,
-        },
-      });
-      const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-      const parsedObj = JSON.parse(cleaned);
+      const callOnce = async (extraNote = '') => {
+        const { text } = await executeGeminiWithRotation({
+          endpointName: '/api/grade',
+          keys,
+          systemInstructionText: extraNote ? `${effectiveSys}\n\n${extraNote}` : effectiveSys,
+          contents,
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 12288,
+            thinkingConfig: { thinkingBudget: 512 },
+            responseMimeType: 'application/json',
+            responseSchema: GRADING_RESPONSE_SCHEMA,
+          },
+          timeoutMs: 40000,
+          deadlineAt,
+        });
+        return parseGradingJson(text);
+      };
+      let parsedObj;
+      try {
+        parsedObj = await callOnce();
+      } catch (e) {
+        if (e.code !== 'GRADE_JSON_INVALID' || deadlineAt - Date.now() < 20000) throw e;
+        recordGeminiError({ endpoint: '/api/grade', status: 'JSON_INVALID', keyIndex: null, message: 'Phản hồi chấm ảnh bị cắt/sai JSON, đã thử lại bản ngắn gọn.' });
+        parsedObj = await callOnce('Trả lời THẬT NGẮN GỌN: mỗi trường tối đa 6 dòng, chỉ chấm 1 bài.');
+      }
       const checkText = isTutor
         ? [parsedObj.first_error_step, parsedObj.error_reason, parsedObj.hint_level_1, parsedObj.hint_level_2].filter(Boolean).join('\n')
         : [parsedObj.error_reason, parsedObj.hint_level_1, parsedObj.hint_level_2, parsedObj.full_solution].filter(Boolean).join('\n');
@@ -1103,7 +1163,7 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
     };
     const stuVal = extractFinalVal(verified.ocr_summary);
     const solVal = extractFinalVal(verified.full_solution);
-    if (stuVal && solVal && stuVal !== solVal) {
+    if (stuVal && solVal && stuVal !== solVal && deadlineAt - Date.now() > 20000) {
       try {
         const recheck = await executeGeminiWithRotation({
           endpointName: '/api/grade',
@@ -1120,6 +1180,8 @@ Trong ocr_summary, hãy xuống dòng rõ ràng từng bước biến đổi c�
             responseMimeType: 'application/json',
             responseSchema: GRADING_RESPONSE_SCHEMA,
           },
+          timeoutMs: 20000,
+          deadlineAt,
         });
         const reCleaned = String(recheck.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
         const reParsed = JSON.parse(reCleaned);
@@ -3919,7 +3981,16 @@ export async function handleRequest(req, res) {
       }
       if (req.method === 'GET' && pathname === '/api/admin/exams/essay-queue') {
         const examId = String(parsedUrl.query?.exam_id || '').trim();
-        const r = await getEssayGradingList(examId);
+        const lite = String(parsedUrl.query?.lite || '') === '1';
+        const r = await getEssayGradingList(examId, { withImages: !lite });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'GET' && pathname === '/api/admin/exams/essay-attempt') {
+        const r = await getEssayAttemptDetail({
+          examId: String(parsedUrl.query?.exam_id || '').trim(),
+          attemptId: String(parsedUrl.query?.attempt_id || '').trim(),
+        });
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
       }
@@ -3928,66 +3999,81 @@ export async function handleRequest(req, res) {
         const attemptId = String(body.attempt_id || '').trim();
         const qId = String(body.q_id || '').trim();
         const examId = String(body.exam_id || '').trim();
-        const queue = await getEssayGradingList(examId);
-        if (!queue.ok) return sendJson(res, queue.status || 400, queue);
-        const att = queue.attempts.find((a) => a.attemptId === attemptId);
-        const item = att?.items?.find((it) => it.qId === qId);
-        if (!item) return sendJson(res, 404, { ok: false, message: 'Không tìm thấy câu tự luận của học sinh.' });
+        const found = await getEssayItemForGrading({ examId, attemptId, qId });
+        if (!found.ok) return sendJson(res, found.status || 400, found);
+        const item = found.item;
+        if (body.skip_if_graded && (item.status !== 'none')) {
+          return sendJson(res, 200, { ok: true, skipped: true, status: item.status });
+        }
         if (!item.images || !item.images.length) {
           const r = await saveEssayAiProposal({
             attemptId,
             qId,
             aiSuggestedScore: 0,
-            aiSuggestedComment: 'Học sinh chưa tải ảnh bài làm tự luận.',
+            aiSuggestedComment: 'Học sinh chưa tải ảnh bài làm tự luận (có thể là bài trắng).',
+            aiSteps: [],
           });
-          return sendJson(res, 200, { ok: true, ...r.essayGrade });
+          return sendJson(res, 200, { ok: true, noImage: true, ...r.essayGrade });
         }
 
         const maxPts = Number(item.maxPoints || 1);
-        const gradeNum = Number(queue.exam?.grade || 9);
-        const apiKey = body.api_key || (getApiKeys()[0] || null);
-        if (!apiKey) {
+        const gradeNum = Number(found.exam?.grade || 9);
+        const apiKeys = body.api_key ? [body.api_key] : getApiKeys();
+        if (!apiKeys.length) {
           return sendJson(res, 400, { ok: false, message: 'Chưa cấu hình Gemini API key để AI chấm tự luận.' });
         }
         try {
           const parts = [];
-          for (const imgUrl of item.images.slice(0, 4)) {
+          const usedImages = item.images.slice(0, 4);
+          usedImages.forEach((imgUrl, idx) => {
             const m = String(imgUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
             if (m) {
+              parts.push({ text: `Ảnh số ${idx} (image=${idx}):` });
               parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
             }
+          });
+          if (!parts.length) {
+            return sendJson(res, 400, { ok: false, message: 'Ảnh bài làm không đọc được (không phải ảnh tải trực tiếp).' });
           }
           const promptText = [
             `Bạn là giáo viên Toán lớp ${gradeNum} (SGK Kết nối tri thức). Chỉ dùng kiến thức Toán lớp ${gradeNum} trở xuống.`,
             `Đề câu tự luận (tối đa ${maxPts} điểm): ${item.prompt}`,
-            `Hướng dẫn chấm của giáo viên: ${item.gradingGuide || 'Chấm theo các bước hợp lý của học sinh.'}`,
-            `Hãy đọc ảnh bài làm của học sinh, đối chiếu từng bước với hướng dẫn chấm, nêu nhận xét từng bước (nếu có bước tính/biến đổi sai thì chỉ rõ dòng sai) và đề xuất tổng điểm (bước 0.25, trong khoảng 0 đến ${maxPts}).`,
-            `Trả về JSON dạng: {"suggestedScore": <số>, "comment": "<nhận xét từng bước>"}`,
+            `Hướng dẫn chấm của giáo viên: ${item.gradingGuide || 'Chấm theo các bước hợp lý của học sinh, mỗi bước đúng 0,25 điểm.'}`,
+            `Hãy đọc ảnh bài làm viết tay của học sinh, đối chiếu từng bước với hướng dẫn chấm. Nếu bài trắng hoặc không liên quan đến đề thì cho 0 điểm và nói rõ.`,
+            `Với mỗi bước, cho biết điểm đạt được (bội của 0.25), bước đó đúng hay sai, và vị trí ước lượng của dòng đó trên ảnh: image là số thứ tự ảnh, y là vị trí theo chiều dọc từ 0 (mép trên) đến 1 (mép dưới), x là vị trí theo chiều ngang từ 0 đến 1 (thường đặt ở cuối dòng).`,
+            `Tổng điểm các bước phải bằng suggestedScore và trong khoảng 0 đến ${maxPts}.`,
+            `Chỉ trả về JSON, không thêm chữ khác: {"suggestedScore": <số>, "comment": "<nhận xét ngắn, chỉ rõ dòng sai nếu có>", "steps": [{"step": "<mô tả bước>", "points": <số>, "ok": true, "image": 0, "x": 0.85, "y": 0.2}]}`,
           ].join('\n');
           parts.push({ text: promptText });
+          const essayDeadlineAt = Date.now() + 52000;
           const guarded = await runGradeScopeGuard({
             grade: `Toán ${gradeNum}`,
             question: item.prompt,
             endpoint: '/api/admin/exams/grade-essay-ai',
+            allowRetry: () => essayDeadlineAt - Date.now() > 25000,
             generateFn: async (retryInstruction) => {
               return await executeGeminiWithRotation({
                 endpointName: '/api/admin/exams/grade-essay-ai',
-                keys: [apiKey],
-                systemInstructionText: retryInstruction || `Chấm bài tự luận Toán lớp ${gradeNum} theo hướng dẫn chấm.`,
+                keys: apiKeys,
+                systemInstructionText: retryInstruction || `Chấm bài tự luận Toán lớp ${gradeNum} theo hướng dẫn chấm. Trả lời bằng JSON hợp lệ.`,
                 contents: [{ role: 'user', parts }],
-                generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+                generationConfig: { temperature: 0.2, maxOutputTokens: 3072 },
+                timeoutMs: 40000,
+                deadlineAt: essayDeadlineAt,
               });
             },
           });
           const rawText = String(guarded.text || '');
           let suggestedScore = 0;
           let comment = rawText.trim();
+          let steps = [];
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             try {
               const parsed = JSON.parse(jsonMatch[0]);
               if (Number.isFinite(Number(parsed.suggestedScore))) suggestedScore = Number(parsed.suggestedScore);
               if (parsed.comment) comment = String(parsed.comment).trim();
+              if (Array.isArray(parsed.steps)) steps = parsed.steps;
             } catch {}
           }
           suggestedScore = Math.max(0, Math.min(maxPts, Math.round(suggestedScore * 4) / 4));
@@ -4001,11 +4087,26 @@ export async function handleRequest(req, res) {
             qId,
             aiSuggestedScore: suggestedScore,
             aiSuggestedComment: finalComment,
+            aiSteps: steps,
           });
           return sendJson(res, 200, { ok: true, ...saved.essayGrade });
         } catch (err) {
           return sendJson(res, 500, { ok: false, message: err?.message || 'Lỗi khi AI đọc ảnh tự luận.' });
         }
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-draft') {
+        const body = await readRequestBody(req);
+        const r = await saveEssayDraft({
+          attemptId: String(body.attempt_id || ''),
+          qId: String(body.q_id || ''),
+          draftScore: body.score,
+          draftComment: body.comment || '',
+          blank: Boolean(body.blank),
+          hideMarks: body.hide_marks === undefined ? undefined : Boolean(body.hide_marks),
+          by: auth.profile?.full_name || 'admin',
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
       }
       if (req.method === 'POST' && pathname === '/api/admin/exams/confirm-essay') {
         const body = await readRequestBody(req);
@@ -4015,6 +4116,28 @@ export async function handleRequest(req, res) {
           confirmedScore: body.confirmed_score,
           confirmedComment: body.confirmed_comment || '',
           confirmedBy: auth.profile?.full_name || 'admin',
+          hideMarks: body.hide_marks === undefined ? undefined : Boolean(body.hide_marks),
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-approve-bulk') {
+        const body = await readRequestBody(req);
+        const r = await approveEssayGradesBulk({
+          examId: String(body.exam_id || ''),
+          qId: String(body.q_id || ''),
+          attemptIds: Array.isArray(body.attempt_ids) ? body.attempt_ids : null,
+          by: auth.profile?.full_name || 'admin',
+        });
+        if (!r.ok) return sendJson(res, r.status || 400, r);
+        return sendJson(res, 200, r);
+      }
+      if (req.method === 'POST' && pathname === '/api/admin/exams/essay-publish') {
+        const body = await readRequestBody(req);
+        const r = await publishEssayGrades({
+          examId: String(body.exam_id || ''),
+          attemptIds: Array.isArray(body.attempt_ids) ? body.attempt_ids : null,
+          by: auth.profile?.full_name || 'admin',
         });
         if (!r.ok) return sendJson(res, r.status || 400, r);
         return sendJson(res, 200, r);
@@ -4059,12 +4182,26 @@ export async function handleRequest(req, res) {
           });
           return sendJson(res, 200, { ...result, source: 'gemini_api' });
         } catch (geminiError) {
+          const gMsg = String(geminiError?.message || '');
+          const isTooHeavy = geminiError?.isTimeout || geminiError?.name === 'TimeoutError' || geminiError?.name === 'AbortError'
+            || geminiError?.code === 'GRADE_JSON_INVALID' || /timeout|aborted|deadline/i.test(gMsg);
+          const isQuota = geminiError?.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(gMsg);
+          if (geminiError?.code === 'GRADE_JSON_INVALID') {
+            recordGeminiError({ endpoint: '/api/grade', status: 'JSON_INVALID', keyIndex: null, message: gMsg.slice(0, 200) });
+          }
           return sendJson(res, 503, {
             ok: false,
             error: 'GEMINI_UNAVAILABLE',
-            message_vi: 'Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!',
-            message_en: 'The AI teacher is busy, please try again in a few minutes!',
-            detail: geminiError.message,
+            reason: isTooHeavy && !isQuota ? 'IMAGE_TOO_HEAVY' : (isQuota ? 'QUOTA' : 'OTHER'),
+            message_vi: isTooHeavy && !isQuota
+              ? 'Ảnh có nhiều nội dung nên Thầy/Cô AI đọc chưa kịp. Em chụp gần và rõ, mỗi ảnh một bài (hoặc ghi "Câu a" vào ô nhập) rồi gửi lại nhé!'
+              : (isQuota
+                ? 'Thầy/Cô AI đang có nhiều bạn hỏi cùng lúc (hết lượt tạm thời), em thử lại sau ít phút nhé!'
+                : 'Thầy/Cô AI đang bận, em thử lại sau ít phút nhé!'),
+            message_en: isTooHeavy && !isQuota
+              ? 'The photo has too much content for the AI teacher to read in time. Take a close, clear photo of one exercise at a time and send it again!'
+              : 'The AI teacher is busy, please try again in a few minutes!',
+            detail: gMsg,
             recent_errors: geminiErrorLogs.slice(0, 5),
           });
         }
