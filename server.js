@@ -139,6 +139,17 @@ async function requireAdminAuth(req, res) {
   return auth;
 }
 
+// Cầu nối dịch tự động nội dung bài giảng HTML (chỉ tiếng Việt) sang tiếng Anh khi học sinh chọn English/Song ngữ.
+const LECTURE_TRANSLATE_BRIDGE = "(function () {\n  if (window.__aiTrBridge) return;\n  window.__aiTrBridge = true;\n  var GRADE = Number(window.__LEC_GRADE__ || 0) || 0;\n  var VI_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;\n  var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, CODE: 1, PRE: 1, INPUT: 1, SELECT: 1, OPTION: 1, IFRAME: 1, CANVAS: 1 };\n  var INLINE_TAGS = { B: 1, I: 1, U: 1, EM: 1, STRONG: 1, SPAN: 1, SUP: 1, SUB: 1, BR: 1, SMALL: 1, MARK: 1, A: 1, LABEL: 1, IMG: 1, TSPAN: 1, KBD: 1, VAR: 1, S: 1 };\n  var CACHE_KEY = 'ai_tr_cache_v1';\n  var lang = 'vi';\n  try {\n    var qp = new URLSearchParams(location.search).get('lang');\n    if (qp === 'en' || qp === 'bi') lang = qp;\n  } catch (e) {}\n  var memCache = {};\n  try { memCache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (e) { memCache = {}; }\n  var originals = new WeakMap();\n  var doneUnits = new WeakSet();\n  var doneTexts = new WeakSet();\n  var applying = false;\n  var pending = false;\n  var inflight = 0;\n  var badge = null;\n\n  function saveCache() {\n    try {\n      var keys = Object.keys(memCache);\n      if (keys.length > 1500) {\n        keys.slice(0, keys.length - 1200).forEach(function (k) { delete memCache[k]; });\n      }\n      localStorage.setItem(CACHE_KEY, JSON.stringify(memCache));\n    } catch (e) {}\n  }\n\n  function isMath(el) {\n    return !!(el && el.closest && el.closest('.katex, .katex-display, mjx-container, .MathJax, math, [data-no-translate], [contenteditable=\"true\"]'));\n  }\n\n  function isHidden(el) {\n    if (!el || !el.getClientRects) return false;\n    if (el.closest && el.closest('[aria-hidden=\"true\"]') && !el.closest('svg')) return true;\n    return false;\n  }\n\n  // Bỏ dấu ` thừa do Markdown (vd: \"Dấu `–`\") trong chữ thường của bài giảng.\n  function cleanBackticks(root) {\n    var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, null);\n    var n;\n    while ((n = w.nextNode())) {\n      if (n.nodeValue && n.nodeValue.indexOf('`') >= 0) {\n        var p = n.parentElement;\n        if (!p || SKIP_TAGS[p.tagName] || isMath(p)) continue;\n        n.nodeValue = n.nodeValue.replace(/`/g, '');\n      }\n    }\n  }\n\n  function unitTemplate(el) {\n    var parts = [];\n    var nodes = [];\n    var hasVi = false;\n    for (var i = 0; i < el.childNodes.length; i++) {\n      var c = el.childNodes[i];\n      if (c.nodeType === 3) {\n        parts.push(c.nodeValue);\n        if (VI_RE.test(c.nodeValue)) hasVi = true;\n      } else if (c.nodeType === 1) {\n        if (c.classList && c.classList.contains('ai-tr-bi')) continue;\n        if (!INLINE_TAGS[c.tagName.toUpperCase()] && !isMath(c) && !(c.classList && (c.classList.contains('katex') || c.classList.contains('katex-display')))) return null;\n        nodes.push(c);\n        parts.push('[[' + (nodes.length - 1) + ']]');\n      }\n    }\n    var tpl = parts.join('').replace(/\\s+/g, ' ').trim();\n    if (!hasVi || !tpl || tpl.length > 1400) return null;\n    return { tpl: tpl, nodes: nodes };\n  }\n\n  function collectUnits() {\n    var out = [];\n    var seen = new Set();\n    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);\n    var n;\n    while ((n = w.nextNode())) {\n      if (!n.nodeValue || !VI_RE.test(n.nodeValue)) continue;\n      var el = n.parentElement;\n      if (!el || SKIP_TAGS[el.tagName.toUpperCase()] || isMath(el) || isHidden(el)) continue;\n      if (el.closest('#ai-tr-badge, .ai-tr-bi')) continue;\n      if (seen.has(el) || doneUnits.has(el)) continue;\n      if (lang === 'bi' && INLINE_TAGS[el.tagName.toUpperCase()]) {\n        var anc = el.parentElement, inDone = false;\n        while (anc) { if (doneUnits.has(anc) || seen.has(anc)) { inDone = true; break; } anc = anc.parentElement; }\n        if (inDone) continue;\n      }\n      seen.add(el);\n      var t = unitTemplate(el);\n      if (!t) {\n        // Phần tử có con dạng khối: dịch riêng từng đoạn chữ.\n        if (doneTexts.has(n)) { seen.delete(el); continue; }\n        t = { tpl: n.nodeValue.replace(/\\s+/g, ' ').trim(), nodes: [], textNode: n };\n        if (!t.tpl) continue;\n        seen.delete(el);\n      }\n      t.el = el;\n      out.push(t);\n    }\n    return out;\n  }\n\n  function buildNodes(text, tokenNodes, clone) {\n    var frag = document.createDocumentFragment();\n    var re = /\\[\\[(\\d+)\\]\\]/g;\n    var last = 0;\n    var m;\n    var used = {};\n    while ((m = re.exec(text))) {\n      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));\n      var idx = Number(m[1]);\n      var node = tokenNodes[idx];\n      if (node && !used[idx]) {\n        frag.appendChild(clone ? node.cloneNode(true) : node);\n        used[idx] = 1;\n      }\n      last = m.index + m[0].length;\n    }\n    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));\n    if (!clone) {\n      tokenNodes.forEach(function (nd, i) { if (!used[i]) frag.appendChild(nd); });\n    }\n    return frag;\n  }\n\n  function applyUnit(u, en) {\n    if (!en) return;\n    if (u.textNode) {\n      if (!u.textNode.parentNode) return;\n      doneTexts.add(u.textNode);\n      if (!originals.has(u.textNode)) originals.set(u.textNode, u.textNode.nodeValue);\n      if (lang === 'bi') {\n        var sp = document.createElement('span');\n        sp.className = 'ai-tr-bi';\n        sp.setAttribute('style', 'display:block;font-size:.86em;color:#1d4ed8;font-style:italic;font-weight:500;margin-top:2px');\n        sp.textContent = en;\n        u.textNode.parentNode.insertBefore(sp, u.textNode.nextSibling);\n        trackBi(sp);\n      } else {\n        var lead = (u.textNode.nodeValue.match(/^\\s*/) || [''])[0];\n        var tail = (u.textNode.nodeValue.match(/\\s*$/) || [''])[0];\n        u.textNode.nodeValue = lead + en + tail;\n        trackText(u.textNode);\n      }\n      return;\n    }\n    var el = u.el;\n    if (!el.isConnected) return;\n    if (!originals.has(el)) originals.set(el, Array.prototype.slice.call(el.childNodes));\n    if (lang === 'bi') {\n      var span = document.createElement('span');\n      span.className = 'ai-tr-bi';\n      span.setAttribute('style', 'display:block;font-size:.86em;color:#1d4ed8;font-style:italic;font-weight:500;margin-top:2px');\n      span.appendChild(buildNodes(en, u.nodes, true));\n      el.appendChild(span);\n      trackBi(span);\n    } else {\n      el.replaceChildren(buildNodes(en, u.nodes, false));\n      trackEl(el);\n    }\n    doneUnits.add(el);\n  }\n\n  var trackedEls = [];\n  var trackedTexts = [];\n  var trackedBi = [];\n  function trackEl(el) { trackedEls.push(el); }\n  function trackText(n) { trackedTexts.push(n); }\n  function trackBi(s) { trackedBi.push(s); }\n\n  function restoreAll() {\n    applying = true;\n    trackedBi.forEach(function (s) { if (s.parentNode) s.parentNode.removeChild(s); });\n    trackedEls.forEach(function (el) {\n      var orig = originals.get(el);\n      if (orig && el.isConnected) el.replaceChildren.apply(el, orig);\n      originals.delete(el);\n    });\n    trackedTexts.forEach(function (n) {\n      var o = originals.get(n);\n      if (o !== undefined) n.nodeValue = o;\n      originals.delete(n);\n    });\n    trackedEls = []; trackedTexts = []; trackedBi = [];\n    doneUnits = new WeakSet();\n    doneTexts = new WeakSet();\n    applying = false;\n    if (observer) observer.takeRecords();\n  }\n\n  function setBadge(state) {\n    if (lang === 'vi') { if (badge) badge.style.display = 'none'; return; }\n    if (!badge) {\n      badge = document.createElement('div');\n      badge.id = 'ai-tr-badge';\n      badge.setAttribute('data-no-translate', '1');\n      badge.setAttribute('style', 'position:fixed;right:8px;bottom:8px;z-index:2147483647;background:rgba(15,23,42,.82);color:#fff;font:600 11px/1.3 system-ui,sans-serif;padding:4px 8px;border-radius:8px;pointer-events:none');\n      document.body.appendChild(badge);\n    }\n    badge.style.display = 'block';\n    badge.textContent = state === 'busy' ? 'Translating…' : (state === 'error' ? 'Translation unavailable — showing Vietnamese' : 'Auto-translated by AI');\n  }\n\n  function notifyLayout() {\n    try { window.dispatchEvent(new Event('resize')); } catch (e) {}\n  }\n\n  function translatePass() {\n    pending = false;\n    if (lang === 'vi') return;\n    var units = collectUnits();\n    if (!units.length) return;\n    var need = [];\n    applying = true;\n    units.forEach(function (u) {\n      var hit = memCache[u.tpl];\n      if (hit) applyUnit(u, hit);\n      else need.push(u);\n    });\n    applying = false;\n    if (observer) observer.takeRecords();\n    notifyLayout();\n    if (!need.length) { setBadge('done'); return; }\n    var uniq = [];\n    var seenTpl = {};\n    need.forEach(function (u) { if (!seenTpl[u.tpl]) { seenTpl[u.tpl] = 1; uniq.push(u.tpl); } });\n    var batches = [];\n    var cur = [];\n    var len = 0;\n    uniq.forEach(function (t) {\n      if (cur.length >= 40 || len + t.length > 6000) { batches.push(cur); cur = []; len = 0; }\n      cur.push(t); len += t.length;\n    });\n    if (cur.length) batches.push(cur);\n    setBadge('busy');\n    batches.forEach(function (batch) {\n      inflight += 1;\n      fetch('/api/translate-batch', {\n        method: 'POST',\n        headers: { 'Content-Type': 'application/json' },\n        body: JSON.stringify({ texts: batch, lang: 'en', grade: GRADE }),\n      }).then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (data) {\n        inflight -= 1;\n        if (!data || !data.ok || !Array.isArray(data.translations)) { setBadge('error'); return; }\n        batch.forEach(function (t, i) { if (data.translations[i]) memCache[t] = data.translations[i]; });\n        saveCache();\n        if (lang === 'vi') return;\n        applying = true;\n        need.forEach(function (u) {\n          if (batch.indexOf(u.tpl) >= 0 && memCache[u.tpl]) applyUnit(u, memCache[u.tpl]);\n        });\n        applying = false;\n        if (observer) observer.takeRecords();\n        notifyLayout();\n        if (!inflight) setBadge('done');\n      }).catch(function () { inflight -= 1; setBadge('error'); });\n    });\n  }\n\n  function schedule() {\n    if (pending) return;\n    pending = true;\n    setTimeout(function () { cleanBackticks(); translatePass(); }, 220);\n  }\n\n  var observer = null;\n  function start() {\n    cleanBackticks();\n    observer = new MutationObserver(function () { if (!applying) schedule(); });\n    observer.observe(document.body, { childList: true, subtree: true, characterData: true });\n    if (lang !== 'vi') schedule();\n  }\n\n  window.addEventListener('message', function (ev) {\n    var d = ev.data || {};\n    if (d.type !== 'lang') return;\n    var nl = (d.lang === 'en' || d.lang === 'bi') ? d.lang : 'vi';\n    if (nl === lang) return;\n    restoreAll();\n    lang = nl;\n    setBadge('done');\n    if (lang !== 'vi') schedule();\n    else notifyLayout();\n  });\n\n  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);\n  else start();\n})();\n";
+
+export function injectLectureTranslateBridge(html, grade = '') {
+  const g = parseInt(String(grade || '').replace(/\D/g, ''), 10) || 0;
+  const tag = `<script id="ai-tr-grade">window.__LEC_GRADE__=${g};</script>\n<script id="ai-tr-bridge">${LECTURE_TRANSLATE_BRIDGE}</script>`;
+  const out = String(html || '');
+  if (/<\/body>/i.test(out)) return out.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${tag}\n</body>`);
+  return `${out}\n${tag}`;
+}
+
 export function buildHtmlLecturePresentationHtml(rawHtml, initialScale = 1) {
   const injectedCss = `
 <style id="pres-injected-style">
@@ -193,6 +204,15 @@ export function buildHtmlLecturePresentationHtml(rawHtml, initialScale = 1) {
     width: auto !important;
     height: auto !important;
   }
+  /* Điện thoại dọc: không ép khung 820px (bị cắt chữ hai bên), cho cuộn dọc */
+  @media (max-width: 700px) {
+    html, body { display: block !important; overflow-x: hidden !important; overflow-y: auto !important; height: auto !important; min-height: 100vh !important; }
+    .pres-stage-target { width: 100% !important; max-width: 100% !important; padding: 12px 14px !important; transform: none !important; }
+    .pres-stage-target h1, .pres-stage-target h2, .pres-stage-target .slide-title { font-size: calc(26px * var(--pres-scale, 1)) !important; }
+    .pres-stage-target p, .pres-stage-target li, .pres-stage-target td, .pres-stage-target th, .pres-stage-target .slide-body, .pres-stage-target .slide-text { font-size: calc(18px * var(--pres-scale, 1)) !important; }
+    .pres-stage-target svg { max-height: 220px !important; }
+    .pres-stage-target img, .pres-stage-target table { max-width: 100% !important; }
+  }
 </style>`;
 
   const injectedJs = `
@@ -221,6 +241,10 @@ export function buildHtmlLecturePresentationHtml(rawHtml, initialScale = 1) {
     if (!stage) return;
     stage.classList.add('pres-stage-target');
     stage.style.transform = 'none';
+    if ((window.innerWidth || 1366) <= 700) {
+      document.documentElement.style.setProperty('--pres-scale', String(userScale));
+      return;
+    }
     var sw = Math.max(stage.scrollWidth || 0, stage.offsetWidth || 0, 820);
     var sh = Math.max(stage.scrollHeight || 0, stage.offsetHeight || 0, 420);
     var vw = window.innerWidth || 1366;
@@ -1051,6 +1075,115 @@ VIETNAMESE HINT TRIGGERED (ACTIVE NOW):
 }
 
 // 5. HÀM GỌI GEMINI MULTIMODAL API (HỖ TRỢ KEY ROTATION VÀ FAILOVER)
+const translationMemCache = new Map();
+
+function translationHash(lang, text) {
+  return crypto.createHash('sha1').update(`${lang}|${text}`).digest('hex');
+}
+
+async function loadTranslationsFromDb(hashes) {
+  if (!isSupabaseContentConfigured() || !hashes.length) return {};
+  try {
+    const rows = await supaContentFetch(`/rest/v1/content_translations?hash=in.(${hashes.join(',')})&select=hash,out_text`);
+    const map = {};
+    (Array.isArray(rows) ? rows : []).forEach((r) => { if (r?.hash && r?.out_text) map[r.hash] = r.out_text; });
+    return map;
+  } catch {
+    return {}; // Chưa tạo bảng content_translations: chỉ dùng bộ nhớ tạm
+  }
+}
+
+async function saveTranslationsToDb(rows) {
+  if (!isSupabaseContentConfigured() || !rows.length) return;
+  try {
+    await supaContentFetch('/rest/v1/content_translations', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: rows,
+    });
+  } catch {}
+}
+
+function sameTokens(a, b) {
+  const ta = (String(a).match(/\[\[\d+\]\]/g) || []).sort().join(',');
+  const tb = (String(b).match(/\[\[\d+\]\]/g) || []).sort().join(',');
+  return ta === tb;
+}
+
+export async function translateTextsBatch({ texts = [], lang = 'en', grade = '' } = {}) {
+  const list = texts.slice(0, 60).map((t) => String(t || '').slice(0, 1500));
+  const total = list.reduce((n, t) => n + t.length, 0);
+  if (!list.length) return { ok: true, translations: [] };
+  if (total > 12000) return { ok: false, status: 413, message: 'Too much text in one request.' };
+  const hashes = list.map((t) => translationHash(lang, t));
+  const out = new Array(list.length).fill(null);
+  const missIdx = [];
+  hashes.forEach((h, i) => {
+    if (translationMemCache.has(h)) out[i] = translationMemCache.get(h);
+    else missIdx.push(i);
+  });
+  if (missIdx.length) {
+    const fromDb = await loadTranslationsFromDb([...new Set(missIdx.map((i) => hashes[i]))]);
+    for (let k = missIdx.length - 1; k >= 0; k--) {
+      const i = missIdx[k];
+      if (fromDb[hashes[i]]) {
+        out[i] = fromDb[hashes[i]];
+        translationMemCache.set(hashes[i], out[i]);
+        missIdx.splice(k, 1);
+      }
+    }
+  }
+  if (!missIdx.length) return { ok: true, translations: out, cached: true };
+
+  const keys = getApiKeys();
+  if (!keys.length) return { ok: false, status: 503, message: 'AI translation is not configured.' };
+  const g = parseScopeGrade(grade || 9);
+  const srcTexts = missIdx.map((i) => list[i]);
+  const terms = glossaryFor(g, srcTexts.join(' ')).slice(0, 30);
+  const sys = [
+    `You translate a Vietnamese lower-secondary maths lesson (Grade ${g}, Vietnamese "Kết nối tri thức" textbook) into clear, simple English for Vietnamese students learning maths in English.`,
+    'Rules: translate each string separately and return a JSON array of strings with exactly the same number of items, in the same order.',
+    'Keep every placeholder like [[0]], [[1]] exactly as written (same count), and put it where it belongs in the English sentence; placeholders stand for formulas or styled words.',
+    'Keep numbers, units, symbols and any LaTeX ($...$) unchanged. Keep emoji. Keep labels such as "A.", "a)", "Câu 1" as "A.", "a)", "Question 1".',
+    'Do not add explanations. Use British/standard school maths terms.',
+    terms.length ? `Use these official terms: ${terms.map((t) => `${t.vi} = ${t.en}`).join('; ')}.` : '',
+  ].filter(Boolean).join('\n');
+  const deadlineAt = Date.now() + 45000;
+  try {
+    const { text } = await executeGeminiWithRotation({
+      endpointName: '/api/translate-batch',
+      keys,
+      systemInstructionText: sys,
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify(srcTexts) }] }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 8192,
+        thinkingConfig: { thinkingBudget: 0 },
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'ARRAY', items: { type: 'STRING' } },
+      },
+      timeoutMs: 30000,
+      deadlineAt,
+    });
+    let arr = null;
+    try { arr = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '')); } catch {}
+    if (!Array.isArray(arr)) return { ok: true, translations: out, partial: true };
+    const toSave = [];
+    missIdx.forEach((i, k) => {
+      const en = typeof arr[k] === 'string' ? arr[k].trim() : '';
+      if (!en || !sameTokens(list[i], en)) return;
+      out[i] = en;
+      translationMemCache.set(hashes[i], en);
+      toSave.push({ hash: hashes[i], lang, src: list[i], out_text: en });
+    });
+    if (translationMemCache.size > 20000) translationMemCache.clear();
+    await saveTranslationsToDb(toSave);
+    return { ok: true, translations: out };
+  } catch (err) {
+    return { ok: false, status: 503, message: 'AI translation is busy, please try again.', detail: String(err?.message || '').slice(0, 200) };
+  }
+}
+
 const GRADE_IMAGE_BUDGET_MS = 52000; // Vercel cho tối đa 60 giây mỗi lượt
 
 export async function callGeminiApi({ imageBase64, mimeType = 'image/png', studentNote, mode = 'tutor', grade = 'Toán 9', lang = 'vi', teacherGender = 'co', apiKey }) {
@@ -3307,7 +3440,8 @@ export async function handleRequest(req, res) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('Không tìm thấy bài giảng HTML.');
         }
-        const htmlBody = isPres ? buildHtmlLecturePresentationHtml(found.htmlContent, 1) : String(found.htmlContent);
+        const baseHtml = isPres ? buildHtmlLecturePresentationHtml(found.htmlContent, 1) : String(found.htmlContent);
+        const htmlBody = injectLectureTranslateBridge(baseHtml, found.grade);
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache',
@@ -4220,6 +4354,19 @@ export async function handleRequest(req, res) {
     }
 
     // API: POST /api/chat (Hỏi đáp tiếp theo ngữ cảnh)
+    // API: POST /api/translate-batch (Dịch các đoạn chữ của bài giảng HTML sang tiếng Anh, có bộ nhớ đệm)
+    if (req.method === 'POST' && pathname === '/api/translate-batch') {
+      const body = await readRequestBody(req);
+      const rlTr = await checkAndIncrementRateLimit(`tr:${getClientIp(req)}`, 40, 60_000);
+      if (!rlTr.allowed) return sendJson(res, 429, { ok: false, message: 'Too many translation requests.' });
+      const r = await translateTextsBatch({
+        texts: Array.isArray(body.texts) ? body.texts : [],
+        lang: body.lang === 'en' ? 'en' : 'en',
+        grade: body.grade,
+      });
+      return sendJson(res, r.ok ? 200 : (r.status || 400), r);
+    }
+
     if (req.method === 'POST' && pathname === '/api/chat') {
       const body = await readRequestBody(req);
       const authChat = await authenticateRequest(req);
